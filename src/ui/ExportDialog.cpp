@@ -5,6 +5,7 @@
 #include "ui/ExportUi.h"
 #include "export/FFmpegExporter.h"
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -12,6 +13,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
 #include <QVBoxLayout>
 
 namespace atk::ui {
@@ -27,6 +30,108 @@ QString modeName(playback::CompareLayout mode)
     }
     return {};
 }
+}
+
+bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exporter::ExportSpec& spec)
+{
+    using exporter::ImageFormat;
+    const bool sequence = spec.kind == exporter::ExportKind::ImageSequence;
+    QDialog dialog(parent);
+    dialog.setObjectName(QStringLiteral("ImageExportDialog"));
+    dialog.setWindowTitle(title);
+    dialog.setStyleSheet(exportui::styleSheet());
+    dialog.setMinimumWidth(520);
+    auto* root = new QVBoxLayout(&dialog);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
+    auto* summary = exportui::addHeader(root, &dialog,
+        sequence ? tr("Seq.") : exporter::imageExtension(spec.imageFormat).toUpper(),
+        title, QDir::toNativeSeparators(spec.outputPath));
+    summary->setTextFormat(Qt::PlainText);
+    auto* body = exportui::addBody(root);
+    // Keep the existing PNG folder and allow both formats side by side.
+    const auto destination = [sequence, path = spec.outputPath](ImageFormat format) {
+        return sequence && format == ImageFormat::Jpeg ? path + QStringLiteral("_jpg") : path;
+    };
+    QComboBox* formats = nullptr;
+    QSpinBox* quality = nullptr;
+    if (sequence || spec.imageFormat == ImageFormat::Jpeg) {
+        auto* output = exportui::addCard(body, &dialog, tr("Output"));
+        if (sequence) {
+            formats = new QComboBox(&dialog);
+            formats->setObjectName(QStringLiteral("ImageExportFormat"));
+            formats->setAccessibleName(tr("Image format"));
+            formats->addItem(QStringLiteral("PNG"), int(ImageFormat::Png));
+            formats->addItem(QStringLiteral("JPG"), int(ImageFormat::Jpeg));
+            formats->setCurrentIndex(formats->findData(int(spec.imageFormat)));
+            exportui::addRow(output, &dialog, tr("Image format"), formats, 0);
+        }
+
+        auto* qualityRow = new QWidget(&dialog);
+        qualityRow->setObjectName(QStringLiteral("ExportRow"));
+        auto* row = new QHBoxLayout(qualityRow);
+        row->setContentsMargins(0, 0, 0, 0);
+        auto* label = new QLabel(tr("JPG quality"), qualityRow);
+        label->setObjectName(QStringLiteral("ExportFieldLabel"));
+        label->setMinimumWidth(96);
+        auto* slider = new QSlider(Qt::Horizontal, qualityRow);
+        slider->setObjectName(QStringLiteral("JpegQualitySlider"));
+        slider->setAccessibleName(label->text());
+        slider->setRange(1, 100);
+        slider->setValue(spec.jpegQuality);
+        quality = new QSpinBox(qualityRow);
+        quality->setObjectName(QStringLiteral("JpegQuality"));
+        quality->setAccessibleName(label->text());
+        quality->setRange(1, 100);
+        quality->setValue(spec.jpegQuality);
+        label->setBuddy(quality);
+        connect(slider, &QSlider::valueChanged, quality, &QSpinBox::setValue);
+        connect(quality, &QSpinBox::valueChanged, slider, &QSlider::setValue);
+        row->addWidget(label);
+        row->addWidget(new QLabel(tr("Smaller file"), qualityRow));
+        row->addWidget(slider, 1);
+        row->addWidget(new QLabel(tr("Higher quality"), qualityRow));
+        row->addWidget(quality);
+        output->addWidget(qualityRow);
+
+        if (formats) {
+            const auto range = tr("Frames %1–%2  ·  %3 × %4\n%5")
+                .arg(spec.exportStartFrame() + 1).arg(spec.exportEndFrame() + 1).arg(spec.frameCount());
+            const auto updateFormat = [formats, qualityRow, summary, destination, range] {
+                const auto format = ImageFormat(formats->currentData().toInt());
+                qualityRow->setVisible(format == ImageFormat::Jpeg);
+                summary->setText(range.arg(exporter::imageExtension(format).toUpper(),
+                                           QDir::toNativeSeparators(destination(format))));
+            };
+            connect(formats, &QComboBox::currentIndexChanged, &dialog, updateFormat);
+            updateFormat();
+        }
+    }
+
+    auto* card = exportui::addCard(body, &dialog, QObject::tr("Drawings, notes and burn-ins"));
+    auto* options = new BurnInOptionsWidget(&dialog);
+    options->setOptions(spec.burnIns);
+    options->setVideoOptionsVisible(false);
+    card->addWidget(options);
+    exportui::addFooter(root, &dialog, QObject::tr("Export"));
+
+    // adjustSize() limits windows to two thirds of the screen. At high DPI
+    // this can squeeze the tracing-paper control when the quality row appears.
+    const auto fitOptions = [&dialog] {
+        dialog.adjustSize();
+        const int height = dialog.heightForWidth(dialog.width());
+        if (height > dialog.height()) dialog.resize(dialog.width(), height);
+    };
+    if (formats) connect(formats, &QComboBox::currentIndexChanged, &dialog, fitOptions);
+    fitOptions();
+    if (dialog.exec() != QDialog::Accepted) return false;
+    if (formats) {
+        spec.imageFormat = ImageFormat(formats->currentData().toInt());
+        spec.outputPath = destination(spec.imageFormat);
+    }
+    if (spec.imageFormat == ImageFormat::Jpeg) spec.jpegQuality = quality->value();
+    spec.burnIns = options->options();
+    return true;
 }
 
 ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent)

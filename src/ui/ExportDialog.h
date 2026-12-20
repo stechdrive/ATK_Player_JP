@@ -17,6 +17,9 @@ class ExportDialog final : public QDialog {
     Q_OBJECT
 public:
     explicit ExportDialog(exporter::ExportSpec spec, QWidget* parent = nullptr);
+    /// Stills use the format chosen in Save As. Sequences choose it here.
+    /// On cancel the caller's snapshot is left untouched.
+    static bool chooseImageOptions(QWidget* parent, const QString& title, exporter::ExportSpec& spec);
     const exporter::ExportSpec& spec() const { return m_spec; }
     QString destination() const;
     exporter::ExportBurnIns burnIns() const;

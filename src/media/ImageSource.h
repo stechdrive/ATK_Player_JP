@@ -124,6 +124,10 @@ QString sequenceBaseName(const QString& pattern);
 /// a sequence needs at least one frame of its range present.
 bool imageSourceExists(const QString& path, const ImageSourceOptions& options);
 
+/// Does filePath name the source itself or one of its numbered images?
+/// A write to a missing frame inside the sequence would also change the source.
+bool isSourceFile(const QString& path, const ImageSourceOptions& options, const QString& filePath);
+
 } // namespace atk::media
 
 Q_DECLARE_METATYPE(atk::media::ImageSourceOptions)

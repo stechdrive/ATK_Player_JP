@@ -93,12 +93,21 @@ signals:
     void failed(const QString& message);
 private:
     bool isCancelled() const { return m_cancelled->load(); }
-    bool writePng(const QImage& image, const QString& path, QString* error)
+    bool writeImage(const QImage& image, const QString& path, QString* error) const
     {
-        QImageWriter writer(path, "png");
-        writer.setCompression(9);
+        // Single frames are staged under .atkpart.<uuid>, so always specify the codec.
+        const bool jpeg = m_spec.imageFormat == ImageFormat::Jpeg;
+        QImageWriter writer(path, jpeg ? "jpeg" : "png");
+        if (jpeg) {
+            writer.setQuality(m_spec.jpegQuality);
+        } else {
+            // Qt maps 0..100 to zlib levels 0..9. Use fast lossless compression
+            // (level 1) even for long sequences. A setting of 9 means level 0.
+            writer.setCompression(15);
+        }
         if (writer.write(image)) return true;
-        if (error) *error = tr("Unable to write PNG: %1").arg(writer.errorString());
+        if (error) *error = tr("Unable to write %1: %2")
+            .arg(imageExtension(m_spec.imageFormat).toUpper(), writer.errorString());
         return false;
     }
     void runImageExport(ExportRenderer& renderer)
@@ -116,8 +125,6 @@ private:
             if (sequence) QDir(temporary).removeRecursively();
             else QFile::remove(temporary);
         };
-        const qint64 sourceFrames = std::max<qint64>(1, m_spec.sourceA.metadata.effectiveFrameCount());
-        const int padding = std::max(4, static_cast<int>(QString::number(sourceFrames).size()));
         for (qint64 n = 0; n < total; ++n) {
             if (isCancelled()) { cleanup(); emit cancelled(); return; }
             const qint64 index = m_spec.exportStartFrame() + n;
@@ -128,11 +135,8 @@ private:
                 return;
             }
             const QString destination = sequence
-                ? QDir(temporary).filePath(QStringLiteral("%1_%2.png")
-                    .arg(m_spec.imagePrefix)
-                    .arg(index + 1, padding, 10, QLatin1Char('0')))
-                : temporary;
-            if (!writePng(frame.image, destination, &error)) {
+                ? QDir(temporary).filePath(m_spec.imageFileName(index)) : temporary;
+            if (!writeImage(frame.image, destination, &error)) {
                 cleanup(); emit failed(cleanError(error)); return;
             }
             emit statusChanged(tr("Rendering frame %1 / %2…").arg(n + 1).arg(total));
@@ -198,8 +202,8 @@ private:
                 return true;
             }
         }
-        const QString backup = m_spec.outputPath + QStringLiteral(".atkbackup");
-        QFile::remove(backup);
+        // Only touch this job's own backup, never a user's *.atkbackup file.
+        const QString backup = temporary + QStringLiteral(".atkbackup");
         const bool existed = QFile::exists(m_spec.outputPath);
         if (existed && !QFile::rename(m_spec.outputPath, backup)) {
             // The old file is in use (on Windows, open in a player): keep it and
@@ -215,7 +219,8 @@ private:
             if (existed) QFile::rename(backup, m_spec.outputPath);
             if (error) *error = tr("Unable to install the completed export."); return false;
         }
-        QFile::remove(backup); return true;
+        if (existed) QFile::remove(backup);
+        return true;
     }
     static QString cleanError(const QString& detail)
     { return detail.isEmpty() ? tr("Export failed.") : detail.left(500); }

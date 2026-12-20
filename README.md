@@ -279,13 +279,13 @@ Export supports:
 
 **Export Current Frame…**
 
-Exports the current exact frame as a lossless PNG.
+Save the current frame as a lossless PNG (default) or a JPEG (`.jpg` or `.jpeg`). Choose the file type in the save dialog, then select the drawings and frame notes to include. JPEG quality ranges from 1 to 100 and starts at 90.
 
 ### Image Sequence
 
 **Export Image Sequence…**
 
-Exports the selected inclusive review range as a PNG image sequence.
+Choose the parent folder, then PNG or JPG for the inclusive review range. The new folder is named `<clip>_frames` for PNG or `<clip>_frames_jpg` for JPG. The quality setting applies to the entire JPEG sequence.
 
 ### Burn-ins
 

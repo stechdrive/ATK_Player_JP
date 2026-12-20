@@ -663,12 +663,24 @@
             <translation>書き出し先のフォルダーがありません。</translation>
         </message>
         <message>
+            <source>Choose a filename. This path is a folder.</source>
+            <translation>指定した場所はフォルダーです。ファイル名を指定してください。</translation>
+        </message>
+        <message>
             <source>The image-sequence folder already exists.</source>
             <translation>連番画像のフォルダーはすでに存在します。</translation>
         </message>
         <message>
             <source>Choose an image-sequence filename prefix.</source>
             <translation>連番のファイル名を指定してください。番号は自動で付きます。</translation>
+        </message>
+        <message>
+            <source>The filename extension must match the image format (PNG or JPG).</source>
+            <translation>拡張子を選んだ画像形式（PNGまたはJPG）に合わせてください。</translation>
+        </message>
+        <message>
+            <source>JPG quality must be between 1 and 100.</source>
+            <translation>JPGの画質は1〜100で指定してください。</translation>
         </message>
         <message>
             <source>The export cannot overwrite source media.</source>
@@ -1227,8 +1239,8 @@ Extract the entire folder to a writable location and start the player again.</so
             <translation>書き出しの最終処理中…</translation>
         </message>
         <message>
-            <source>Unable to write PNG: %1</source>
-            <translation>PNGを書き込めません（%1）。</translation>
+            <source>Unable to write %1: %2</source>
+            <translation>%1画像を保存できません（%2）。</translation>
         </message>
         <message>
             <source>Unable to create the temporary image-sequence folder.</source>
@@ -2418,6 +2430,32 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
             <translation>出力</translation>
         </message>
         <message>
+            <source>Seq.</source>
+            <translation>連番</translation>
+        </message>
+        <message>
+            <source>Image format</source>
+            <translation>画像形式</translation>
+        </message>
+        <message>
+            <source>JPG quality</source>
+            <translation>JPGの画質</translation>
+        </message>
+        <message>
+            <source>Smaller file</source>
+            <translation>容量優先</translation>
+        </message>
+        <message>
+            <source>Higher quality</source>
+            <translation>画質優先</translation>
+        </message>
+        <message>
+            <source>Frames %1–%2  ·  %3 × %4
+%5</source>
+            <translation>%1〜%2コマ目　%4画像　%3枚
+%5</translation>
+        </message>
+        <message>
             <source>Browse…</source>
             <translation>参照…</translation>
         </message>
@@ -3161,6 +3199,10 @@ Remove the review from the library?</source>
 %1</translation>
         </message>
         <message>
+            <source>JPG Image (*.jpg *.jpeg)</source>
+            <translation>JPG画像 (*.jpg *.jpeg)</translation>
+        </message>
+        <message>
             <source>Export Current Frame</source>
             <translation>現在のコマを書き出す</translation>
         </message>
@@ -3181,12 +3223,6 @@ Remove the review from the library?</source>
         <message>
             <source>Export Image Sequence</source>
             <translation>連番画像を書き出す</translation>
-        </message>
-        <message numerus="yes">
-            <source>%n frame(s) as PNG images into %1</source>
-            <translation>
-                <numerusform>%1 に%nコマをPNG画像で書き出します</numerusform>
-            </translation>
         </message>
         <message>
             <source>Exporting video</source>

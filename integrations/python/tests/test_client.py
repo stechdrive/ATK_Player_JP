@@ -81,6 +81,23 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(requests[1]["params"]["endFrame"], 40)
         self.assertEqual(requests[1]["params"]["prefix"], "shot")
 
+        self.assertNotIn("format", requests[1]["params"])
+        for request in requests:
+            self.assertNotIn("jpegQuality", request["params"])
+
+    def test_jpeg_frame_and_sequence_options(self):
+        requests = []
+        def reply(request):
+            requests.append(request)
+            return {"id": request["id"], "ok": True, "result": {"jobId": "job"}}
+        with StubServer(reply) as server, AtkPlayer(port=server.port) as player:
+            player.export_frame("cut.jpeg", jpeg_quality=82)
+            player.export_image_sequence("sequence", image_format="jpg", jpeg_quality=75)
+        self.assertTrue(requests[0]["params"]["path"].endswith("cut.jpeg"))
+        self.assertEqual(requests[0]["params"]["jpegQuality"], 82)
+        self.assertEqual(requests[1]["params"]["format"], "jpg")
+        self.assertEqual(requests[1]["params"]["jpegQuality"], 75)
+
     def test_image_sequence_requires_both_range_bounds(self):
         with self.assertRaises(ValueError):
             AtkPlayer().export_image_sequence("sequence", start_frame=20)

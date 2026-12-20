@@ -230,4 +230,29 @@ bool imageSourceExists(const QString& path, const ImageSourceOptions& options)
     return !presentSequenceFrames(path, options.sequenceFirst, options.sequenceLast).isEmpty();
 }
 
+bool isSourceFile(const QString& path, const ImageSourceOptions& options, const QString& filePath)
+{
+    const QFileInfo file(filePath);
+    const auto matches = [&file](const QString& candidate) {
+        const QFileInfo source(candidate);
+        // QFileInfo equality is undefined for two nonexistent paths, e.g.
+        // a printf pattern and a new output, or a gap in a sequence.
+        return file.absoluteFilePath() == source.absoluteFilePath()
+               || (file.exists() && source.exists() && file == source);
+    };
+    if (matches(path)) return true;
+    if (!options.isSequence()) return false;
+    const auto parts = splitPattern(path);
+    if (!parts) return false;
+    // Read just the candidate's frame number, then reconstruct its expected
+    // name to enforce the pattern's padding, extension and directory.
+    const QString name = file.fileName();
+    const auto length = name.size() - parts->prefix.size() - parts->suffix.size();
+    if (length <= 0) return false;
+    bool ok = false;
+    const auto number = name.mid(parts->prefix.size(), length).toLongLong(&ok);
+    return ok && number >= options.sequenceFirst && number <= options.sequenceLast
+           && matches(sequenceFramePath(path, number));
+}
+
 } // namespace atk::media

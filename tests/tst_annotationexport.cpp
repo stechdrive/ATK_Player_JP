@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QImageReader>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -100,6 +101,7 @@ private slots:
     void holdKeepsDrawingsUntilTheNextAnnotatedFrame();
     void notesBecomeACaption();
     void annotationsOffOrComparisonLeaveFramesClean();
+    void imageSequenceExportBurnsInDrawings_data();
     void imageSequenceExportBurnsInDrawings();
     void freezeRepeatsEachAnnotatedFrame();
     void freezeSplicesSilenceIntoTheSound();
@@ -154,13 +156,22 @@ void TestAnnotationExport::annotationsOffOrComparisonLeaveFramesClean()
     QVERIFY(exporter::ExportBurnInRenderer::annotationFor(spec, 10) == nullptr);
 }
 
+void TestAnnotationExport::imageSequenceExportBurnsInDrawings_data()
+{
+    QTest::addColumn<bool>("jpeg");
+    QTest::newRow("png") << false;
+    QTest::newRow("jpg") << true;
+}
+
 void TestAnnotationExport::imageSequenceExportBurnsInDrawings()
 {
+    QFETCH(bool, jpeg);
     QTemporaryDir dir;
     exporter::ExportSpec spec = specFor(0, 119);
     spec.kind = exporter::ExportKind::ImageSequence;
     spec.firstFrame = 8;
     spec.lastFrame = 12;
+    if (jpeg) spec.imageFormat = exporter::ImageFormat::Jpeg;
     spec.imagePrefix = QStringLiteral("shot");
     spec.outputPath = dir.filePath(QStringLiteral("shot_frames"));
     spec.annotations = annotationsAt({10}, true);
@@ -177,11 +188,25 @@ void TestAnnotationExport::imageSequenceExportBurnsInDrawings()
     QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
     QCOMPARE(completed.count(), 1);
     const QDir out(spec.outputPath);
-    const QStringList files = out.entryList({QStringLiteral("*.png")}, QDir::Files, QDir::Name);
+    const QStringList files = out.entryList(QDir::Files, QDir::Name);
     QCOMPARE(files.size(), 5);
-    // One-based names: frame index 10 is shot_0011.png.
-    QVERIFY(isGreen(QImage(out.filePath(QStringLiteral("shot_0011.png")))));
-    QVERIFY(!isGreen(QImage(out.filePath(QStringLiteral("shot_0010.png")))));
+    const QString suffix = jpeg ? QStringLiteral(".jpg") : QStringLiteral(".png");
+    const QByteArray codec = jpeg ? QByteArray("jpeg") : QByteArray("png");
+    const double withNote = cardDarkness(renderFrame(spec, 10));
+    for (int i = 0; i < files.size(); ++i) {
+        const int index = 8 + i;
+        QCOMPARE(files.at(i), QStringLiteral("shot_%1").arg(index + 1, 4, 10, QLatin1Char('0')) + suffix);
+        const QString path = out.filePath(files.at(i));
+        QCOMPARE(QImageReader::imageFormat(path), codec);
+        const QImage image(path);
+        QCOMPARE(image.size(), spec.contentSize());
+        const QColor c = image.pixelColor(image.width() / 4, image.height() / 4);
+        // Allow small changes from JPEG compression around the solid dot.
+        const bool marker = qAbs(c.red() - kMarker.red()) < 8 && qAbs(c.green() - kMarker.green()) < 8
+                            && qAbs(c.blue() - kMarker.blue()) < 8;
+        QCOMPARE(jpeg ? marker : isGreen(image), index == 10);
+        QCOMPARE(qAbs(cardDarkness(image) - withNote) < 10, index == 10);
+    }
 }
 
 QTEST_MAIN(TestAnnotationExport)

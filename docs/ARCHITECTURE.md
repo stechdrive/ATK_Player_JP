@@ -776,18 +776,20 @@ frames occupy N intervals; the final presentation is not truncated at frame
 N-1's PTS, and no duplicate tail picture is encoded.
 
 Frames are fitted without viewer transforms. Review video alone is padded to an
-even H.264 canvas; PNG output preserves the compositor's exact content size.
+even H.264 canvas. PNG and JPEG preserve the compositor's exact content size.
 The selected Source A, Source B or External soundtrack is mapped onto Source A
 time, resampled to 48 kHz stereo and encoded as AAC. Cancellation removes the
 unique sibling temporary file. Completion closes the muxer before atomically
 replacing the requested destination, preserving an existing file on failure.
-Current-frame PNGs use the same sibling-file replacement. Image sequences render
-into a unique sibling directory and rename it into place only after every PNG is
-written; the first version rejects an existing final sequence directory.
+Current-frame images use the same sibling-file replacement. The worker explicitly
+selects the PNG or JPEG codec because the temporary suffix is a job ID. The
+snapshot carries the format and JPEG quality (1–100, default 90). Image sequences
+render into a unique sibling directory and rename it into place only after every
+image is written. Existing sequence directories are never replaced.
 `ExportSpec` also snapshots Source A bookmarks and three independently disabled
 burn-in options. After comparison composition and final canvas padding,
 `ExportBurnInRenderer` paints enabled frame/bookmark metadata once onto the final
-`QImage`; MP4 and both PNG paths therefore share identical overlay behavior.
+`QImage` before encoding. MP4, PNG and JPEG share this overlay pass.
 The disabled path returns before constructing `QPainter`, preserving clean
 pixels, dimensions, mapping, timing and audio. Active point bookmarks match one
 zero-based frame; ranges match their inclusive bounds, while all painted labels

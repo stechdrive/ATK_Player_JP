@@ -11,7 +11,10 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImageReader>
+#include <QJsonArray>
 #include <QJsonObject>
+#include <QRandomGenerator>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -153,6 +156,8 @@ private slots:
     void cancellationLeavesNoOutput();
     void failurePreservesExistingDestination();
     void singleFramePngUsesExactFrameAndContentDimensions();
+    void annotatedFrameSupportsAdjustableJpeg();
+    void jpegExportProtectsSourcesAndExistingFiles();
     void comparisonStillUsesExistingCompositorMapping();
     void imageSequenceUsesInclusiveVisibleFrameNames();
     void imageExportBoundariesCollisionFailureAndCancellation();
@@ -366,6 +371,110 @@ void TestExport::singleFramePngUsesExactFrameAndContentDimensions()
     QCOMPARE(png, expected.image);
 }
 
+void TestExport::annotatedFrameSupportsAdjustableJpeg()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // A gradient with light grain makes the effect of the quality control
+    // observable even when the usual flat-colour fixture compresses well as PNG.
+    QImage plate(1280, 720, QImage::Format_RGB32);
+    QRandomGenerator noise(42);
+    for (int y = 0; y < plate.height(); ++y) {
+        auto* pixels = reinterpret_cast<QRgb*>(plate.scanLine(y));
+        for (int x = 0; x < plate.width(); ++x) {
+            const int grain = noise.bounded(13) - 6;
+            pixels[x] = qRgb(35 + x / 8 + grain, 75 + y / 5 + grain, 220 - x / 10 + grain);
+        }
+    }
+    const QString compact = dir.filePath(QStringLiteral("メモ_70.jpg"));
+    const QString lossless = dir.filePath(QStringLiteral("素材.png"));
+    QVERIFY(plate.save(lossless));
+    auto spec = specFor(lossless, dir.filePath(QStringLiteral("メモ.png")), 0, 0);
+    spec.kind = exporter::ExportKind::CurrentFrame;
+    annotation::FrameAnnotation mark;
+    mark.frame = 0;
+    mark.notes = {{1, QStringLiteral("口パクを1コマ早く"), QStringLiteral("チェック"), 0, false}};
+    spec.annotations.setFrame(mark);
+    spec.burnIns.annotationNotes = true;
+    QCOMPARE(spec.imageFormat, exporter::ImageFormat::Png);
+    QCOMPARE(spec.jpegQuality, 90);
+    QString error;
+    QVERIFY2(runExport(spec, &error), qPrintable(error));
+    const QImage png(spec.outputPath);
+    QCOMPARE(png.size(), plate.size());
+    const auto pngSize = QFileInfo(spec.outputPath).size();
+    QVERIFY(pngSize < plate.width() * plate.height() * 3); // actually compress this plate
+
+    spec.imageFormat = exporter::ImageFormat::Jpeg;
+    QVERIFY(!spec.validate().isEmpty()); // reject a mismatched .png, never mislabel the file
+    spec.outputPath = dir.filePath(QStringLiteral("メモ.JPEG"));
+    for (int quality : {0, 101, 1, 100}) {
+        spec.jpegQuality = quality;
+        QCOMPARE(spec.validate().isEmpty(), quality == 1 || quality == 100);
+    }
+    spec.jpegQuality = 90;
+    QVERIFY2(runExport(spec, &error), qPrintable(error));
+    QCOMPARE(QImageReader::imageFormat(spec.outputPath), QByteArray("jpeg"));
+    const QImage jpg(spec.outputPath);
+    QCOMPARE(jpg.size(), plate.size());
+    QVERIFY(imageError(jpg, png) < 6);
+    const auto card = exporter::ExportBurnInRenderer::noteBounds(jpg.size());
+    QVERIFY(imageError(jpg.copy(card), png.copy(card)) < 8);
+    QVERIFY(imageError(jpg.copy(card), plate.copy(card)) > 15);
+    const auto jpgSize = QFileInfo(spec.outputPath).size();
+
+    spec.outputPath = compact;
+    spec.jpegQuality = 70;
+    QVERIFY2(runExport(spec, &error), qPrintable(error));
+    const auto compactSize = QFileInfo(spec.outputPath).size();
+    QVERIFY(compactSize > 0 && compactSize < jpgSize);
+    qInfo() << "1280x720 annotated gradient (bytes), PNG / JPG 90 / JPG 70:"
+            << pngSize << jpgSize << compactSize;
+    QVERIFY(QDir(dir.path()).entryList({QStringLiteral("*.atkpart.*")}).isEmpty());
+}
+
+void TestExport::jpegExportProtectsSourcesAndExistingFiles()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString first = dir.filePath(QStringLiteral("cut_1001.jpg"));
+    const QString last = dir.filePath(QStringLiteral("cut_1003.jpg"));
+    QVERIFY(QFile::copy(mediaFile("atk_still_320x180.jpg"), first));
+    QVERIFY(QFile::copy(first, last));
+    auto spec = specFor(first, first, 0, 0);
+    spec.kind = exporter::ExportKind::CurrentFrame;
+    spec.imageFormat = exporter::ImageFormat::Jpeg;
+    QVERIFY(!spec.validate().isEmpty());
+
+    spec.sourceA.path = dir.filePath(QStringLiteral("cut_%04d.jpg"));
+    spec.sourceA.still.sequenceFirst = 1001;
+    spec.sourceA.still.sequenceLast = 1003;
+    for (int frame : {1001, 1002, 1003}) {
+        spec.outputPath = dir.filePath(QStringLiteral("cut_%1.jpg").arg(frame));
+        QVERIFY(!spec.validate().isEmpty()); // including the gap between source images
+    }
+    spec.outputPath = dir.filePath(QStringLiteral("cut_1004.jpg"));
+    QVERIFY2(spec.validate().isEmpty(), qPrintable(spec.validate()));
+    QVERIFY(QDir().mkdir(spec.outputPath));
+    QVERIFY(!spec.validate().isEmpty());
+
+    // Replacing a regular JPG must leave any previous recovery file alone.
+    spec = specFor(exportFixture(), dir.filePath(QStringLiteral("check.jpg")), 0, 0);
+    spec.kind = exporter::ExportKind::CurrentFrame;
+    spec.imageFormat = exporter::ImageFormat::Jpeg;
+    QVERIFY(QFile::copy(first, spec.outputPath));
+    QFile backup(spec.outputPath + QStringLiteral(".atkbackup"));
+    QVERIFY(backup.open(QIODevice::WriteOnly));
+    backup.write("keep");
+    backup.close();
+    QString error;
+    QVERIFY2(runExport(spec, &error), qPrintable(error));
+    QCOMPARE(QImage(spec.outputPath).size(), spec.contentSize());
+    QVERIFY(backup.open(QIODevice::ReadOnly));
+    QCOMPARE(backup.readAll(), QByteArray("keep"));
+    QVERIFY(QDir(dir.path()).entryList({QStringLiteral("*.atkpart.*")}).isEmpty());
+}
+
 void TestExport::comparisonStillUsesExistingCompositorMapping()
 {
     QTemporaryDir directory; QVERIFY(directory.isValid());
@@ -420,6 +529,8 @@ void TestExport::imageExportBoundariesCollisionFailureAndCancellation()
     auto collisionSpec = specFor(exportFixture(), collision, 0, 2);
     collisionSpec.kind = exporter::ExportKind::ImageSequence;
     collisionSpec.imagePrefix = QStringLiteral("shot");
+    QVERIFY(!runExport(collisionSpec, &error));
+    collisionSpec.imageFormat = exporter::ImageFormat::Jpeg;
     QVERIFY(!runExport(collisionSpec, &error));
     QVERIFY(QFileInfo::exists(marker.fileName()));
     QCOMPARE(QDir(collision).entryList(QDir::Files).size(), 1);
@@ -496,6 +607,36 @@ void TestExport::apiImageExportsValidateAndShareStatus()
     QVERIFY(QFileInfo::exists(QDir(sequencePath).filePath(QStringLiteral("api_0041.png"))));
     QVERIFY(!request(QStringLiteral("export_image_sequence"),
                      {{QStringLiteral("directory"), sequencePath}}).ok);
+
+    const QString jpgPath = directory.filePath(QStringLiteral("api.jpeg"));
+    const QString jpgDir = directory.filePath(QStringLiteral("api_jpg"));
+    for (const auto& value : QJsonArray{0, 101, 42.5, QStringLiteral("90"), true}) {
+        QVERIFY(!request(QStringLiteral("export_frame"), {{QStringLiteral("path"), jpgPath},
+            {QStringLiteral("jpegQuality"), value}}).ok);
+    }
+    QVERIFY(!request(QStringLiteral("export_frame"), {
+        {QStringLiteral("path"), directory.filePath(QStringLiteral("bad.png"))},
+        {QStringLiteral("jpegQuality"), 90}}).ok);
+    QVERIFY(!request(QStringLiteral("export_frame"), {
+        {QStringLiteral("path"), directory.filePath(QStringLiteral("bad.gif"))}}).ok);
+    QVERIFY(!request(QStringLiteral("export_image_sequence"), {
+        {QStringLiteral("directory"), jpgDir}, {QStringLiteral("format"), QStringLiteral("webp")}}).ok);
+    QVERIFY(!QFileInfo::exists(jpgPath) && !QFileInfo::exists(jpgDir));
+    QVERIFY(request(QStringLiteral("export_frame"), {{QStringLiteral("path"), jpgPath},
+        {QStringLiteral("frame"), 20}, {QStringLiteral("jpegQuality"), 82}}).ok);
+    QTRY_VERIFY_WITH_TIMEOUT(request(QStringLiteral("get_export_status")).result
+                                 .value(QStringLiteral("state")).toString() == QStringLiteral("completed"), 20000);
+    QCOMPARE(QImageReader::imageFormat(jpgPath), QByteArray("jpeg"));
+    QVERIFY(!request(QStringLiteral("export_frame"), {{QStringLiteral("path"), jpgPath}}).ok);
+    QVERIFY(request(QStringLiteral("export_image_sequence"), {
+        {QStringLiteral("directory"), jpgDir}, {QStringLiteral("prefix"), QStringLiteral("cut")},
+        {QStringLiteral("format"), QStringLiteral("JPG")}, {QStringLiteral("jpegQuality"), 82},
+        {QStringLiteral("startFrame"), 20}, {QStringLiteral("endFrame"), 21}}).ok);
+    QTRY_VERIFY_WITH_TIMEOUT(request(QStringLiteral("get_export_status")).result
+                                 .value(QStringLiteral("state")).toString() == QStringLiteral("completed"), 20000);
+    QCOMPARE(QDir(jpgDir).entryList(QDir::Files, QDir::Name),
+             QStringList({QStringLiteral("cut_0021.jpg"), QStringLiteral("cut_0022.jpg")}));
+    QCOMPARE(QImage(QDir(jpgDir).filePath(QStringLiteral("cut_0021.jpg"))), QImage(jpgPath));
 }
 
 void TestExport::manualPrivateMediaAcceptance()

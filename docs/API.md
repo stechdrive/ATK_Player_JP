@@ -31,19 +31,24 @@ zero-based logical destination, not a claim that it has already painted. Poll
 authoritative `get_status.currentFrame`, or use the Python client's
 `wait_until_frame()`, to observe completion.
 
-Paths must be absolute local paths; URL schemes are rejected. Input files must exist. Project destinations end in `.atkproj`, review videos in `.mp4`, and current-frame images in `.png`. Image sequences require a non-existing destination directory whose parent exists. Replacing a project with unsaved review work (the same rule as the save prompt: a modified saved project, or an untitled session holding bookmarks or more than one source) is rejected unless `discardUnsaved:true` is explicit. API operations never open file dialogs or save/discard prompts. Playlist identity is the stable UUID from `list_sources`; duplicate paths are valid distinct sources.
+Paths must be absolute local paths; URL schemes are rejected. Input files must exist. Project destinations end in `.atkproj`, review videos in `.mp4`, and current-frame images in `.png`, `.jpg` or `.jpeg`. Image sequences require a non-existing destination directory whose parent exists. Replacing a project with unsaved review work (the same rule as the save prompt: a modified saved project, or an untitled session holding bookmarks or more than one source) is rejected unless `discardUnsaved:true` is explicit. API operations never open file dialogs or save/discard prompts. Playlist identity is the stable UUID from `list_sources`; duplicate paths are valid distinct sources.
 
 Comparison view modes are `side_by_side`, `stacked`, `wipe`, `blend`, and `difference`; audio modes are `a`, `b`, and `external`. Offset requests specify exactly one of `frameOffset` or `offsetUs`, and comparison offsets apply to slot `b`.
 
 `export_review {path, overwrite?}` uses the UI's same immutable `ExportSpec` and asynchronous `ExportJob`, returning a `jobId` immediately. Poll `get_export_status {jobId?}` for progress and terminal state; `cancel_export` is cooperative. Atomic output prevents partial destination files.
 
-`export_frame {path, frame?, overwrite?}` writes one lossless PNG through the
-offline renderer. `frame` is an optional zero-based Source A frame; omitting it
+`export_frame {path, frame?, overwrite?, jpegQuality?}` writes one image through
+the offline renderer. The extension selects lossless PNG or JPEG. `frame` is an optional zero-based Source A frame; omitting it
 uses the authoritative presented frame. `export_image_sequence {directory,
-prefix?, startFrame?, endFrame?}` writes an inclusive zero-based Source A range.
+prefix?, startFrame?, endFrame?, format?, jpegQuality?}` writes an inclusive zero-based Source A range.
 Bounds must be supplied together; omitting them uses the active review range.
 Sequence filenames use one-based source-visible numbers with at least four
-digits, such as `shot_0021.png`. Both commands share `get_export_status` and
+digits, such as `shot_0021.png` or `shot_0021.jpg`. The sequence `format` is
+`png` by default. `jpg` and `jpeg` both produce `.jpg` files. Both commands
+accept `jpegQuality` only for JPEG (integer 1–100, default 90). In Python use
+`export_frame("cut.jpg", jpeg_quality=85)` or
+`export_image_sequence("cut_frames", image_format="jpg", jpeg_quality=85)`.
+Both commands share `get_export_status` and
 `cancel_export`; failed or cancelled sequences never install a partial final
 directory.
 

@@ -97,7 +97,7 @@ foreach ($name in $ffmpeg.Keys) {
     $hash = (Get-FileHash -LiteralPath (Join-Path $dest $name)).Hash
     if ($hash -ne $ffmpeg[$name].sha256) { throw "FFmpeg materials and runtime differ for $name" }
 }
-foreach ($name in 'plugins/platforms/qwindows.dll','plugins/multimedia/windowsmediaplugin.dll',
+foreach ($name in 'plugins/platforms/qwindows.dll','plugins/multimedia/windowsmediaplugin.dll','plugins/imageformats/qjpeg.dll',
                   'licenses/dependencies/SHA256SUMS.txt','libz.dll','Qt6Core.dll','Qt6Multimedia.dll') {
     if (!(Test-Path -LiteralPath (Join-Path $dest $name) -PathType Leaf)) { throw "Missing $name" }
 }

@@ -149,16 +149,19 @@ class AtkPlayer:
         if burn_ins is not None: params["burnIns"] = burn_ins
         return self.request("export_review", **params)
     def export_frame(self, path, frame=None, overwrite=False, frame_number=False,
-                     bookmark_labels=False, bookmark_notes=False):
+                     bookmark_labels=False, bookmark_notes=False, *, jpeg_quality=None):
         params = {"path": str(Path(path).absolute()), "overwrite": bool(overwrite)}
+        if jpeg_quality is not None: params["jpegQuality"] = jpeg_quality
         if frame is not None: params["frame"] = int(frame)
         burn_ins = self._burn_ins(frame_number, bookmark_labels, bookmark_notes)
         if burn_ins is not None: params["burnIns"] = burn_ins
         return self.request("export_frame", **params)
     def export_image_sequence(self, directory, prefix=None, start_frame=None, end_frame=None,
                               overwrite=False, frame_number=False, bookmark_labels=False,
-                              bookmark_notes=False):
+                              bookmark_notes=False, *, image_format=None, jpeg_quality=None):
         params = {"directory": str(Path(directory).absolute()), "overwrite": bool(overwrite)}
+        if image_format is not None: params["format"] = image_format
+        if jpeg_quality is not None: params["jpegQuality"] = jpeg_quality
         if prefix is not None: params["prefix"] = str(prefix)
         if (start_frame is None) != (end_frame is None):
             raise ValueError("start_frame and end_frame must be specified together")

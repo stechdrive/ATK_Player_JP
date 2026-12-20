@@ -3,8 +3,30 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <algorithm>
 
 namespace atk::exporter {
+
+std::optional<ImageFormat> parseImageFormat(const QString& name)
+{
+    if (name.compare(QLatin1StringView("png"), Qt::CaseInsensitive) == 0) return ImageFormat::Png;
+    if (name.compare(QLatin1StringView("jpg"), Qt::CaseInsensitive) == 0
+        || name.compare(QLatin1StringView("jpeg"), Qt::CaseInsensitive) == 0) return ImageFormat::Jpeg;
+    return std::nullopt;
+}
+
+QString imageExtension(ImageFormat format)
+{
+    return format == ImageFormat::Jpeg ? QStringLiteral("jpg") : QStringLiteral("png");
+}
+
+QString ExportSpec::imageFileName(qint64 frame) const
+{
+    const auto count = std::max<qint64>(1, sourceA.metadata.effectiveFrameCount());
+    const auto padding = std::max<qsizetype>(4, QString::number(count).size());
+    return imagePrefix + QLatin1Char('_') + QString::number(frame + 1).rightJustified(padding, QLatin1Char('0'))
+           + QLatin1Char('.') + imageExtension(imageFormat);
+}
 
 QSize ExportSpec::contentSize() const
 {
@@ -60,12 +82,19 @@ QString ExportSpec::validate() const
     if (outputPath.isEmpty()) return QCoreApplication::translate("ExportSpec", "Choose an output destination.");
     const QFileInfo output(outputPath);
     if (!output.absoluteDir().exists()) return QCoreApplication::translate("ExportSpec", "The output folder does not exist.");
+    if (kind != ExportKind::ImageSequence && output.isDir())
+        return QCoreApplication::translate("ExportSpec", "Choose a filename. This path is a folder.");
     if (kind == ExportKind::ImageSequence && output.exists())
         return QCoreApplication::translate("ExportSpec", "The image-sequence folder already exists.");
     if (kind == ExportKind::ImageSequence && imagePrefix.trimmed().isEmpty())
         return QCoreApplication::translate("ExportSpec", "Choose an image-sequence filename prefix.");
-    if (QFileInfo(sourceA.path).absoluteFilePath() == output.absoluteFilePath()
-        || (comparison && QFileInfo(sourceB.path).absoluteFilePath() == output.absoluteFilePath()))
+    if (kind == ExportKind::CurrentFrame && parseImageFormat(output.suffix()) != imageFormat)
+        return QCoreApplication::translate("ExportSpec", "The filename extension must match the image format (PNG or JPG).");
+    if (kind != ExportKind::ReviewVideo && imageFormat == ImageFormat::Jpeg
+        && (jpegQuality < 1 || jpegQuality > 100))
+        return QCoreApplication::translate("ExportSpec", "JPG quality must be between 1 and 100.");
+    if (media::isSourceFile(sourceA.path, sourceA.still, outputPath)
+        || (comparison && media::isSourceFile(sourceB.path, sourceB.still, outputPath)))
         return QCoreApplication::translate("ExportSpec", "The export cannot overwrite source media.");
     if (frameCount() <= 0 || renderSize().isEmpty()) return QCoreApplication::translate("ExportSpec", "The active review range is invalid.");
     const qint64 sourceLast = sourceA.metadata.effectiveFrameCount() - 1;

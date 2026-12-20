@@ -275,6 +275,17 @@ The **Export** button in the review header holds:
 
 The **File** menu has all of these plus **Export Image Sequence…**.
 
+For **Export Current Frame…**, select PNG or JPG in the save dialog. For a
+sequence, choose a parent folder and then select **Image format**. PNG is
+lossless and selected by default. **JPG quality** starts at 90 (1–100).
+Lower it for smaller files. Check **Drawings on their frames** and **Frame
+notes** to include the marks on the frames where they were made. The viewer's
+drawing hold does not extend them onto other exported images.
+
+Sequences use a new `<clip>_frames` (PNG) or `<clip>_frames_jpg` (JPG) folder
+and preserve one-based source numbering. Choose a different parent if the
+folder already exists.
+
 **Set a save location once per review**: in the Export Review window, click
 **Set Save Location…** and choose a folder. It is saved in the project, so
 every later export of that review, including frames, image sequences and

@@ -24,7 +24,9 @@
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -38,6 +40,7 @@
 #include <QRadioButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -68,6 +71,8 @@ private slots:
     void guideChaptersAndLinks();
     void renamePreviewUsesGuideExample();
     void japaneseHoldAndFreezeOptions();
+    void imageExportOptions_data();
+    void imageExportOptions();
     void translatedUiAndPreferences();
     void portableCopyReopensMovedProject();
     void waveformLeavesTimeRulerClear_data();
@@ -459,6 +464,138 @@ void TestReviewUi::japaneseHoldAndFreezeOptions()
     mode->setCurrentText(QStringLiteral("映像をフリーズ"));
     QCOMPARE(dialog.burnIns().annotationHoldFrames, 0);
     QCOMPARE(dialog.burnIns().annotationFreezeFrames, 2);
+}
+
+void TestReviewUi::imageExportOptions_data()
+{
+    QTest::addColumn<bool>("sequence");
+    QTest::addColumn<bool>("jpeg");
+    QTest::addColumn<QString>("typedSuffix");
+    QTest::newRow("single-png") << false << false << QString();
+    QTest::newRow("single-jpg") << false << true << QString();
+    QTest::newRow("explicit-jpeg") << false << true << QStringLiteral(".JPEG");
+    QTest::newRow("sequence-png") << true << false << QString();
+    QTest::newRow("sequence-jpg") << true << true << QString();
+}
+
+void TestReviewUi::imageExportOptions()
+{
+    QFETCH(bool, sequence);
+    QFETCH(bool, jpeg);
+    QFETCH(QString, typedSuffix);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    const bool previous = qApp->testAttribute(Qt::AA_DontUseNativeDialogs);
+    qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto restore = qScopeGuard([previous] { qApp->setAttribute(Qt::AA_DontUseNativeDialogs, previous); });
+
+    project::Project project;
+    project.addSource(std::make_shared<media::MediaSource>(
+        QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv")));
+    project.setActiveIndex(0);
+    auto& entry = project.mutableEntries().first();
+    const qint64 first = sequence ? 20 : 0;
+    entry.playbackRange = {first, first + 2, true};
+    annotation::FrameAnnotation mark;
+    mark.frame = first;
+    mark.notes = {{1, QStringLiteral("ここで目を開く"), QStringLiteral("チェック"), 0, false}};
+    entry.annotations.setFrame(mark);
+    const QString projectPath = dir.filePath(QStringLiteral("チェック.atkproj"));
+    QVERIFY(project::ProjectSerializer::save(project, projectPath).ok);
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(window.openProjectFile(projectPath));
+    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), playback::PlayerState::Ready, 10000);
+    auto* action = window.findChild<QAction*>(sequence ? QStringLiteral("file.exportImageSequence")
+                                                       : QStringLiteral("file.exportCurrentFrame"));
+    QVERIFY(action && action->isEnabled());
+    const QString stem = QStringLiteral("atk_export_120f");
+    const QString folder = dir.filePath(stem + (jpeg ? QStringLiteral("_frames_jpg") : QStringLiteral("_frames")));
+    const QString filename = QStringLiteral("修正指示") + typedSuffix;
+    const QString extension = jpeg ? QStringLiteral(".jpg") : QStringLiteral(".png");
+    const QString path = sequence ? folder : dir.filePath(typedSuffix.isEmpty() ? filename + extension : filename);
+
+    // Exercise the menu, picker and actual export worker together. Always
+    // dismiss unexpected modal dialogs so a failed check cannot strand CI.
+    int stage = 0;
+    QTimer driver;
+    connect(&driver, &QTimer::timeout, &window, [&] {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        if (!dialog) return;
+        auto close = qScopeGuard([dialog] { dialog->reject(); });
+        if (stage == 0) {
+            auto* picker = qobject_cast<QFileDialog*>(dialog);
+            QVERIFY(picker);
+            if (sequence) {
+                QCOMPARE(picker->fileMode(), QFileDialog::Directory);
+                picker->setDirectory(dir.path());
+            } else {
+                QCOMPARE(picker->selectedNameFilter(), QStringLiteral("PNG画像 (*.png)"));
+                const auto jpg = QStringLiteral("JPG画像 (*.jpg *.jpeg)");
+                QVERIFY(picker->nameFilters().contains(jpg));
+                if (jpeg && typedSuffix.isEmpty()) {
+                    picker->selectNameFilter(jpg);
+                    QCOMPARE(picker->selectedNameFilter(), jpg);
+                }
+                auto* edit = picker->findChild<QLineEdit*>(QStringLiteral("fileNameEdit"));
+                QVERIFY(edit);
+                edit->setText(filename);
+                QCOMPARE(picker->selectedFiles(), QStringList{dir.filePath(filename)});
+            }
+        } else {
+            QCOMPARE(stage, 1);
+            QCOMPARE(dialog->objectName(), QStringLiteral("ImageExportDialog"));
+            auto* combo = dialog->findChild<QComboBox*>(QStringLiteral("ImageExportFormat"));
+            auto* quality = dialog->findChild<QSpinBox*>(QStringLiteral("JpegQuality"));
+            auto* slider = dialog->findChild<QSlider*>(QStringLiteral("JpegQualitySlider"));
+            auto* notes = dialog->findChild<QCheckBox*>(QStringLiteral("BurnInNotes"));
+            auto* summary = dialog->findChild<QLabel*>(QStringLiteral("ExportSummary"));
+            QVERIFY(notes && notes->isChecked() && summary);
+            QCOMPARE(combo != nullptr, sequence);
+            if (sequence) {
+                QCOMPARE(combo->currentText(), QStringLiteral("PNG"));
+                QVERIFY(quality && !quality->isVisible());
+                combo->setCurrentText(QStringLiteral("JPG"));
+                QVERIFY(quality->isVisible());
+                if (!jpeg) combo->setCurrentText(QStringLiteral("PNG"));
+                QVERIFY(summary->text().startsWith(jpeg ? QStringLiteral("21〜23コマ目　JPG画像　3枚")
+                                                        : QStringLiteral("21〜23コマ目　PNG画像　3枚")));
+            }
+            QVERIFY2(summary->text().contains(QDir::toNativeSeparators(path)), qPrintable(summary->text()));
+            QCOMPARE(quality && quality->isVisible(), jpeg);
+            if (jpeg) {
+                QVERIFY(slider);
+                QCOMPARE(quality->minimum(), 1);
+                QCOMPARE(quality->maximum(), 100);
+                QCOMPARE(quality->value(), 90);
+                slider->setValue(72);
+                QCOMPARE(quality->value(), 72);
+                quality->setValue(85);
+                QCOMPARE(slider->value(), 85);
+            }
+            QCoreApplication::processEvents();
+            auto* tracing = dialog->findChild<QComboBox*>(QStringLiteral("BurnInTracingPaper"));
+            QVERIFY(tracing && tracing->height() >= tracing->minimumSizeHint().height());
+            QVERIFY(notes->height() >= notes->minimumSizeHint().height());
+            capture(*dialog, QStringLiteral("export-") + QString::fromLatin1(QTest::currentDataTag()));
+        }
+        ++stage;
+        close.dismiss();
+        dialog->accept();
+    });
+    driver.start(30);
+    action->trigger();
+    driver.stop();
+    QCOMPARE(stage, 2);
+    QTRY_VERIFY_WITH_TIMEOUT(!window.exportInProgress(), 15000);
+    const QString file = sequence ? QDir(folder).filePath(stem + QStringLiteral("_0021") + extension) : path;
+    if (sequence) QCOMPARE(QDir(folder).entryList(QDir::Files).size(), 3);
+    QVERIFY2(QFileInfo::exists(file), qPrintable(file));
+    QCOMPARE(QImageReader::imageFormat(file), jpeg ? QByteArray("jpeg") : QByteArray("png"));
+    QVERIFY(!QImage(file).isNull());
 }
 
 void TestReviewUi::translatedUiAndPreferences()

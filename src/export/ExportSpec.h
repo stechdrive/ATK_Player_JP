@@ -8,10 +8,16 @@
 #include <QString>
 #include <QUuid>
 #include <QVector>
+#include <optional>
 
 namespace atk::exporter {
 
 enum class ExportKind { ReviewVideo, CurrentFrame, ImageSequence };
+enum class ImageFormat { Png, Jpeg };
+
+/// File suffix or API format name, without the dot. JPEG accepts jpg and jpeg.
+std::optional<ImageFormat> parseImageFormat(const QString& name);
+QString imageExtension(ImageFormat format);
 
 struct ExportBookmark {
     quint64 id = 0;
@@ -49,6 +55,8 @@ struct ExportSpec {
     qint64 externalAudioOffsetUs = 0;
     QString outputPath;
     QString imagePrefix;
+    ImageFormat imageFormat = ImageFormat::Png;
+    int jpegQuality = 90;  ///< 1..100, ignored for lossless PNG and video
     ExportBurnIns burnIns;
     QVector<ExportBookmark> bookmarks;
     /// Snapshot of Source A's drawings and notes (implicitly shared, read-only
@@ -69,6 +77,8 @@ struct ExportSpec {
     qint64 exportStartFrame() const;
     qint64 exportEndFrame() const;
     QString audioSummary() const;
+    /// One-based, padded source position for the suggested name and sequence output.
+    QString imageFileName(qint64 frame) const;
     QString validate() const;
 };
 

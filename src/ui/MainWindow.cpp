@@ -26,7 +26,6 @@
 #include "ui/BookmarkPanel.h"
 #include "ui/BrushSizePill.h"
 #include "ui/ArrangePlaylistDialog.h"
-#include "ui/BurnInOptionsWidget.h"
 #include "ui/CompareBar.h"
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/ExportDialog.h"
@@ -137,27 +136,6 @@ struct NotesPdfBatch {
 
 namespace {
 using commands::CommandId;
-
-bool chooseBurnIns(QWidget* parent, const QString& title, const QString& summary, exporter::ExportBurnIns& result)
-{
-    QDialog dialog(parent);
-    dialog.setWindowTitle(title);
-    dialog.setStyleSheet(exportui::styleSheet());
-    dialog.setMinimumWidth(520);
-    auto* root = new QVBoxLayout(&dialog);
-    root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(0);
-    exportui::addHeader(root, &dialog, QStringLiteral("PNG"), title, summary);
-    auto* body = exportui::addBody(root);
-    auto* card = exportui::addCard(body, &dialog, QObject::tr("Drawings, notes and burn-ins"));
-    auto* options = new BurnInOptionsWidget(&dialog); options->setOptions(result);
-    options->setVideoOptionsVisible(false); // stills: no play-through, hold or freeze
-    card->addWidget(options);
-    exportui::addFooter(root, &dialog, QObject::tr("Export"));
-    if (dialog.exec() != QDialog::Accepted) return false;
-    result = options->options();
-    return true;
-}
 
 /// Commands that get a separator drawn above them, to group the menus without
 /// hard-coding the menu structure a second time.
@@ -3382,25 +3360,29 @@ void MainWindow::exportCurrentFrame()
     spec.kind = exporter::ExportKind::CurrentFrame;
     spec.firstFrame = m_timeline->currentFrame();
     spec.lastFrame = m_timeline->currentFrame();
-    const QString base = safeImagePrefix(exportBaseName(spec.sourceA));
-    const int digits = std::max(4, static_cast<int>(QString::number(std::max<qint64>(1,
-        spec.sourceA.metadata.effectiveFrameCount())).size()));
+    spec.imagePrefix = safeImagePrefix(exportBaseName(spec.sourceA)) + QStringLiteral("_frame");
+    // Suggest a stem so switching the native file type cannot leave a stale .png.
     const QString suggested = QDir(QFileInfo(spec.outputPath).absolutePath()).filePath(
-        QStringLiteral("%1_frame_%2.png").arg(base)
-            .arg(m_timeline->currentFrame() + 1, digits, 10, QLatin1Char('0')));
+        QFileInfo(spec.imageFileName(spec.firstFrame)).completeBaseName());
+    const QString png = tr("PNG Image (*.png)");
+    const QString jpg = tr("JPG Image (*.jpg *.jpeg)");
+    QString selected = png;
     QString path = QFileDialog::getSaveFileName(this, tr("Export Current Frame"), suggested,
-                                                tr("PNG Image (*.png)"));
+        png + QStringLiteral(";;") + jpg, &selected, QFileDialog::DontConfirmOverwrite);
     if (path.isEmpty()) return;
-    if (!path.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive)) path += QStringLiteral(".png");
-    if (QFileInfo::exists(path)
-        && QMessageBox::question(this, tr("Export Current Frame"),
-            tr("Replace the existing image?\n%1").arg(QDir::toNativeSeparators(path)),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
-    applySavedStillBurnIns(spec);
-    if (!chooseBurnIns(this, tr("Export Current Frame"), QDir::toNativeSeparators(path), spec.burnIns)) return;
+    // An explicit supported suffix wins. Some file dialogs append it, others don't.
+    const auto suffix = exporter::parseImageFormat(QFileInfo(path).suffix());
+    spec.imageFormat = suffix.value_or(selected == jpg ? exporter::ImageFormat::Jpeg : exporter::ImageFormat::Png);
+    if (!suffix) path += QLatin1Char('.') + exporter::imageExtension(spec.imageFormat);
     spec.outputPath = QFileInfo(path).absoluteFilePath();
+    applySavedStillBurnIns(spec);
+    if (!ExportDialog::chooseImageOptions(this, tr("Export Current Frame"), spec)) return;
     const QString validation = spec.validate();
     if (!validation.isEmpty()) { QMessageBox::critical(this, tr("Export Current Frame"), validation); return; }
+    if (QFileInfo::exists(spec.outputPath)
+        && QMessageBox::question(this, tr("Export Current Frame"),
+            tr("Replace the existing image?\n%1").arg(QDir::toNativeSeparators(spec.outputPath)),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
     startExport(std::move(spec));
 }
 
@@ -3415,10 +3397,7 @@ void MainWindow::exportImageSequence()
     if (parent.isEmpty()) return;
     spec.outputPath = QDir(parent).filePath(spec.imagePrefix + QStringLiteral("_frames"));
     applySavedStillBurnIns(spec);
-    if (!chooseBurnIns(this, tr("Export Image Sequence"),
-                       tr("%n frame(s) as PNG images into %1", nullptr, int(spec.frameCount()))
-                           .arg(QDir::toNativeSeparators(spec.outputPath)),
-                       spec.burnIns)) return;
+    if (!ExportDialog::chooseImageOptions(this, tr("Export Image Sequence"), spec)) return;
     const QString validation = spec.validate();
     if (!validation.isEmpty()) { QMessageBox::critical(this, tr("Export Image Sequence"), validation); return; }
     startExport(std::move(spec));
@@ -3431,7 +3410,8 @@ void MainWindow::startExport(exporter::ExportSpec spec, bool showProgressUi)
     if (showProgressUi) {
         const exporter::ExportKind kind = m_exportJob->spec().kind;
         m_exportProgress = new ExportProgressDialog(
-            kind == exporter::ExportKind::ReviewVideo ? QStringLiteral("MP4") : QStringLiteral("PNG"),
+            kind == exporter::ExportKind::ReviewVideo ? QStringLiteral("MP4")
+                : exporter::imageExtension(m_exportJob->spec().imageFormat).toUpper(),
             kind == exporter::ExportKind::ReviewVideo ? tr("Exporting video")
                 : kind == exporter::ExportKind::CurrentFrame ? tr("Exporting frame") : tr("Exporting image sequence"),
             QDir::toNativeSeparators(m_exportJob->spec().outputPath), this);
@@ -4379,6 +4359,23 @@ api::ApiResponse MainWindow::handleApiApplicationCommand(
         *out = info.absoluteFilePath();
         return true;
     };
+    const auto readImageOptions = [&](exporter::ExportSpec& spec) -> QString {
+        const bool sequence = spec.kind == exporter::ExportKind::ImageSequence;
+        const auto format = exporter::parseImageFormat(sequence
+            ? params.value(QStringLiteral("format")).toString()
+            : QFileInfo(spec.outputPath).suffix());
+        if (format) spec.imageFormat = *format;
+        else if (!sequence) return QStringLiteral("path must end in .png, .jpg or .jpeg");
+        else if (params.contains(QStringLiteral("format"))) return QStringLiteral("format must be png, jpg or jpeg");
+        if (params.contains(QStringLiteral("jpegQuality"))) {
+            if (spec.imageFormat != exporter::ImageFormat::Jpeg)
+                return QStringLiteral("jpegQuality requires JPG output");
+            spec.jpegQuality = params.value(QStringLiteral("jpegQuality")).toInt(-1);
+            if (spec.jpegQuality < 1 || spec.jpegQuality > 100)
+                return QStringLiteral("jpegQuality must be an integer from 1 to 100");
+        }
+        return {};
+    };
     const auto readBurnIns = [&](exporter::ExportBurnIns* out, QString* error) {
         if (!params.contains(QStringLiteral("burnIns"))) return true;
         const QJsonValue value = params.value(QStringLiteral("burnIns"));
@@ -4730,13 +4727,13 @@ api::ApiResponse MainWindow::handleApiApplicationCommand(
     if (command == QLatin1StringView("export_frame")) {
         if (exportInProgress()) return fail(QStringLiteral("an export is already active"));
         QString path;
-        if (!localFile(QStringLiteral("path"), false, &path)
-            || !path.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive))
-            return fail(QStringLiteral("path must be an absolute local .png destination"));
+        if (!localFile(QStringLiteral("path"), false, &path))
+            return fail(QStringLiteral("path must be an absolute local .png, .jpg or .jpeg destination"));
         if (QFileInfo::exists(path) && !params.value(QStringLiteral("overwrite")).toBool(false))
             return fail(QStringLiteral("destination exists; set overwrite=true to replace it"));
         exporter::ExportSpec spec = exportSnapshot(path);
         spec.kind = exporter::ExportKind::CurrentFrame;
+        if (const QString error = readImageOptions(spec); !error.isEmpty()) return fail(error);
         QString burnInError;
         spec.burnIns = {}; // API contract: clean output unless burn-ins are requested
         if (!readBurnIns(&spec.burnIns, &burnInError)) return fail(burnInError);
@@ -4770,6 +4767,7 @@ api::ApiResponse MainWindow::handleApiApplicationCommand(
             return fail(QStringLiteral("image-sequence destination already exists"));
         exporter::ExportSpec spec = exportSnapshot(destination.absoluteFilePath());
         spec.kind = exporter::ExportKind::ImageSequence;
+        if (const QString error = readImageOptions(spec); !error.isEmpty()) return fail(error);
         QString burnInError;
         spec.burnIns = {}; // API contract: clean output unless burn-ins are requested
         if (!readBurnIns(&spec.burnIns, &burnInError)) return fail(burnInError);
