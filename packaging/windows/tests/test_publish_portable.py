@@ -70,11 +70,20 @@ class ArchiveTests(unittest.TestCase):
 
     def test_notes_link_to_this_exact_version(self):
         notes = p.release_notes(TAG, HASHES[p.ZIP])
-        self.assertIn(HASHES[p.ZIP], notes)
         self.assertIn(f"{p.URL}/releases/download/{TAG}/{p.ZIP}", notes)
         self.assertNotIn("releases/latest", notes)
-        for keyword in ("SmartScreen", "詳細情報", "実行", "ウイルス", "Get-FileHash", "管理者"):
+        for keyword in ("すべて展開", "ATKPlayer.exe", "F1", "SmartScreen", "詳細情報", "［実行］"):
             self.assertIn(keyword, notes)
+
+    def test_notes_keep_detailed_instructions_in_readme_only(self):
+        notes = p.release_notes(TAG, HASHES[p.ZIP])
+        before, details = notes.split("<details>")
+        folded, after = details.split("</details>")
+        self.assertIn(HASHES[p.ZIP], folded)
+        self.assertNotIn("SHA-256", before + after)
+        self.assertNotIn(HASHES[p.ZIP], before + after)
+        for keyword in ("PowerShell", "Get-FileHash", "64文字", "会社の制限", "ウイルス", "旧版", "履歴"):
+            self.assertNotIn(keyword.lower(), notes.lower())
 
 
 class PublishTests(unittest.TestCase):

@@ -136,31 +136,32 @@ def audit(tag, path):
 
 
 def release_notes(tag, checksum):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    # Share the verified beginner instructions with the repository landing page.
-    start, end = "1. [JP 版の最新リリース]", "\n## JP 版でできること"
-    require(readme.count(start) == readme.count(end) == 1, "Review the README guide boundaries")
-    guide = readme.split(start, 1)[1].split(end, 1)[0]
-    guide = "1. [このリリース]" + guide.strip()
-    guide = guide.replace("/releases/latest/download/", f"/releases/download/{tag}/")
-    guide = guide.replace("/releases/latest)", f"/releases/tag/{tag})")
-    require(all(text in guide for text in ("ATKPlayer.exe", "SmartScreen", "Get-FileHash", "すべて展開")),
-            "Review the download instructions")
+    # Keep the longer verification and update guide in the README.
     return f"""## Windows 11（64 ビット）ポータブル版
 
 **[ZIP をダウンロード]({URL}/releases/download/{tag}/{ZIP})**
 
 ATK Player JP は、アニメの映像チェック向けに stechdrive が改修した非公式日本語版です。尺マーカー、音付きのコマ送り、A/B 比較、メモや描き込みを入れた PNG・JPG 書き出しに対応しています。
 
-**ZIP の SHA-256**
+### 使い始める
+
+1. ダウンロードした ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
+2. 展開したフォルダーの **`ATKPlayer.exe`** をダブルクリックします。
+
+インストールは不要です。起動後に **F1** を押すと、日本語の操作マニュアルが開きます。
+
+### 「Windows によって PC が保護されました」と表示されたら
+
+このアプリは未署名のため、初回起動時に SmartScreen の警告が出ることがあります。**［詳細情報］** を開き、このページからダウンロードした **`ATKPlayer.exe`** であることを確認して **［実行］** を選びます。
+
+<details>
+<summary>ZIP の SHA-256</summary>
 
 ```text
 {checksum}
 ```
 
-### 初めて使う方へ
-
-{guide}
+</details>
 
 ### ライセンス
 
