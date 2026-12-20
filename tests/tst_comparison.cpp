@@ -13,11 +13,16 @@
 #include "api/ApiServer.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QComboBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLabel>
 #include <QJsonObject>
+#include <QMimeData>
+#include <QUrl>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QSignalSpy>
@@ -91,6 +96,8 @@ private slots:
     void nativePtsMappingIsExactAcrossRatesAndOrigins();
     void vfrPresentationOrderAndClamping();
     void commandDefaultsAreShortcutSafe();
+    void appendToPausedClipEnablesComparisonWithoutReselecting();
+    void comparisonToggleTracksProbeFailuresAndRelinking();
     void enableLayoutActiveViewerAndExitAreNonDestructive();
     void footageMarkerUsesClickedPaneWithoutMovingWipe();
     void unequalRateLaneTracksAuthoritativeSeek();
@@ -181,6 +188,116 @@ void TestComparison::commandDefaultsAreShortcutSafe()
     const auto* stacked = atk::commands::find(atk::commands::CommandId::CompareStacked);
     QVERIFY(toggle && side && stacked);
     QVERIFY(!toggle->defaultShortcut && !side->defaultShortcut && !stacked->defaultShortcut);
+}
+
+void TestComparison::appendToPausedClipEnablesComparisonWithoutReselecting()
+{
+    using atk::project::SourceAvailability;
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    auto* toggle = command(window, "view.toggleComparison");
+    auto* project = window.project();
+    auto* player = window.playbackController();
+    QVERIFY(toggle && !toggle->isEnabled());
+    window.openMediaFile(media("atk_fixture_48f.mkv"));
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    QTRY_COMPARE(project->entries().first().availability, SourceAvailability::Ready);
+    player->seekFrame(12);
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, 12);
+    QTRY_COMPARE(player->state(), PlayerState::Ready);
+    QVERIFY(!toggle->isEnabled());
+    const QUuid first = project->currentSourceId();
+    QSignalSpy opened(player, &atk::playback::PlaybackController::mediaOpened);
+    QSignalSpy selection(project, &atk::project::Project::activeIndexChanged);
+
+    // The drop uses the same add-to-playlist path as the file dialog.
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(media("atk_compare_30fps.mkv"))});
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    constexpr QPointF position(10, 10);
+#else
+    constexpr QPoint position(10, 10);
+#endif
+    QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &enter);
+    QVERIFY(enter.isAccepted());
+    QDropEvent drop(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &drop);
+    QVERIFY(drop.isAccepted());
+    QCOMPARE(project->entries().size(), 2);
+    QTRY_COMPARE(project->entries().at(1).availability, SourceAvailability::Ready);
+    QVERIFY(toggle->isEnabled());
+    toggle->trigger();
+    QVERIFY(window.isComparisonActive());
+    QCOMPARE(window.compareSession()->sourceAId(), first);
+    QCOMPARE(window.compareSession()->sourceBId(), project->entries().at(1).id);
+    // Half a second into both clips, on their respective frame grids.
+    QTRY_COMPARE(window.compareVideoLane()->presentedFrameIndex(), 15);
+    QCOMPARE(project->activeIndex(), 0);
+    QCOMPARE(player->currentVideoFrame().frameIndex, 12);
+    QCOMPARE(opened.size(), 0);
+    QCOMPARE(selection.size(), 0);
+
+    toggle->trigger();
+    QVERIFY(!window.isComparisonActive());
+    QVERIFY(toggle->isEnabled());
+    project->removeSourceAt(1);
+    QVERIFY(!toggle->isEnabled());
+    QCOMPARE(project->currentSourceId(), first);
+    QCOMPARE(player->currentVideoFrame().frameIndex, 12);
+}
+
+void TestComparison::comparisonToggleTracksProbeFailuresAndRelinking()
+{
+    using atk::project::SourceAvailability;
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    auto* toggle = command(window, "view.toggleComparison");
+    auto* project = window.project();
+    QVERIFY(window.openProjectFile(writeProject(directory)));
+    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Ready, 10000);
+    for (int i = 0; i < 3; ++i) {
+        QTRY_COMPARE(project->entries().at(i).availability, SourceAvailability::Ready);
+    }
+    QVERIFY(toggle && toggle->isEnabled());
+    const auto a = project->entries().at(0);
+    const auto b = project->entries().at(1);
+    const auto c = project->entries().at(2);
+
+    // Two usable alternatives cannot serve as a pair if A itself is missing.
+    QVERIFY(project->beginProbe(a.id, a.source->filePath(), 101));
+    QVERIFY(project->applyProbeResult(a.id, a.source->filePath(), 101, {}, {}, true));
+    QVERIFY(!toggle->isEnabled());
+    QVERIFY(project->beginProbe(a.id, a.source->filePath(), 102));
+    QVERIFY(!toggle->isEnabled());
+    QVERIFY(project->applyProbeResult(a.id, a.source->filePath(), 102, a.source->metadata(), {}, false));
+    QVERIFY(toggle->isEnabled());
+
+    // Skip an unreadable B. Losing the last alternative must exit comparison.
+    QVERIFY(project->beginProbe(b.id, b.source->filePath(), 103));
+    QVERIFY(project->applyProbeResult(b.id, b.source->filePath(), 103, {}, QStringLiteral("corrupt"), false));
+    QVERIFY(toggle->isEnabled());
+    toggle->trigger();
+    QVERIFY(window.isComparisonActive());
+    QCOMPARE(window.compareSession()->sourceBId(), c.id);
+    QVERIFY(project->beginProbe(c.id, c.source->filePath(), 104));
+    QVERIFY(project->applyProbeResult(c.id, c.source->filePath(), 104, {}, {}, true));
+    QVERIFY(!window.isComparisonActive());
+    QVERIFY(!toggle->isChecked());
+    QVERIFY(!toggle->isEnabled());
+
+    auto replacement = std::make_shared<atk::media::MediaSource>(b.source->filePath());
+    replacement->setMetadata(b.source->metadata());
+    QVERIFY(project->relinkSource(c.id, replacement, replacement->metadata().effectiveFrameCount()));
+    QVERIFY(toggle->isEnabled());
+    toggle->trigger();
+    QVERIFY(window.isComparisonActive());
+    QCOMPARE(window.compareSession()->sourceBId(), c.id);
+    project->removeSourceAt(2);
+    QVERIFY(!window.isComparisonActive());
+    QVERIFY(!toggle->isEnabled());
+    QCOMPARE(project->currentSourceId(), a.id);
 }
 
 void TestComparison::enableLayoutActiveViewerAndExitAreNonDestructive()
@@ -900,10 +1017,11 @@ void TestComparison::laneWithoutRangeRunsToTheClipsLastFrame()
     auto unprobed = std::make_shared<atk::media::MediaSource>(media("atk_compare_30fps.mkv"));
     atk::playback::CompareVideoLane lane;
     lane.open(QUuid::createUuid(), unprobed, 0, -1);
+    lane.synchronizeTo(500'000); // remember a pending time when no A frame is supplied
     QTRY_VERIFY_WITH_TIMEOUT(lane.isReady(), 10000);
     QVERIFY(lane.metadata().effectiveFrameCount() > 15);
-    lane.synchronizeTo(500'000); // half a second at 30 fps
     QCOMPARE(lane.requestedFrame(), qint64(15));
+    QTRY_COMPARE(lane.presentedFrameIndex(), qint64(15));
 
     // An explicit playback range still bounds it.
     lane.open(QUuid::createUuid(), unprobed, 2, 6);

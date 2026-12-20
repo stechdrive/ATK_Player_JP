@@ -4,7 +4,7 @@
 
 ## ポータブル版を使う
 
-Windows 11 x64 用の **ATK Player JP 0.6.1-jp.4**。このリポジトリでは `build/ATK-Player-JP-Portable-jp4/` に配置している。持ち出しには同名の ZIP を使う。ZIP の照合用に `.zip.sha256` も作成する。これらの成果物は Git 管理外。
+Windows 11 x64 用の **ATK Player JP 0.6.1-jp.5**。このリポジトリでは `build/ATK-Player-JP-Portable-jp5/` に配置している。持ち出しには同名の ZIP を使う。ZIP の照合用に `.zip.sha256` も作成する。これらの成果物は Git 管理外。
 
 1. 書き込みができる場所に ZIP 全体を展開し、フォルダー直下の `ATKPlayer.exe` を起動する。通常の Windows アカウントで使える。インストーラー、レジストリへのファイル関連付け、環境変数の設定は不要。
 2. EXE と並ぶ `portable.flag` が設定の保存先を切り替える。設定は `data/ATKPlayer.ini`、レビュー一覧は `data/reviews.json` に記録する。ブラシとサムネイルも `data` 内に保存する。書き込みできないときは起動時に案内を表示して終了する。通常版と従来の試用版の設定は引き継がない。
@@ -71,14 +71,14 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 
 ```powershell
 $env:ATK_VCPKG_INSTALLED_DIR = "$PWD/build/portable-deps"
-cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.4"
+cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.5"
 cmake --build --preset windows-debug
 ctest --preset windows-debug --output-on-failure
 python -B -m unittest discover -s packaging/windows/tests
 python -X utf8 packaging/windows/prepare-dependency-materials.py --runtime-only `
     --qt-root "$env:QT_ROOT" --ffmpeg-runtime "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/bin" `
     --cache build/portable-cache --output build/portable-materials
-cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.4" `
+cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.5" `
     "-DATK_DEPENDENCY_MATERIALS_DIR=$PWD/build/portable-materials"
 cmake --build --preset windows-release
 ctest --preset windows-release --output-on-failure

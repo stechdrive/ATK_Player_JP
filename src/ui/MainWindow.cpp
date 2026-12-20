@@ -812,6 +812,7 @@ void MainWindow::buildMenus()
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset,
                     CommandId::PreviousFootageMarker, CommandId::NextFootageMarker})
         m_commands->action(id)->setEnabled(false);
+    updateComparisonToggle();
     m_commands->action(CommandId::CompareSideBySide)->setChecked(true);
     m_commands->action(CommandId::CompareSideBySide)->setEnabled(false);
     m_commands->action(CommandId::CompareStacked)->setEnabled(false);
@@ -1047,6 +1048,10 @@ void MainWindow::connectSignals()
                 m_viewerB->setStyleSheet(pane == playback::ComparePane::B
                     ? QStringLiteral("border: 2px solid %1;").arg(theme::accent().name()) : QString());
             });
+    // Appending clips, probe results and relinks need not change playback
+    // state. Keep the menu in sync even before comparison has been entered.
+    connect(m_project.get(), &project::Project::entriesChanged, this, &MainWindow::updateComparisonToggle);
+    connect(m_project.get(), &project::Project::activeIndexChanged, this, &MainWindow::updateComparisonToggle);
     connect(m_project.get(), &project::Project::entriesChanged, this, [this] {
         if (!isComparisonActive()) return;
         const int a = m_project->indexForId(m_compare->sourceAId());
@@ -1977,10 +1982,7 @@ void MainWindow::updateTransportEnabled()
     if (QAction* action = m_commands->action(CommandId::ToggleVideoFullScreen)) {
         action->setEnabled(m_playback->hasMedia());
     }
-    int usableSources = 0;
-    for (int i = 0; i < m_project->entries().size(); ++i)
-        if (sourceUsableForComparison(i)) ++usableSources;
-    m_commands->action(CommandId::ToggleComparison)->setEnabled(m_playback->hasMedia() && usableSources >= 2);
+    updateComparisonToggle();
     m_commands->action(CommandId::CompareSideBySide)->setEnabled(isComparisonActive());
     m_commands->action(CommandId::CompareStacked)->setEnabled(isComparisonActive());
     for (CommandId id : {CommandId::CompareWipe, CommandId::CompareBlend,
@@ -4022,12 +4024,22 @@ bool MainWindow::isComparisonActive() const
     return m_compare && m_compare->isActive();
 }
 
+void MainWindow::updateComparisonToggle()
+{
+    const int a = m_project->activeIndex();
+    const auto state = m_playback->state();
+    // Use the same A and B as enterComparison(). Keep the exit available
+    // while a different source is loading in an existing comparison.
+    m_commands->action(CommandId::ToggleComparison)->setEnabled(isComparisonActive()
+        || (m_playback->hasMedia() && state != playback::PlayerState::Loading
+            && state != playback::PlayerState::Error && sourceUsableForComparison(a)
+            && defaultComparisonBIndex(a) >= 0));
+}
+
 bool MainWindow::sourceUsableForComparison(int index) const
 {
-    if (index < 0 || index >= m_project->entries().size()) return false;
-    const auto& entry = m_project->entries().at(index);
-    return entry.source && entry.availability != project::SourceAvailability::Missing
-        && entry.availability != project::SourceAvailability::Error;
+    return index >= 0 && index < m_project->entries().size()
+        && m_project->entries().at(index).isComparisonCandidate();
 }
 
 int MainWindow::defaultComparisonBIndex(int sourceAIndex) const

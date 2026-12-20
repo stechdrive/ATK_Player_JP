@@ -61,7 +61,13 @@ void CompareVideoLane::onOpened(const media::MediaMetadata& metadata, quint64 so
     const qint64 last = std::max<qint64>(0, metadata.effectiveFrameCount() - 1);
     m_rangeStartFrame = std::clamp(m_rangeStartFrame, qint64(0), last);
     m_rangeEndFrame = m_rangeToLastFrame ? last : std::clamp(m_rangeEndFrame, m_rangeStartFrame, last);
-    m_ready = true; emit loadingChanged(false); emit readyChanged(true); synchronizeTo(m_latestTargetUs);
+    m_ready = true;
+    emit loadingChanged(false);
+    emit readyChanged(true);
+    // A readyChanged handler can already have mapped the paused A picture
+    // to an exact B frame. Use the time fallback only if no frame was chosen.
+    if (m_pendingFrame < 0 && m_generations->isCurrentSource(sourceGeneration))
+        synchronizeTo(m_latestTargetUs);
 }
 void CompareVideoLane::onOpenFailed(const QString& message, quint64 generation)
 {

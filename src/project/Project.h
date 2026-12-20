@@ -57,6 +57,14 @@ struct SourceEntry {
     /// The playlist category the clip is filed under, one of the project's
     /// categories(), or empty for none.
     QString category;
+
+    /// Comparison can open a clip before probing finishes. A known missing
+    /// file stays unavailable while its link is being checked again.
+    bool isComparisonCandidate() const
+    {
+        return source && !missing && availability != SourceAvailability::Missing
+            && availability != SourceAvailability::Error;
+    }
 };
 
 /// Which viewer a source is bound to during A/B comparison.

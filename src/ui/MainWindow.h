@@ -229,6 +229,7 @@ private:
     void onMediaOpened(const media::MediaMetadata& metadata);
     void onMediaError(const QString& message);
     void updateTransportEnabled();
+    void updateComparisonToggle();
     void buildAudioControls();
     void installPlaceholderTimeline();
 
