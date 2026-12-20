@@ -203,14 +203,6 @@
             <translation>コマに描き込む</translation>
         </message>
         <message>
-            <source>Undo Drawing</source>
-            <translation>描き込みを取り消す</translation>
-        </message>
-        <message>
-            <source>Redo Drawing</source>
-            <translation>描き込みをやり直す</translation>
-        </message>
-        <message>
             <source>Clear Drawings on Frame</source>
             <translation>このコマの描き込みを消去</translation>
         </message>
@@ -467,6 +459,18 @@
             <translation>尺カウンター</translation>
         </message>
         <message>
+            <source>Add Footage Marker</source>
+            <translation>尺マーカーを追加</translation>
+        </message>
+        <message>
+            <source>Previous Footage Marker</source>
+            <translation>前の尺マーカーへ</translation>
+        </message>
+        <message>
+            <source>Next Footage Marker</source>
+            <translation>次の尺マーカーへ</translation>
+        </message>
+        <message>
             <source>Media Information...</source>
             <translation>メディア情報…</translation>
         </message>
@@ -573,6 +577,14 @@
         <message>
             <source>Welcome to ATK Player JP</source>
             <translation>ATK Player JP へようこそ</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>元に戻す</translation>
+        </message>
+        <message>
+            <source>Redo</source>
+            <translation>やり直す</translation>
         </message>
         <message>
             <source>Set Frame Number for Counter...</source>
@@ -994,6 +1006,10 @@
             <translation>ブックマークのコマ情報が無効です。</translation>
         </message>
         <message>
+            <source>A source has invalid footage markers.</source>
+            <translation>素材に不正な尺マーカーが含まれています。</translation>
+        </message>
+        <message>
             <source>A source has invalid annotation data.</source>
             <translation>素材の描き込みデータが無効です。</translation>
         </message>
@@ -1162,6 +1178,13 @@
         <message>
             <source>No picture.</source>
             <translation>映像がありません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::annotation::AnnotationStore</name>
+        <message>
+            <source>Drawing or note</source>
+            <translation>描き込み・メモの編集</translation>
         </message>
     </context>
     <context>
@@ -2519,10 +2542,14 @@ Kept once the project is saved.</source>
         </message>
     </context>
     <context>
-        <name>atk::ui::FootageOffsetDialog</name>
+        <name>atk::ui::FootageMarkerDialog</name>
         <message>
-            <source>Set Frame Number for Counter</source>
-            <translation>尺カウンターのコマ番号</translation>
+            <source>Edit Footage Marker</source>
+            <translation>尺マーカーを編集</translation>
+        </message>
+        <message>
+            <source>Add Footage Marker</source>
+            <translation>尺マーカーを追加</translation>
         </message>
         <message>
             <source>Set this frame to %1</source>
@@ -2530,12 +2557,16 @@ Kept once the project is saved.</source>
             <translation>このフレームを%1コマ目に</translation>
         </message>
         <message>
-            <source>Restore original numbering</source>
-            <translation>元の番号に戻す</translation>
+            <source>Cut number (optional)</source>
+            <translation>カット番号（任意）</translation>
         </message>
         <message>
-            <source>Applies to all clips. Only the displayed count changes.</source>
-            <translation>全クリップ共通です。表示する数字だけが変わります。</translation>
+            <source>From video frame %1 to the next marker.</source>
+            <translation>動画の%1コマ目から次の尺マーカーの直前まで有効です。</translation>
+        </message>
+        <message>
+            <source>Delete Marker</source>
+            <translation>この尺マーカーを削除</translation>
         </message>
     </context>
     <context>
@@ -3398,6 +3429,22 @@ Remove the review from the library?</source>
             <translation>ブラシセット「%1」を削除しますか？　このセットと一緒に保存したプロジェクトでは、既存の描き込みの見た目が維持されます。</translation>
         </message>
         <message>
+            <source>Undo %1</source>
+            <translation>%1を取り消す</translation>
+        </message>
+        <message>
+            <source>Undo</source>
+            <translation>元に戻す</translation>
+        </message>
+        <message>
+            <source>Redo %1</source>
+            <translation>%1をやり直す</translation>
+        </message>
+        <message>
+            <source>Redo</source>
+            <translation>やり直す</translation>
+        </message>
+        <message>
             <source>1 drawing</source>
             <translation>描き込み1件</translation>
         </message>
@@ -3504,6 +3551,26 @@ Remove the review from the library?</source>
         <message>
             <source>Clip display names changed. The files are unchanged.</source>
             <translation>クリップの表示名を変更しました。ファイル名は変わりません。</translation>
+        </message>
+        <message>
+            <source>Add footage marker</source>
+            <translation>尺マーカーの追加</translation>
+        </message>
+        <message>
+            <source>Delete footage marker</source>
+            <translation>尺マーカーの削除</translation>
+        </message>
+        <message>
+            <source>Move footage marker</source>
+            <translation>尺マーカーの移動</translation>
+        </message>
+        <message>
+            <source>Edit footage marker</source>
+            <translation>尺マーカーの編集</translation>
+        </message>
+        <message>
+            <source>There is already a footage marker here.</source>
+            <translation>この位置にはすでに尺マーカーがあります。</translation>
         </message>
     </context>
     <context>
@@ -4024,10 +4091,6 @@ Write one below…</source>
             <translation>文字サイズ</translation>
         </message>
         <message>
-            <source>At 24 fps, frame 24 reads 024 / 01+00. The offset applies to both numbers. These settings only affect the viewer, including full screen.</source>
-            <translation>24 fpsの24コマ目は「024 / 01+00」と表示します。オフセットは左右の両方に加算します。全画面を含むビューアーだけに表示され、書き出した映像には入りません。</translation>
-        </message>
-        <message>
             <source>Footage Counter</source>
             <translation>尺カウンター</translation>
         </message>
@@ -4114,6 +4177,10 @@ Write one below…</source>
         <message>
             <source>Uses D3D11VA on supported Windows systems. Unsupported formats use the CPU. Applies to the main viewer only. Check Media Information for the active decoder.</source>
             <translation>対応するWindows環境ではD3D11VAを使用し、非対応の形式はCPUで再生します。対象はメインの映像だけです。使用中のデコーダーは［メディア情報］で確認できます。</translation>
+        </message>
+        <message>
+            <source>At 24 fps, frame 24 reads 024 / 01+00. The display offset applies before the first footage marker or when there are no markers. F starts a new cut at 1 or 0.</source>
+            <translation>24 fps の24コマ目は 024 / 01+00 です。表示オフセットは、最初の尺マーカーより前と、尺マーカーがない素材に適用されます。F で追加する尺マーカーは、開始番号の設定に応じて1または0から始まります。</translation>
         </message>
         <message>
             <source>Preview (frame 24 at 24 fps)</source>
@@ -4567,6 +4634,10 @@ Drop clips here, or click + to add media.</source>
     <context>
         <name>atk::ui::TimelineWidget</name>
         <message>
+            <source>Video frame %1 starts at %2. Double-click to edit, drag to move, right-click to delete.</source>
+            <translation>動画の%1コマ目を%2コマ目に設定。ダブルクリックで編集、ドラッグで移動、右クリックで削除できます。</translation>
+        </message>
+        <message>
             <source>Frames</source>
             <translation>コマ数</translation>
         </message>
@@ -4613,6 +4684,18 @@ Shift+drag across the timeline to select several markers and move them together.
         <message>
             <source>Move to %1</source>
             <translation>%1に移動</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>尺</translation>
+        </message>
+        <message>
+            <source>Edit Footage Marker...</source>
+            <translation>尺マーカーを編集…</translation>
+        </message>
+        <message>
+            <source>Delete Marker</source>
+            <translation>この尺マーカーを削除</translation>
         </message>
     </context>
     <context>
@@ -4871,8 +4954,12 @@ Shift+drag across the timeline to select several markers and move them together.
             <translation>尺カウンターの表示を切り替える</translation>
         </message>
         <message>
-            <source>Set the current frame number on the counter</source>
-            <translation>このフレームを指定したコマ番号にする</translation>
+            <source>Add a footage marker / specify the frame number</source>
+            <translation>尺マーカーを追加 ／ コマ番号を指定</translation>
+        </message>
+        <message>
+            <source>Go to the previous or next footage marker</source>
+            <translation>前後の尺マーカーへ移動</translation>
         </message>
         <message>
             <source>Change language, audio and counter settings</source>

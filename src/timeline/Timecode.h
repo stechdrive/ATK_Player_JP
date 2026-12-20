@@ -24,6 +24,9 @@ QString fromFrame(int64_t frame, media::FrameRate rate);
 /// as seconds + frames at the nominal rate (no rollover at one minute).
 QString footage(int64_t frameIndex, media::FrameRate rate, bool oneBased = true, int offset = 0);
 
+/// Formats an already resolved, signed source number.
+QString footageCount(int64_t count, media::FrameRate rate);
+
 /// Parses "HH:MM:SS:FF". Returns -1 when the string or rate is invalid.
 int64_t toFrame(const QString& text, media::FrameRate rate);
 

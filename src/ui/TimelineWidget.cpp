@@ -98,13 +98,21 @@ TimelineWidget::~TimelineWidget() = default;
 bool TimelineWidget::event(QEvent* event)
 {
     // Esc clears a marker selection before any window shortcut can take it.
-    if (event->type() == QEvent::ShortcutOverride && !m_selectedMarkers.isEmpty()
+    if (event->type() == QEvent::ShortcutOverride && (m_footageFrom >= 0 || !m_selectedMarkers.isEmpty())
         && static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
         event->accept();
         return true;
     }
     if (event->type() == QEvent::ToolTip && m_model) {
         auto* help = static_cast<QHelpEvent*>(event);
+        const qint64 cut = footageMarkerAtPosition(help->pos());
+        if (const auto* marker = m_model->footageMarkers().at(cut)) {
+            QString tip = tr("Video frame %1 starts at %2. Double-click to edit, drag to move, right-click to delete.")
+                              .arg(cut + 1).arg(marker->number);
+            if (!marker->label.isEmpty()) tip.prepend(marker->label.toHtmlEscaped() + QLatin1Char('\n'));
+            QToolTip::showText(help->globalPos(), tip, this);
+            return true;
+        }
         const quint64 id = bookmarkAtPosition(help->pos());
         if (const timeline::Bookmark* bookmark = m_model->bookmark(id)) {
             QString text = QStringLiteral("%1\n%2 %3")
@@ -142,6 +150,17 @@ void TimelineWidget::setModel(timeline::TimelineModel* model)
     }
 
     m_model = model;
+    m_wheel = {};
+    const auto updateLane = [this] {
+        resetFootageDrag();
+        const int height = m_model && !m_model->footageMarkers().isEmpty() ? fontMetrics().height() + 6 : 0;
+        if (m_footageLaneHeight != height) {
+            m_footageLaneHeight = height;
+            updateGeometry();
+        }
+        update();
+    };
+    updateLane();
 
     if (m_model != nullptr) {
         const auto repaint = [this] { update(); };
@@ -159,9 +178,14 @@ void TimelineWidget::setModel(timeline::TimelineModel* model)
                     update();
                 });
 
-        connect(m_model, &timeline::TimelineModel::frameCountChanged, this, repaint);
+        connect(m_model, &timeline::TimelineModel::frameCountChanged, this, [this] {
+            m_wheel = {};
+            resetFootageDrag();
+            update();
+        });
         connect(m_model, &timeline::TimelineModel::playbackRangeChanged, this, repaint);
         connect(m_model, &timeline::TimelineModel::bookmarksChanged, this, repaint);
+        connect(m_model, &timeline::TimelineModel::footageMarkersChanged, this, updateLane);
         connect(m_model, &timeline::TimelineModel::viewportChanged, this, repaint);
     }
 }
@@ -178,17 +202,18 @@ void TimelineWidget::zoomOut()
 
 void TimelineWidget::fitEntire()
 {
+    m_wheel = {};
     if (m_model) m_model->fitViewport();
 }
 
 QSize TimelineWidget::sizeHint() const
 {
-    return { 800, 84 + waveformBandHeight() };
+    return { 800, 84 + m_footageLaneHeight + waveformBandHeight() };
 }
 
 QSize TimelineWidget::minimumSizeHint() const
 {
-    return { 240, 84 + waveformBandHeight() };
+    return { 240, 84 + m_footageLaneHeight + waveformBandHeight() };
 }
 
 void TimelineWidget::setCompact(bool compact)
@@ -236,14 +261,14 @@ QRect TimelineWidget::timeRulerRect() const
 {
     if (m_mediaDurationUs <= 0 || framePixelWidth() >= kMinPixelsPerFrameTick) return {};
     const QRect track = trackRect();
-    return QRect(track.left(), kTimeRulerTop, track.width(), fontMetrics().height());
+    return QRect(track.left(), m_footageLaneHeight + kTimeRulerTop, track.width(), fontMetrics().height());
 }
 
 QRect TimelineWidget::waveformRect() const
 {
     if (m_compact) return {};
     const QRect track = trackRect();
-    QRect band(track.left(), kWaveformInsetTop, track.width(), waveformBandHeight());
+    QRect band(track.left(), m_footageLaneHeight + kWaveformInsetTop, track.width(), waveformBandHeight());
     // Reserve a whole line for the time labels only while they are shown.
     const QRect ruler = timeRulerRect();
     if (!ruler.isEmpty()) band.setTop(ruler.bottom() + 1 + kTimeRulerGap);
@@ -278,7 +303,7 @@ int64_t TimelineWidget::lastFrame() const
 
 QRect TimelineWidget::trackRect() const
 {
-    return rect().adjusted(kLabelMargin, kTrackInsetTop + waveformBandHeight(), -kLabelMargin, -kTrackInsetBottom);
+    return rect().adjusted(kLabelMargin, kTrackInsetTop + m_footageLaneHeight + waveformBandHeight(), -kLabelMargin, -kTrackInsetBottom);
 }
 
 int64_t TimelineWidget::timeRulerStepSeconds(double pixelsPerSecond)
@@ -321,6 +346,7 @@ void TimelineWidget::paintEvent(QPaintEvent* event)
     painter.setRenderHint(QPainter::Antialiasing, false);
     painter.fillRect(event->rect(), theme::panelBackground());
 
+    paintFootageMarkers(painter);
     paintWaveform(painter);
     paintTrack(painter);
     paintInOutMarks(painter);
@@ -1090,6 +1116,13 @@ void TimelineWidget::mousePressEvent(QMouseEvent* event)
     }
     const int clickX = event->position().toPoint().x();
     const QPoint clickPos = event->position().toPoint();
+    const auto cut = footageMarkerAtPosition(clickPos);
+    if (cut >= 0) {
+        m_footageFrom = cut;
+        m_footagePressX = clickX;
+        setCursor(Qt::ClosedHandCursor);
+        return;
+    }
     if (m_model && m_model->frameCount() > 0) {
         if (event->modifiers().testFlag(Qt::ShiftModifier)) {
             // Shift+click on a marker adds it to the selection or takes it out;
@@ -1167,6 +1200,16 @@ void TimelineWidget::mousePressEvent(QMouseEvent* event)
 
 void TimelineWidget::mouseMoveEvent(QMouseEvent* event)
 {
+    if (m_footageFrom >= 0 && m_model) {
+        const int x = event->position().toPoint().x();
+        if (m_footageTo >= 0 || std::abs(x - m_footagePressX) >= kGroupDragThreshold) {
+            const auto delta = frameForX(x) - frameForX(m_footagePressX);
+            m_footageTo = std::clamp<qint64>(m_footageFrom + delta, m_model->viewport().startFrame(),
+                                            m_model->viewport().endFrame());
+            update(footageLaneRect());
+        }
+        return;
+    }
     if (m_panning && m_model) {
         const int x = event->position().toPoint().x();
         const int width = std::max(1, trackRect().width());
@@ -1229,6 +1272,14 @@ void TimelineWidget::mouseMoveEvent(QMouseEvent* event)
 
 void TimelineWidget::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() == Qt::LeftButton && m_footageFrom >= 0) {
+        const auto from = m_footageFrom;
+        const auto to = m_footageTo;
+        resetFootageDrag();
+        if (to < 0) emit footageMarkerActivated(from);
+        else if (to != from) emit footageMarkerMoved(from, to);
+        return;
+    }
     if (event->button() == Qt::MiddleButton && m_panning) {
         m_panning = false;
         unsetCursor();
@@ -1336,20 +1387,22 @@ void TimelineWidget::mouseReleaseEvent(QMouseEvent* event)
 
 void TimelineWidget::wheelEvent(QWheelEvent* event)
 {
-    if (!m_model || event->angleDelta().y() == 0) { QWidget::wheelEvent(event); return; }
-    const int steps = event->angleDelta().y() / 120;
-    if (event->modifiers().testFlag(Qt::ControlModifier)) {
-        const int64_t anchor = frameForX(event->position().toPoint().x());
-        m_model->zoomViewport(std::pow(1.25, steps), anchor);
-    } else if (event->modifiers().testFlag(Qt::ShiftModifier)) {
-        const int64_t amount = std::max<int64_t>(1, m_model->viewport().visibleFrameCount() / 10);
-        m_model->panViewport(-steps * amount);
-    } else { QWidget::wheelEvent(event); return; }
-    event->accept();
+    // Keep the mapping between grab position and target stable while dragging.
+    if (m_footageFrom >= 0) {
+        event->accept();
+        return;
+    }
+    const auto anchor = frameForX(event->position().toPoint().x());
+    if (!m_wheel.handle(event, m_model, anchor, trackRect().width())) QWidget::wheelEvent(event);
 }
 
 void TimelineWidget::keyPressEvent(QKeyEvent* event)
 {
+    if (event->key() == Qt::Key_Escape && m_footageFrom >= 0) {
+        resetFootageDrag();
+        event->accept();
+        return;
+    }
     if (event->key() == Qt::Key_Escape && (!m_selectedMarkers.isEmpty() || m_rubberBanding)) {
         m_rubberBanding = false;
         m_groupPressed = false;
@@ -1369,6 +1422,12 @@ void TimelineWidget::mouseDoubleClickEvent(QMouseEvent* event)
         return;
     }
 
+    const auto cut = footageMarkerAtPosition(event->position().toPoint());
+    if (cut >= 0) {
+        resetFootageDrag();
+        emit footageMarkerEditRequested(cut);
+        return;
+    }
     const quint64 id = bookmarkAtPosition(event->position().toPoint());
     if (id != 0) {
         emit bookmarkActivated(id);

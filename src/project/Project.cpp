@@ -142,7 +142,7 @@ QVector<Project::ReviewContent> Project::reviewContent() const
     content.reserve(m_entries.size());
     for (const SourceEntry& entry : m_entries)
         content.append({entry.source ? entry.source->filePath() : entry.storedPath, entry.bookmarks,
-                        entry.annotations, entry.frameOffset, entry.category});
+                        entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category});
     return content;
 }
 
@@ -157,7 +157,8 @@ bool Project::needsSavePrompt() const
             || m_exportBurnIns != m_savedExportBurnIns || m_categories != m_savedCategories;
     if (now.size() > 1) return true; // a playlist
     return std::any_of(now.cbegin(), now.cend(), [](const ReviewContent& entry) {
-        return !entry.bookmarks.isEmpty() || !entry.annotations.isEmpty() || entry.frameOffset != 0;
+        return !entry.bookmarks.isEmpty() || !entry.footageMarkers.isEmpty()
+            || !entry.annotations.isEmpty() || entry.frameOffset != 0;
     });
 }
 
@@ -310,6 +311,16 @@ bool Project::setClipStatus(const QUuid& id, ClipStatus status)
     return true;
 }
 
+bool Project::changeFootageMarker(const QUuid& id, const std::optional<timeline::FootageMarker>& before,
+                                  const std::optional<timeline::FootageMarker>& after)
+{
+    const int index = indexForId(id);
+    if (index < 0 || !m_entries[index].footageMarkers.change(before, after)) return false;
+    setModified(true);
+    emit footageMarkersChanged(id);
+    return true;
+}
+
 bool Project::setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations)
 {
     const int index = indexForId(id);
@@ -353,6 +364,7 @@ bool Project::relinkSource(const QUuid& id, std::shared_ptr<media::MediaSource> 
         retained.append(std::move(bookmark));
     }
     entry.bookmarks = std::move(retained);
+    entry.footageMarkers.trimTo(last);
     entry.annotations.trimTo(last);
     if (entry.playbackRange.enabled) {
         entry.playbackRange.startFrame = std::min(entry.playbackRange.startFrame, last);

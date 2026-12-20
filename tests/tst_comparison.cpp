@@ -7,7 +7,7 @@
 #include "project/ProjectSerializer.h"
 #include "ui/MainWindow.h"
 #include "ui/ComparisonCompositeWidget.h"
-#include "ui/FootageOffsetDialog.h"
+#include "ui/FootageMarkerDialog.h"
 #include "ui/TimelineWidget.h"
 #include "ui/ViewerWidget.h"
 #include "api/ApiServer.h"
@@ -92,7 +92,7 @@ private slots:
     void vfrPresentationOrderAndClamping();
     void commandDefaultsAreShortcutSafe();
     void enableLayoutActiveViewerAndExitAreNonDestructive();
-    void footageOffsetUsesClickedPaneWithoutMovingWipe();
+    void footageMarkerUsesClickedPaneWithoutMovingWipe();
     void unequalRateLaneTracksAuthoritativeSeek();
     void identicalSourceExactSeeksAndDifferenceAreFrameAccurate();
     void comparisonEndDoesNotAdvancePlaylist();
@@ -216,7 +216,7 @@ void TestComparison::enableLayoutActiveViewerAndExitAreNonDestructive()
     QCOMPARE(window.project()->isModified(), modified);
 }
 
-void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
+void TestComparison::footageMarkerUsesClickedPaneWithoutMovingWipe()
 {
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("offset.ini"));
@@ -232,7 +232,7 @@ void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
     QTRY_VERIFY_WITH_TIMEOUT(window.compareVideoLane()->presentedPtsUs() >= 950'000, 5000);
     const qint64 indexB = window.compareVideoLane()->presentedFrameIndex();
     QVERIFY(indexB != 24);
-    const auto editor = [&] { return window.findChild<atk::ui::FootageOffsetDialog*>(); };
+    const auto editor = [&] { return window.findChild<atk::ui::FootageMarkerDialog*>(); };
     const auto clickCounter = [](auto* viewer) {
         viewer->repaint();
         const auto area = viewer->transform().imageRect().intersected(viewer->rect());
@@ -246,9 +246,13 @@ void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
     QVERIFY(number);
     QCOMPARE(number->value(), double(indexB + 1));
     number->setValue(1);
-    QCOMPARE(editor()->offset(), -indexB);
-    editor()->reject();
+    QCOMPARE(editor()->marker().frame, indexB);
+    editor()->accept();
     QTRY_VERIFY(!editor());
+    QVERIFY(window.project()->entries().at(0).footageMarkers.isEmpty());
+    const auto* stored = window.project()->entries().at(1).footageMarkers.at(indexB);
+    QVERIFY(stored);
+    QCOMPARE(stored->number, 1);
 
     command(window, "view.compareWipe")->trigger();
     auto* composite = window.comparisonComposite();
@@ -264,9 +268,12 @@ void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
     QVERIFY(number);
     QCOMPARE(number->value(), 25.0);
     number->setValue(1);
-    QCOMPARE(editor()->offset(), -24);
+    QCOMPARE(editor()->marker().frame, 24);
     editor()->reject();
     QTRY_VERIFY(!editor());
+    QVERIFY(window.project()->entries().at(0).footageMarkers.isEmpty());
+    command(window, "draw.undo")->trigger();
+    QVERIFY(window.project()->entries().at(1).footageMarkers.isEmpty());
     QCOMPARE(moved.count(), 0);
     QCOMPARE(composite->wipePosition(), wipe);
     QCOMPARE(composite->transform().zoomRatio(), zoom);

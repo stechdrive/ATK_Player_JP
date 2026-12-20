@@ -36,6 +36,13 @@ void TimelineModel::setFrameCount(int64_t count)
     setCurrentFrame(m_currentFrame);
 }
 
+void TimelineModel::setFootageMarkers(FootageMarkers markers)
+{
+    if (markers == m_footageMarkers) return;
+    m_footageMarkers = std::move(markers);
+    emit footageMarkersChanged();
+}
+
 void TimelineModel::fitViewport()
 {
     const auto oldStart = m_viewport.startFrame();
@@ -368,6 +375,7 @@ void TimelineModel::reset()
     clearBookmarks();
     clearPlaybackRange();
     setFrameCount(0);
+    setFootageMarkers({});
     setCurrentFrame(0);
     setFrameRate(media::FrameRate{});
     m_nextBookmarkId = 1;

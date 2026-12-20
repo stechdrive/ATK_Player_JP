@@ -5,7 +5,7 @@
 #include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ComparisonCompositeWidget.h"
-#include "ui/FootageOffsetDialog.h"
+#include "ui/FootageMarkerDialog.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
 #include "ui/PreferencesDialog.h"
@@ -66,7 +66,7 @@ private slots:
     void waveformLeavesTimeRulerClear_data();
     void waveformLeavesTimeRulerClear();
     void assignSourceFrameNumber();
-    void quickFootageOffset();
+    void quickFootageMarker();
     void counterIsIndependentOfImageTransform();
     void counterFollowsDisplayedFrame_data();
     void counterFollowsDisplayedFrame();
@@ -504,28 +504,29 @@ void TestReviewUi::assignSourceFrameNumber()
     // Previous adjustments must not be added to the new number.
     ui::FootageOverlay options;
     options.offset = 37;
-    ui::FootageOffsetDialog dialog(options, 12344, {24, 1}, nullptr);
+    ui::FootageMarkerDialog dialog(options, 12344, {24, 1}, nullptr);
     auto* number = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber"));
     auto* preview = dialog.findChild<QLabel*>(QStringLiteral("QuickFootagePreview"));
     QVERIFY(number && preview);
     QCOMPARE(number->value(), 12382.0);
     number->setValue(53);
-    QCOMPARE(dialog.offset(), -12292);
+    QCOMPARE(dialog.marker().frame, 12344);
+    QCOMPARE(dialog.marker().number, 53);
     QCOMPARE(preview->text(), QStringLiteral("053 / 02+05"));
     number->setValue(4);
-    QCOMPARE(dialog.offset(), -12341);
+    QCOMPARE(dialog.marker().number, 4);
     QCOMPARE(preview->text(), QStringLiteral("004 / 00+04"));
     number->setValue(-1);
     QCOMPARE(preview->text(), QStringLiteral("-001 / -00+01"));
 
     for (const auto offset : {std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
         options.offset = offset;
-        ui::FootageOffsetDialog limit(options, 12344, {24, 1}, nullptr);
-        QCOMPARE(limit.offset(), offset);
+        ui::FootageMarkerDialog limit(options, 12344, {24, 1}, nullptr);
+        QCOMPARE(limit.marker().number, 12345LL + offset);
     }
 }
 
-void TestReviewUi::quickFootageOffset()
+void TestReviewUi::quickFootageMarker()
 {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -549,7 +550,7 @@ void TestReviewUi::quickFootageOffset()
     const auto image = viewer->grab().toImage();
     const auto picture = playback->currentVideoFrame();
     const auto saved = [&] { return ui::ApplicationSettings(path).footageOverlay(); };
-    const auto editor = [&] { return window.findChild<ui::FootageOffsetDialog*>(); };
+    const auto editor = [&] { return window.findChild<ui::FootageMarkerDialog*>(); };
     const auto spin = [&] { return editor()->findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber")); };
 
     window.activateWindow();
@@ -562,7 +563,10 @@ void TestReviewUi::quickFootageOffset()
     QCOMPARE(spin()->value(), 24.0);
     QTest::keyClicks(spin(), "53");
     QCOMPARE(spin()->value(), 53.0);
-    QCOMPARE(editor()->offset(), 29);
+    QCOMPARE(editor()->marker().number, 53);
+    auto* label = editor()->findChild<QLineEdit*>(QStringLiteral("FootageMarkerLabel"));
+    QVERIFY(label);
+    label->setText(QStringLiteral("C101"));
     QCOMPARE(preview->text(), QStringLiteral("053 / 02+05"));
     QVERIFY(viewer->grab().toImage() != image);
     QCOMPARE(saved().offset, 0);
@@ -570,23 +574,30 @@ void TestReviewUi::quickFootageOffset()
     QCOMPARE(spin()->value(), 54.0);
     QTest::keyClick(spin(), Qt::Key_Down);
     QCOMPARE(spin()->value(), 53.0);
-    capture(*editor(), QStringLiteral("quick-offset"));
+    const auto markers = [&]() -> const timeline::FootageMarkers& {
+        return window.project()->entries().at(window.project()->activeIndex()).footageMarkers;
+    };
+    QVERIFY(markers().isEmpty());
+    capture(*editor(), QStringLiteral("quick-marker"));
     QTest::keyClick(spin(), Qt::Key_Escape);
     QTRY_VERIFY(!editor());
     QCOMPARE(saved().offset, 0);
     QCOMPARE(viewer->grab().toImage(), image);
+    QVERIFY(markers().isEmpty());
 
     const auto corner = viewer->transform().imageRect().intersected(viewer->rect()).bottomRight();
     QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, (corner - QPointF(26, 22)).toPoint());
     QTRY_VERIFY(editor());
     QTRY_VERIFY(spin() && spin()->hasFocus());
-    QTest::keyClicks(spin(), "1");
-    QCOMPARE(spin()->value(), 1.0);
+    QTest::keyClicks(spin(), "4");
+    QCOMPARE(spin()->value(), 4.0);
     QCOMPARE(editor()->findChild<QLabel*>(QStringLiteral("QuickFootagePreview"))->text(),
-             QStringLiteral("001 / 00+01"));
+             QStringLiteral("004 / 00+04"));
     QTest::keyClick(spin(), Qt::Key_Return);
     QTRY_VERIFY(!editor());
-    QCOMPARE(saved().offset, -23);
+    QCOMPARE(saved().offset, 0);
+    QVERIFY(markers().at(23));
+    QCOMPARE(markers().at(23)->number, 4);
     QCOMPARE(playback->currentVideoFrame().ptsUs, picture.ptsUs);
     QCOMPARE(playback->currentVideoFrame().image, picture.image);
 
@@ -602,16 +613,15 @@ void TestReviewUi::quickFootageOffset()
     QTest::keyClick(viewer, Qt::Key_F, Qt::ShiftModifier);
     QTRY_VERIFY(editor());
     QCOMPARE(editor()->parentWidget(), screen);
-    auto* reset = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageReset"));
-    QVERIFY(reset);
-    QCOMPARE(spin()->value(), 1.0);
-    reset->click();
-    QCOMPARE(spin()->value(), 24.0);
-    QCOMPARE(editor()->offset(), 0);
+    QVERIFY(editor()->findChild<QPushButton*>(QStringLiteral("DeleteFootageMarker")));
+    QCOMPARE(spin()->value(), 4.0);
+    spin()->setValue(24);
     QTest::keyClick(spin(), Qt::Key_Escape);
     QTRY_VERIFY(!editor());
     QVERIFY(window.isVideoFullScreen());
-    QCOMPARE(saved().offset, -23);
+    QCOMPARE(saved().offset, 0);
+    QVERIFY(markers().at(23));
+    QCOMPARE(markers().at(23)->number, 4);
     full->trigger();
     QTRY_VERIFY(!window.isVideoFullScreen());
     auto* toggle = window.findChild<QAction*>(QStringLiteral("view.footageCounter"));
@@ -622,23 +632,33 @@ void TestReviewUi::quickFootageOffset()
     QTest::keyClicks(spin(), "12");
     QTest::keyClick(spin(), Qt::Key_Return);
     QTRY_VERIFY(!editor());
-    QCOMPARE(saved().offset, -12);
+    QCOMPARE(saved().offset, 0);
+    QCOMPARE(markers().at(23)->number, 12);
     QVERIFY(!saved().visible && !toggle->isChecked());
     QCOMPARE(playback->currentVideoFrame().frameIndex, 23);
 
-    // A neighbouring picture increments the assigned number and reset
-    // restores the media's numbering, even with the counter hidden.
+    // A neighbouring picture increments the assigned number even when hidden.
+    // It starts a new interval, leaving the previous boundary untouched.
     playback->seekFrame(24);
     QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 24, 5000);
     action->trigger();
     QTRY_VERIFY(editor());
     QCOMPARE(spin()->value(), 13.0);
-    reset = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageReset"));
-    QVERIFY(reset);
-    reset->click();
-    QCOMPARE(spin()->value(), 25.0);
+    QVERIFY(!editor()->findChild<QPushButton*>(QStringLiteral("DeleteFootageMarker")));
+    spin()->setValue(1);
     QTest::keyClick(spin(), Qt::Key_Return);
     QTRY_VERIFY(!editor());
+    QCOMPARE(markers().items().size(), 2);
+    QCOMPARE(markers().at(23)->number, 12);
+    QCOMPARE(markers().at(24)->number, 1);
+    action->trigger();
+    QTRY_VERIFY(editor());
+    auto* remove = editor()->findChild<QPushButton*>(QStringLiteral("DeleteFootageMarker"));
+    QVERIFY(remove);
+    remove->click();
+    QTRY_VERIFY(!editor());
+    QCOMPARE(markers().items().size(), 1);
+    QCOMPARE(markers().active(24)->number, 12);
     QCOMPARE(saved().offset, 0);
 
     // Shift+F must still type a letter while entering review notes.
@@ -707,11 +727,11 @@ void TestReviewUi::counterIsIndependentOfImageTransform()
     QVERIFY(viewer.transform().isFit());
     options.visible = true;
     options.oneBased = false;
-    ui::FootageOffsetDialog zero(options, 8, {24000, 1001}, &viewer);
+    ui::FootageMarkerDialog zero(options, 8, {24000, 1001}, &viewer);
     auto* number = zero.findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber"));
     QVERIFY(number);
     number->setValue(0);
-    QCOMPARE(zero.offset(), -8);
+    QCOMPARE(zero.marker().number, 0);
     QCOMPARE(zero.findChild<QLabel*>(QStringLiteral("QuickFootagePreview"))->text(),
              QStringLiteral("000 / 00+00"));
     ui::ComparisonCompositeWidget composite;

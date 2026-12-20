@@ -269,7 +269,7 @@ void TestBookmarkEditor::commandShortcutsRemainConflictFree()
     QVERIFY(point && range && timelineFit);
     QCOMPARE(QString::fromLatin1(point->defaultShortcut), QStringLiteral("B"));
     QVERIFY(range->defaultShortcut == nullptr);
-    QCOMPARE(QString::fromLatin1(timelineFit->defaultShortcut), QStringLiteral("F"));
+    QVERIFY(!timelineFit->defaultShortcut);
 }
 
 QTEST_MAIN(TestBookmarkEditor)

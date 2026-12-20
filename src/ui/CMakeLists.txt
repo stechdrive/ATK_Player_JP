@@ -18,13 +18,14 @@ set(ATK_UI_SOURCES
     ComparisonCompositeWidget.cpp
     ExportDialog.cpp
     ExportUi.cpp
-    FootageOffsetDialog.cpp
+    FootageMarkerDialog.cpp
     FootageOverlay.cpp
     FrameFieldStyle.cpp
     FrameNumberInput.cpp
     IconProvider.cpp
     Language.cpp
     MainWindow.cpp
+    MainWindowFootage.cpp
     MediaInformationDialog.cpp
     NewReviewDialog.cpp
     NotesPanel.cpp
@@ -39,6 +40,8 @@ set(ATK_UI_SOURCES
     StatusInfoBar.cpp
     Theme.cpp
     TimelineWidget.cpp
+    TimelineFootage.cpp
+    TimelineWheel.cpp
     TimelineRangeSlider.cpp
     TransportControls.cpp
     ViewerTransform.cpp
@@ -62,7 +65,7 @@ set(ATK_UI_HEADERS
     ComparisonCompositeWidget.h
     ExportDialog.h
     ExportUi.h
-    FootageOffsetDialog.h
+    FootageMarkerDialog.h
     FootageOverlay.h
     FrameFieldStyle.h
     FrameNumberInput.h
@@ -83,6 +86,7 @@ set(ATK_UI_HEADERS
     StatusInfoBar.h
     Theme.h
     TimelineWidget.h
+    TimelineWheel.h
     TimelineRangeSlider.h
     TransportControls.h
     ViewerTransform.h

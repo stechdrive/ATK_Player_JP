@@ -67,6 +67,7 @@ public:
     void setEmpty();
 
     State state() const { return m_state; }
+    qint64 displayedFrameIndex() const { return m_state == State::Loaded ? m_frame.frameIndex : -1; }
 
     /// Sets the frame to display and repaints. Moves the viewer into the
     /// Loaded state. An invalid frame clears it back to empty.

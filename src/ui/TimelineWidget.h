@@ -2,6 +2,7 @@
 
 #include "annotation/AnnotationHold.h"
 #include "media/MediaMetadata.h"
+#include "ui/TimelineWheel.h"
 
 #include <QElapsedTimer>
 #include <QPair>
@@ -113,6 +114,8 @@ public:
     /// with no media or the playhead scrolled out of view). An outlined tag
     /// normally; filled while a scrub drag is in progress.
     QRect scrubFrameLabelRect() const;
+    QRect footageLaneRect() const;
+    qint64 footageMarkerAtPosition(const QPoint& point) const;
     QString scrubFrameLabelText() const;
     /// True while the badge is drawn filled: during a scrub drag.
     bool scrubFrameLabelHighlighted() const { return m_scrubbing; }
@@ -134,6 +137,10 @@ signals:
     void scrubStarted();
     void scrubPreviewRequested(qint64 frame);
     void scrubFinished(qint64 frame);
+    void footageMarkerActivated(qint64 frame);
+    void footageMarkerEditRequested(qint64 frame);
+    void footageMarkerDeleteRequested(qint64 frame);
+    void footageMarkerMoved(qint64 from, qint64 to);
     void bookmarkSelected(quint64 id);
     /// A point marker or range band was double-clicked.
     void bookmarkActivated(quint64 id);
@@ -155,6 +162,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
+    void contextMenuEvent(QContextMenuEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
@@ -173,6 +181,8 @@ private:
     /// Last frame index, or 0 when nothing is loaded.
     int64_t lastFrame() const;
 
+    void paintFootageMarkers(QPainter& painter);
+    void resetFootageDrag();
     void paintWaveform(QPainter& painter);
     void paintTrack(QPainter& painter);
     void paintInOutMarks(QPainter& painter);
@@ -205,6 +215,11 @@ private:
     int64_t m_mediaDurationUs = -1;
     int64_t m_waveformTimeOffsetUs = 0;
     bool m_scrubbing = false;
+    TimelineWheel m_wheel;
+    int m_footageLaneHeight = 0;
+    qint64 m_footageFrom = -1;
+    qint64 m_footageTo = -1;
+    int m_footagePressX = 0;
     bool m_panning = false;
     int m_lastPanX = 0;
     /// Paces preview seeks during a drag so the decoder is not handed a new

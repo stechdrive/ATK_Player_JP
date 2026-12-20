@@ -5,6 +5,7 @@
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
@@ -27,11 +28,12 @@ void TimelineRangeSlider::setModel(timeline::TimelineModel* model)
     if (m_model == model) return;
     if (m_model) m_model->disconnect(this);
     m_model = model;
+    m_wheel = {};
     if (m_model) {
         connect(m_model, &timeline::TimelineModel::viewportChanged, this,
                 [this] { update(); });
         connect(m_model, &timeline::TimelineModel::frameCountChanged, this,
-                [this] { update(); });
+                [this] { m_wheel = {}; update(); });
     }
     update();
 }
@@ -129,10 +131,17 @@ void TimelineRangeSlider::mouseReleaseEvent(QMouseEvent* event)
     if (resized) emit rangeResizeCommitted();
 }
 
+void TimelineRangeSlider::wheelEvent(QWheelEvent* event)
+{
+    const auto anchor = sourceFrameAtPosition(event->position().toPoint().x());
+    if (!m_wheel.handle(event, m_model, anchor, grooveRect().width())) QWidget::wheelEvent(event);
+}
+
 void TimelineRangeSlider::mouseDoubleClickEvent(QMouseEvent* event)
 {
     if (event->button() == Qt::LeftButton && grooveRect().contains(event->position().toPoint())) {
         m_dragMode = DragMode::None;
+        m_wheel = {};
         emit fitEntireRequested();
         event->accept();
         return;

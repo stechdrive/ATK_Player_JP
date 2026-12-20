@@ -50,8 +50,8 @@ constexpr std::array kCommands{
 
     // Drawing
     CommandDefinition{ CommandId::ToggleAnnotateMode, "draw.annotateMode",     QT_TRANSLATE_NOOP("Command", "Draw on Frame"),        C::Edit,     "D",            true  },
-    CommandDefinition{ CommandId::UndoAnnotation,     "draw.undo",             QT_TRANSLATE_NOOP("Command", "Undo Drawing"),         C::Edit,     "Ctrl+Z",       false },
-    CommandDefinition{ CommandId::RedoAnnotation,     "draw.redo",             QT_TRANSLATE_NOOP("Command", "Redo Drawing"),         C::Edit,     "Ctrl+Shift+Z", false },
+    CommandDefinition{ CommandId::UndoAnnotation,     "draw.undo",             QT_TRANSLATE_NOOP("Command", "Undo"),         C::Edit,     "Ctrl+Z",       false },
+    CommandDefinition{ CommandId::RedoAnnotation,     "draw.redo",             QT_TRANSLATE_NOOP("Command", "Redo"),         C::Edit,     "Ctrl+Shift+Z", false },
     CommandDefinition{ CommandId::ClearFrameAnnotations,"draw.clearFrame",     QT_TRANSLATE_NOOP("Command", "Clear Drawings on Frame"),C::Edit,   nullptr,        false },
     CommandDefinition{ CommandId::CopyAnnotations,    "draw.copy",             QT_TRANSLATE_NOOP("Command", "Copy Drawing or Frame"), C::Edit,    "Ctrl+C",       false },
     CommandDefinition{ CommandId::CutAnnotations,     "draw.cut",              QT_TRANSLATE_NOOP("Command", "Cut Drawing or Frame"),  C::Edit,    "Ctrl+X",       false },
@@ -122,7 +122,10 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::ZoomActualSize,     "view.zoomActualSize",   QT_TRANSLATE_NOOP("Command", "Viewer 100%"),          C::View,     "Ctrl+1",       false },
     CommandDefinition{ CommandId::FlipHorizontal,     "view.flipHorizontal",   QT_TRANSLATE_NOOP("Command", "Flip Horizontal"),      C::View,     "H",            true  },
     CommandDefinition{ CommandId::ToggleFootageCounter, "view.footageCounter", QT_TRANSLATE_NOOP("Command", "Footage Counter"), C::View, "F7", true },
+    CommandDefinition{ CommandId::AddFootageMarker,  "view.addFootageMarker", QT_TRANSLATE_NOOP("Command", "Add Footage Marker"), C::View, "F", false },
     CommandDefinition{ CommandId::AdjustFootageOffset, "view.adjustFootageOffset", QT_TRANSLATE_NOOP("Command", "Set Frame Number for Counter..."), C::View, "Shift+F", false },
+    CommandDefinition{ CommandId::PreviousFootageMarker, "view.previousFootageMarker", QT_TRANSLATE_NOOP("Command", "Previous Footage Marker"), C::View, "Up", false },
+    CommandDefinition{ CommandId::NextFootageMarker, "view.nextFootageMarker", QT_TRANSLATE_NOOP("Command", "Next Footage Marker"), C::View, "Down", false },
     CommandDefinition{ CommandId::MediaInformation,  "view.mediaInformation", QT_TRANSLATE_NOOP("Command", "Media Information..."), C::View, nullptr, false },
     CommandDefinition{ CommandId::ToggleFullScreen,   "view.toggleFullScreen", QT_TRANSLATE_NOOP("Command", "Full Screen Application"), C::View,  "F11",          true  },
     CommandDefinition{ CommandId::ToggleVideoFullScreen,"view.toggleVideoFullScreen",QT_TRANSLATE_NOOP("Command", "Video Full Screen"), C::View, "Ctrl+Shift+F", true },
@@ -141,7 +144,7 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::ToggleNotesPanel,   "view.toggleNotes",      QT_TRANSLATE_NOOP("Command", "Notes Panel"),          C::View,     "F6",           true  },
     CommandDefinition{ CommandId::TimelineZoomIn,     "view.timelineZoomIn",   QT_TRANSLATE_NOOP("Command", "Timeline Zoom In"),     C::View,     "=",            false },
     CommandDefinition{ CommandId::TimelineZoomOut,    "view.timelineZoomOut",  QT_TRANSLATE_NOOP("Command", "Timeline Zoom Out"),    C::View,     "-",            false },
-    CommandDefinition{ CommandId::TimelineZoomFit,    "view.timelineZoomFit",  QT_TRANSLATE_NOOP("Command", "Fit Entire Timeline"), C::View,     "F",            false },
+    CommandDefinition{ CommandId::TimelineZoomFit,    "view.timelineZoomFit",  QT_TRANSLATE_NOOP("Command", "Fit Entire Timeline"), C::View,     nullptr,        false },
 
     // Help
     CommandDefinition{ CommandId::UserGuide,          "help.userGuide",        QT_TRANSLATE_NOOP("Command", "User Guide (Japanese)"), C::Help,     "F1",           false },

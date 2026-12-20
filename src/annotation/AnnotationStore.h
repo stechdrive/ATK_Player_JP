@@ -4,9 +4,11 @@
 #include "annotation/AnnotationTypes.h"
 
 #include <QObject>
+#include <QUndoStack>
 #include <QVector>
 
 #include <functional>
+#include <memory>
 
 namespace atk::annotation {
 
@@ -122,8 +124,12 @@ public:
     bool moveFramesContent(const QVector<int64_t>& frames, int64_t offset,
                            const std::function<int64_t(int64_t)>& mediaTimeUs, bool copy);
 
-    bool canUndo() const { return !m_undo.isEmpty(); }
-    bool canRedo() const { return !m_redo.isEmpty(); }
+    /// One chronological history for this review session. Marker commands
+    /// share the stack but never modify or emit signals for annotation data.
+    void pushReviewCommand(std::unique_ptr<QUndoCommand> command);
+    const QUndoStack& history() const { return m_history; }
+    bool canUndo() const { return m_history.canUndo(); }
+    bool canRedo() const { return m_history.canRedo(); }
     /// Reverts / reapplies the latest edit. Return false when there is nothing.
     bool undo();
     bool redo();
@@ -155,8 +161,8 @@ private:
     bool canAccept(const FrameAnnotation& target, qsizetype itemCount, qsizetype noteCount) const;
 
     SourceAnnotations m_annotations;
-    QVector<Edit> m_undo;
-    QVector<Edit> m_redo;
+    class AnnotationCommand;
+    QUndoStack m_history;
     quint64 m_nextId = 1;
     int m_groupDepth = 0;
     Edit m_group; // changes merged by frame while a group is open

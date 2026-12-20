@@ -2,6 +2,7 @@
 
 #include "media/MediaMetadata.h"
 #include "timeline/Bookmark.h"
+#include "timeline/FootageMarkers.h"
 #include "timeline/PlaybackRange.h"
 #include "timeline/TimelineViewport.h"
 
@@ -70,6 +71,9 @@ public:
     /// Switches the marks on (back where they were) or off (whole clip).
     void setPlaybackMarksEnabled(bool enabled);
 
+    const FootageMarkers& footageMarkers() const { return m_footageMarkers; }
+    void setFootageMarkers(FootageMarkers markers);
+
     // --- Bookmarks --------------------------------------------------------
     const QVector<Bookmark>& bookmarks() const { return m_bookmarks; }
     /// Adds a validated bookmark and returns its stable ID. Point bookmarks
@@ -115,6 +119,7 @@ signals:
     void frameRateChanged(atk::media::FrameRate rate);
     void playbackRangeChanged(atk::timeline::PlaybackRange range);
     void bookmarksChanged();
+    void footageMarkersChanged();
     void placeholderChanged(bool placeholder);
     void viewportChanged(qint64 startFrame, qint64 endFrame);
 
@@ -131,6 +136,7 @@ private:
     PlaybackRange m_range;
     TimelineViewport m_viewport;
     QVector<Bookmark> m_bookmarks;
+    FootageMarkers m_footageMarkers;
     quint64 m_nextBookmarkId = 1;
     bool m_placeholder = false;
 };

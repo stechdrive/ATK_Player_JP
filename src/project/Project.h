@@ -4,6 +4,7 @@
 #include "export/ExportBurnIns.h"
 #include "media/MediaSource.h"
 #include "timeline/Bookmark.h"
+#include "timeline/FootageMarkers.h"
 #include "timeline/PlaybackRange.h"
 
 #include <QObject>
@@ -43,6 +44,7 @@ struct SourceEntry {
     quint64 probeToken = 0;
     timeline::PlaybackRange playbackRange;
     QVector<timeline::Bookmark> bookmarks;
+    timeline::FootageMarkers footageMarkers;
     /// Drawn annotations, keyed by zero-based source frame. Review state like
     /// the bookmarks: saved with the project, trimmed when a relink shortens
     /// the media.
@@ -152,6 +154,8 @@ public:
     /// here), marks the project modified and emits annotationsChanged. Returns
     /// false for an unknown id; no change is made then.
     bool setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations);
+    bool changeFootageMarker(const QUuid& id, const std::optional<timeline::FootageMarker>& before,
+                             const std::optional<timeline::FootageMarker>& after);
     /// Sets one clip's review status, marks the project modified and emits
     /// clipStatusChanged. Returns false for an unknown id or no change.
     bool setClipStatus(const QUuid& id, ClipStatus status);
@@ -175,6 +179,7 @@ signals:
     void modifiedChanged(bool modified);
     void entriesChanged();
     void annotationsChanged(const QUuid& sourceId);
+    void footageMarkersChanged(const QUuid& sourceId);
     void clipStatusChanged(const QUuid& sourceId);
     void activeIndexChanged(int index);
     void compareAssignmentChanged();
@@ -188,6 +193,7 @@ private:
     struct ReviewContent {
         QString path;
         QVector<timeline::Bookmark> bookmarks;
+        timeline::FootageMarkers footageMarkers;
         annotation::SourceAnnotations annotations;
         int64_t frameOffset = 0;
         QString category;

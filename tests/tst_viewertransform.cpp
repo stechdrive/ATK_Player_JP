@@ -257,7 +257,7 @@ void TestViewerTransform::timelineFRemainsIndependent()
     const auto* timelineFit = atk::commands::find(CommandId::TimelineZoomFit);
     const auto* viewerFit = atk::commands::find(CommandId::ZoomFit);
     QVERIFY(timelineFit && viewerFit);
-    QCOMPARE(QString::fromLatin1(timelineFit->defaultShortcut), QStringLiteral("F"));
+    QVERIFY(!timelineFit->defaultShortcut);
     QCOMPARE(QString::fromLatin1(viewerFit->defaultShortcut), QStringLiteral("Ctrl+0"));
 }
 

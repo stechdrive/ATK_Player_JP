@@ -185,8 +185,8 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     counterForm->addRow(tr("Display offset"), m_footageOffset);
     counterForm->addRow(tr("Position"), m_footageCorner);
     counterForm->addRow(tr("Text size"), m_footageSize);
-    auto* hint = new QLabel(tr("At 24 fps, frame 24 reads 024 / 01+00. The offset applies to both numbers. "
-                               "These settings only affect the viewer, including full screen."), counter);
+    auto* hint = new QLabel(tr("At 24 fps, frame 24 reads 024 / 01+00. The display offset applies before the first "
+                               "footage marker or when there are no markers. F starts a new cut at 1 or 0."), counter);
     hint->setWordWrap(true);
     counterForm->addRow(hint);
     m_previewTitle = new QLabel(tr("Preview (frame 24 at 24 fps)"), counter);

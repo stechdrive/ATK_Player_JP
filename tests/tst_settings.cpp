@@ -592,7 +592,8 @@ void TestSettings::requiredM2ShortcutDefaultsRemainSafe()
     QCOMPARE(shortcut(CommandId::AddBookmark), QKeySequence(QStringLiteral("B")));
     QCOMPARE(shortcut(CommandId::PreviousBookmark), QKeySequence(QStringLiteral("Alt+Left")));
     QCOMPARE(shortcut(CommandId::NextBookmark), QKeySequence(QStringLiteral("Alt+Right")));
-    QCOMPARE(shortcut(CommandId::TimelineZoomFit), QKeySequence(QStringLiteral("F")));
+    QVERIFY(shortcut(CommandId::TimelineZoomFit).isEmpty());
+    QCOMPARE(shortcut(CommandId::AddFootageMarker), QKeySequence(QStringLiteral("F")));
     QCOMPARE(shortcut(CommandId::ZoomFit), QKeySequence(QStringLiteral("Ctrl+0")));
     QCOMPARE(shortcut(CommandId::ZoomActualSize), QKeySequence(QStringLiteral("Ctrl+1")));
     QVERIFY(shortcut(CommandId::AddRangeBookmark).isEmpty());

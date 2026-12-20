@@ -4,12 +4,14 @@
 
 ## ポータブル版を使う
 
-Windows 11 x64 用の **ATK Player JP 0.6.1-jp.2**。このリポジトリでは `build/ATK-Player-JP-Portable-jp2/` に配置している。持ち出しには同名の ZIP を使う。ZIP の照合用に `.zip.sha256` も作成する。これらの成果物は Git 管理外。
+Windows 11 x64 用の **ATK Player JP 0.6.1-jp.3**。このリポジトリでは `build/ATK-Player-JP-Portable-jp3/` に配置している。持ち出しには同名の ZIP を使う。ZIP の照合用に `.zip.sha256` も作成する。これらの成果物は Git 管理外。
 
 1. 書き込みができる場所に ZIP 全体を展開し、フォルダー直下の `ATKPlayer.exe` を起動する。通常の Windows アカウントで使える。インストーラー、レジストリへのファイル関連付け、環境変数の設定は不要。
 2. EXE と並ぶ `portable.flag` が設定の保存先を切り替える。設定は `data/ATKPlayer.ini`、レビュー一覧は `data/reviews.json` に記録する。ブラシとサムネイルも `data` 内に保存する。書き込みできないときは起動時に案内を表示して終了する。通常版と従来の試用版の設定は引き継がない。
 3. 動画やプロジェクトを持ち出す場合は、プレイヤーの下に作業用フォルダーを作り、そこにプロジェクトを保存する。素材はプロジェクトと同じフォルダーか、その下にまとめる。例として `作業/チェック.atkproj` から `作業/素材/確認.mov` を参照する構成なら、フォルダーごと移動しても使える。外部のパスはそのまま保持し、自動コピーは行わない。
 4. 本人が更新するときは新しい版を別フォルダーに展開する。終了後に旧版の `data` と必要な作品フォルダーだけを移す。新旧の DLL を混ぜない。別の人には **未使用の ZIP** を渡す。使用済みのフォルダーには履歴やサムネイルが残る。
+
+ローカル使用版の起動先は `build/ATK-Player-JA/bin/ATKPlayer.exe`。設定は従来の通常版の保存先を使う。ポータブル版と同じ Release の実行ファイルと DLL を使用し、`portable.flag` は置かない。尺マーカーを保存したプロジェクトは形式5になるため、jp.2 以前でも作業する場合は別名で保存する。
 
 初回の「ようこそ」から、またはプレイヤーで **F1** を押すと [日本語操作マニュアル](USER_GUIDE_JA.html) が別ウィンドウで開く。プレイヤーを起動せずに読むときは、EXE と同じ場所の `操作マニュアル.html` をブラウザーで開く。
 
@@ -69,14 +71,14 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 
 ```powershell
 $env:ATK_VCPKG_INSTALLED_DIR = "$PWD/build/portable-deps"
-cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.2"
+cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.3"
 cmake --build --preset windows-debug
 ctest --preset windows-debug --output-on-failure
 python -B -m unittest discover -s packaging/windows/tests
 python -X utf8 packaging/windows/prepare-dependency-materials.py --runtime-only `
     --qt-root "$env:QT_ROOT" --ffmpeg-runtime "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/bin" `
     --cache build/portable-cache --output build/portable-materials
-cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.2" `
+cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.3" `
     "-DATK_DEPENDENCY_MATERIALS_DIR=$PWD/build/portable-materials"
 cmake --build --preset windows-release
 ctest --preset windows-release --output-on-failure

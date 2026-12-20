@@ -10,6 +10,7 @@
 #include "media/ImageSource.h"
 #include "playback/PlaybackController.h"
 #include "timeline/PlaybackRange.h"
+#include "timeline/FootageMarkers.h"
 #include "ui/ArrangePlaylistDialog.h"
 #include "ui/ViewerTransform.h"
 
@@ -63,7 +64,7 @@ class ReviewHeaderBar;
 class ReviewLibraryPage;
 class CompareBar;
 class ComparisonCompositeWidget;
-class FootageOffsetDialog;
+class FootageMarkerDialog;
 class FrameNumberInput;
 class MediaInformationDialog;
 class PreferencesDialog;
@@ -237,7 +238,13 @@ private:
     void updateWindowTitle();
     void activateBookmark(quint64 id);
     void refreshFootageCounter();
-    void openFootageOffset(bool usePaneB);
+    void addFootageMarker();
+    void openFootageMarker(bool usePaneB, qint64 frame = -1);
+    void changeFootageMarker(const QUuid& sourceId, const std::optional<timeline::FootageMarker>& before,
+                             const std::optional<timeline::FootageMarker>& after);
+    void jumpToFootageMarker(qint64 frame);
+    void navigateFootageMarker(bool next);
+    void connectFootageMarkers();
     void openPreferences();
     void openMediaInformation();
     void refreshMediaInformation();
@@ -457,7 +464,8 @@ private:
     TimelineWidget* m_timelineWidget = nullptr;
     FrameNumberInput* m_frameNumberInput = nullptr;
     QPointer<MediaInformationDialog> m_mediaInformationDialog;
-    QPointer<FootageOffsetDialog> m_footageOffsetDialog;
+    QPointer<FootageMarkerDialog> m_footageDialog;
+    QUuid m_footagePreviewSource;
     TimelineRangeSlider* m_timelineRangeSlider = nullptr;
     QToolButton* m_setInButton = nullptr;
     QToolButton* m_setOutButton = nullptr;

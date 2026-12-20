@@ -31,6 +31,8 @@ constexpr int kReviewVersion = 3;
 // Version 4 marks a project with a rotated rectangle or ellipse: a version 3
 // reader would ignore the turn, show the shape upright and save it that way.
 constexpr int kRotatedShapeVersion = 4;
+// Older players would discard numbering boundaries on their next save.
+constexpr int kFootageMarkerVersion = 5;
 /// Ids above this are refused on load, so allocating the next id can never
 /// wrap round to the reserved 0.
 constexpr quint64 kMaxAnnotationId = quint64(1) << 53;
@@ -95,9 +97,27 @@ bool integer(const QJsonValue& value, qint64* out)
 {
     if (!value.isDouble()) return false;
     const double number = value.toDouble();
-    const qint64 converted = static_cast<qint64>(number);
+    const qint64 converted = value.toInteger();
     if (static_cast<double>(converted) != number) return false;
     *out = converted;
+    return true;
+}
+
+bool readFootageMarkers(const QJsonValue& value, timeline::FootageMarkers& markers)
+{
+    if (value.isUndefined()) return true;
+    if (!value.isArray()) return false;
+    const auto array = value.toArray();
+    for (const QJsonValue& item : array) {
+        const auto object = item.toObject();
+        timeline::FootageMarker marker;
+        const auto label = object.value(QStringLiteral("label"));
+        if (!integer(object.value(QStringLiteral("frame")), &marker.frame)
+            || !integer(object.value(QStringLiteral("number")), &marker.number)
+            || (!label.isUndefined() && !label.isString())) return false;
+        marker.label = label.toString();
+        if (!markers.change(std::nullopt, marker)) return false;
+    }
     return true;
 }
 
@@ -353,6 +373,7 @@ static SerializerResult saveWithName(const Project& project, const QString& file
 {
     if (filePath.isEmpty()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "No project path was provided."));
     QJsonArray sources;
+    bool hasFootageMarkers = false;
     for (const SourceEntry& entry : project.entries()) {
         if (!entry.source) continue;
         QJsonArray bookmarks;
@@ -363,6 +384,16 @@ static SerializerResult saveWithName(const Project& project, const QString& file
             {QStringLiteral("endFrame"), static_cast<double>(range.endFrame)},
             {QStringLiteral("enabled"), range.enabled}}},
             {QStringLiteral("bookmarks"), bookmarks}};
+        if (!entry.footageMarkers.isEmpty()) {
+            QJsonArray markers;
+            for (const auto& marker : entry.footageMarkers.items()) {
+                markers.append(QJsonObject{{QStringLiteral("frame"), marker.frame},
+                                           {QStringLiteral("number"), marker.number},
+                                           {QStringLiteral("label"), marker.label}});
+            }
+            review.insert(QStringLiteral("footageMarkers"), markers);
+            hasFootageMarkers = true;
+        }
         // Omitted when empty; when present the project is written as version 2
         // (see kAnnotatedVersion) so older builds cannot strip it.
         if (!entry.annotations.isEmpty())
@@ -394,7 +425,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
                 if (item.rotation != 0.0) return true;
         return false;
     });
-    const int version = rotated ? kRotatedShapeVersion
+    const int version = hasFootageMarkers ? kFootageMarkerVersion
+        : rotated              ? kRotatedShapeVersion
         : reviewed             ? kReviewVersion
         : annotated            ? kAnnotatedVersion
                                : kVersion;
@@ -465,8 +497,8 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     if (!root.value(QStringLiteral("version")).isDouble())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
-    if (version < kVersion || version > kRotatedShapeVersion)
-        return SerializerResult::failure(version > kRotatedShapeVersion
+    if (version < kVersion || version > kFootageMarkerVersion)
+        return SerializerResult::failure(version > kFootageMarkerVersion
             ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
             : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())
@@ -541,6 +573,8 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
             bookmark.colorIndex = b.value(QStringLiteral("colorIndex")).toInt(timeline::Bookmark::kNoColor);
             entry.bookmarks.append(bookmark);
         }
+        if (!readFootageMarkers(review.value(QStringLiteral("footageMarkers")), entry.footageMarkers))
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid footage markers."));
         entry.status = clipStatusFromKey(review.value(QStringLiteral("status")).toString());
         entry.category = review.value(QStringLiteral("category")).toString().trimmed().left(200);
         if (!readAnnotations(review.value(QStringLiteral("annotations")), &entry.annotations))

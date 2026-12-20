@@ -7,7 +7,36 @@
 
 namespace atk::annotation {
 
-AnnotationStore::AnnotationStore(QObject* parent) : QObject(parent) {}
+// Strokes and eraser groups have already been drawn by the time the
+// transaction closes. Only later redo operations should replay the snapshots.
+class AnnotationStore::AnnotationCommand final : public QUndoCommand {
+public:
+    AnnotationCommand(AnnotationStore& store, Edit edit)
+        : QUndoCommand(AnnotationStore::tr("Drawing or note")), m_store(store), m_edit(std::move(edit)) {}
+
+    void undo() override { replay(false); }
+    void redo() override
+    {
+        if (!std::exchange(m_initial, false)) replay(true);
+    }
+
+private:
+    void replay(bool forward)
+    {
+        m_store.apply(m_edit, forward);
+        emit m_store.annotationsEdited();
+    }
+
+    AnnotationStore& m_store; // The owning store also owns this command's stack.
+    Edit m_edit;
+    bool m_initial = true;
+};
+
+AnnotationStore::AnnotationStore(QObject* parent) : QObject(parent)
+{
+    m_history.setUndoLimit(kUndoLimit);
+    connect(&m_history, &QUndoStack::indexChanged, this, &AnnotationStore::historyChanged);
+}
 AnnotationStore::~AnnotationStore() = default;
 
 void AnnotationStore::setAnnotations(SourceAnnotations annotations)
@@ -16,11 +45,8 @@ void AnnotationStore::setAnnotations(SourceAnnotations annotations)
     m_group.clear();
     m_annotations = std::move(annotations);
     m_nextId = m_annotations.maxItemId() + 1;
-    const bool hadHistory = canUndo() || canRedo();
-    m_undo.clear();
-    m_redo.clear();
+    m_history.clear();
     emit annotationsReset();
-    if (hadHistory) emit historyChanged();
 }
 
 quint64 AnnotationStore::allocateId() { return m_nextId++; }
@@ -312,11 +338,8 @@ void AnnotationStore::commit(Edit edit)
         emit annotationsEdited();
         return;
     }
-    m_undo.append(std::move(edit));
-    if (m_undo.size() > kUndoLimit) m_undo.removeFirst();
-    m_redo.clear();
+    m_history.push(new AnnotationCommand(*this, std::move(edit)));
     emit annotationsEdited();
-    emit historyChanged();
 }
 
 void AnnotationStore::beginEditGroup()
@@ -335,10 +358,7 @@ void AnnotationStore::endEditGroup()
                                [](const FrameChange& c) { return c.before == c.after; }),
                 group.end());
     if (group.isEmpty()) return;
-    m_undo.append(std::move(group));
-    if (m_undo.size() > kUndoLimit) m_undo.removeFirst();
-    m_redo.clear();
-    emit historyChanged();
+    m_history.push(new AnnotationCommand(*this, std::move(group)));
 }
 
 bool AnnotationStore::eraseDiscs(int64_t frame, const QVector<QPointF>& centers, qreal radius,
@@ -387,35 +407,30 @@ void AnnotationStore::apply(const Edit& edit, bool forward)
     }
 }
 
+void AnnotationStore::pushReviewCommand(std::unique_ptr<QUndoCommand> command)
+{
+    while (inEditGroup()) endEditGroup();
+    if (command) m_history.push(command.release());
+}
+
 bool AnnotationStore::undo()
 {
-    if (m_groupDepth > 0) endEditGroup(); // never undo half a swipe
-    if (m_undo.isEmpty()) return false;
-    Edit edit = m_undo.takeLast();
-    apply(edit, false);
-    m_redo.append(std::move(edit));
-    emit annotationsEdited();
-    emit historyChanged();
+    while (inEditGroup()) endEditGroup(); // never undo half a swipe
+    if (!canUndo()) return false;
+    m_history.undo();
     return true;
 }
 
 bool AnnotationStore::redo()
 {
-    if (m_redo.isEmpty()) return false;
-    Edit edit = m_redo.takeLast();
-    apply(edit, true);
-    m_undo.append(std::move(edit));
-    emit annotationsEdited();
-    emit historyChanged();
+    if (!canRedo()) return false;
+    m_history.redo();
     return true;
 }
 
 void AnnotationStore::clearHistory()
 {
-    if (!canUndo() && !canRedo()) return;
-    m_undo.clear();
-    m_redo.clear();
-    emit historyChanged();
+    m_history.clear();
 }
 
 } // namespace atk::annotation

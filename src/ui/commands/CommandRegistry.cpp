@@ -4,6 +4,9 @@
 
 #include <QAction>
 #include <QAbstractSpinBox>
+#include <QAbstractItemView>
+#include <QAbstractSlider>
+#include <QComboBox>
 #include <QApplication>
 #include <QCoreApplication>
 #include <QKeyEvent>
@@ -43,6 +46,9 @@ CommandRegistry::CommandRegistry(QObject* parent)
     }
     // Holding Space must not flicker between play and pause.
     if (QAction* play = action(commands::CommandId::PlayPause)) play->setAutoRepeat(false);
+    // Holding F during playback must create just one boundary.
+    action(commands::CommandId::AddFootageMarker)->setAutoRepeat(false);
+    action(commands::CommandId::AdjustFootageOffset)->setAutoRepeat(false);
     applyShortcutContexts();
 
     qCDebug(log::ui) << "Command registry built with" << m_actions.size() << "commands";
@@ -75,6 +81,13 @@ bool CommandRegistry::eventFilter(QObject* watched, QEvent* event)
         if (playKey && noTyping && play->associatedObjects().contains(focus->window())) return true;
     }
 
+    // The list, slider or combo box being operated owns its arrow keys.
+    if (focus && modifiers == Qt::NoModifier && (key->key() == Qt::Key_Up || key->key() == Qt::Key_Down)
+        && (qobject_cast<QAbstractItemView*>(focus) || qobject_cast<QAbstractSlider*>(focus)
+            || qobject_cast<QComboBox*>(focus))) {
+        event->accept();
+        return false;
+    }
     const bool editing = qobject_cast<QLineEdit*>(focus)
         || qobject_cast<QTextEdit*>(focus)
         || qobject_cast<QPlainTextEdit*>(focus)

@@ -134,7 +134,10 @@ void TestCommandDefinitions::m2CommandsHaveExpectedDefaults()
     QVERIFY(frameStep && frameStep->checkable);
     QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::TimelineZoomIn)->defaultShortcut)), QKeySequence("="));
     QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::TimelineZoomOut)->defaultShortcut)), QKeySequence("-"));
-    QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::TimelineZoomFit)->defaultShortcut)), QKeySequence("F"));
+    QVERIFY(!find(CommandId::TimelineZoomFit)->defaultShortcut);
+    QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::AddFootageMarker)->defaultShortcut)), QKeySequence("F"));
+    QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::PreviousFootageMarker)->defaultShortcut)), QKeySequence("Up"));
+    QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::NextFootageMarker)->defaultShortcut)), QKeySequence("Down"));
     QVERIFY(find(CommandId::ToggleBookmarkSnap)->checkable);
     QCOMPARE(QKeySequence(QString::fromLatin1(find(CommandId::DeleteBookmark)->defaultShortcut)), QKeySequence("Ctrl+Shift+B"));
 }

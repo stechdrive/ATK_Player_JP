@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ui/TimelineWheel.h"
 #include <QWidget>
 
 #include <cstdint>
@@ -36,12 +37,14 @@ protected:
     void mouseMoveEvent(QMouseEvent*) override;
     void mouseReleaseEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
+    void wheelEvent(QWheelEvent*) override;
 
 private:
     enum class DragMode { None, Left, Body, Right };
     QRect grooveRect() const;
 
     timeline::TimelineModel* m_model = nullptr;
+    TimelineWheel m_wheel;
     DragMode m_dragMode = DragMode::None;
     int m_pressX = 0;
     int64_t m_pressStart = 0;

@@ -48,10 +48,15 @@ QString fromFrame(int64_t frame, media::FrameRate rate)
 QString footage(int64_t frameIndex, media::FrameRate rate, bool oneBased, int offset)
 {
     if (frameIndex < 0 || !rate.isValid()) return {};
-    const int fps = nominalFramesPerSecond(rate);
     const int64_t shift = int64_t(offset) + (oneBased ? 1 : 0);
-    if (fps <= 0 || (shift > 0 && frameIndex > std::numeric_limits<int64_t>::max() - shift)) return {};
-    const int64_t count = frameIndex + shift;
+    if (shift > 0 && frameIndex > std::numeric_limits<int64_t>::max() - shift) return {};
+    return footageCount(frameIndex + shift, rate);
+}
+
+QString footageCount(int64_t count, media::FrameRate rate)
+{
+    const int fps = rate.isValid() ? nominalFramesPerSecond(rate) : 0;
+    if (fps <= 0 || count == std::numeric_limits<int64_t>::min()) return {};
     const auto magnitude = count < 0 ? -count : count;
     const auto sign = count < 0 ? QStringLiteral("-") : QString();
     return QStringLiteral("%1%2 / %1%3+%4")

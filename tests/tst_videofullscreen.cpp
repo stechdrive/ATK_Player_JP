@@ -67,8 +67,7 @@ void TestVideoFullscreen::commandDefinitionAndNoMediaState()
     QCOMPARE(QString::fromLatin1(application->defaultShortcut), QStringLiteral("F11"));
     QCOMPARE(QString::fromLatin1(video->key), QStringLiteral("view.toggleVideoFullScreen"));
     QCOMPARE(QString::fromLatin1(video->defaultShortcut), QStringLiteral("Ctrl+Shift+F"));
-    QCOMPARE(QString::fromLatin1(atk::commands::find(CommandId::TimelineZoomFit)->defaultShortcut),
-             QStringLiteral("F"));
+    QVERIFY(!atk::commands::find(CommandId::TimelineZoomFit)->defaultShortcut);
     QCOMPARE(QString::fromLatin1(atk::commands::find(CommandId::ZoomFit)->defaultShortcut),
              QStringLiteral("Ctrl+0"));
     QCOMPARE(QString::fromLatin1(atk::commands::find(CommandId::ZoomActualSize)->defaultShortcut),

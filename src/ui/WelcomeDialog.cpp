@@ -70,6 +70,8 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
     const auto shortcut = [&registry](CommandId command) {
         const auto sequence = registry.action(command)->shortcut();
         if (sequence.isEmpty()) return QStringLiteral("—");
+        if (sequence == QKeySequence(Qt::Key_Up)) return QStringLiteral("↑");
+        if (sequence == QKeySequence(Qt::Key_Down)) return QStringLiteral("↓");
         if (sequence == QKeySequence(Qt::Key_Left)) return QStringLiteral("←");
         if (sequence == QKeySequence(Qt::Key_Right)) return QStringLiteral("→");
         return sequence.toString(QKeySequence::NativeText);
@@ -90,7 +92,10 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
     addHint(shortcut(CommandId::PreviousFrame) + QStringLiteral("  /  ") + shortcut(CommandId::NextFrame),
             tr("Step back or forward with one frame of audio"));
     addHint(shortcut(CommandId::ToggleFootageCounter), tr("Show or hide the footage counter"));
-    addHint(shortcut(CommandId::AdjustFootageOffset), tr("Set the current frame number on the counter"));
+    addHint(shortcut(CommandId::AddFootageMarker) + QStringLiteral("  /  ") + shortcut(CommandId::AdjustFootageOffset),
+            tr("Add a footage marker / specify the frame number"));
+    addHint(shortcut(CommandId::PreviousFootageMarker) + QStringLiteral("  /  ") + shortcut(CommandId::NextFootageMarker),
+            tr("Go to the previous or next footage marker"));
     addHint(shortcut(CommandId::Preferences), tr("Change language, audio and counter settings"));
     shortcuts->setColumnStretch(1, 1);
     layout->addLayout(shortcuts);
