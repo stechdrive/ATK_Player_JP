@@ -13,4 +13,7 @@ namespace atk::media {
 /// talks to FFmpeg. One neutral string crosses the boundary instead.
 QString libraryVersionSummary();
 
+/// FFmpeg release reported by the loaded libavutil, for the About dialog.
+QString ffmpegVersion();
+
 } // namespace atk::media

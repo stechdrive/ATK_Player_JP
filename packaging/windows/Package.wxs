@@ -2,21 +2,20 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package
-      Name="ATK Player"
-      Manufacturer="David Shepstone"
+      Name="ATK Player JP"
+      Manufacturer="stechdrive"
       Version="$(var.ProductVersion)"
-      UpgradeCode="{6E41AAE8-13C4-4D46-AB5B-7F04E92E9B76}"
+      UpgradeCode="{0F569A11-CC3F-4DC3-9AC8-6030EA39B026}"
       Language="1033"
       Scope="perMachine">
 
-    <SummaryInformation Description="ATK Player $(var.DisplayVersion) Windows x64 installer" />
+    <SummaryInformation Description="ATK Player JP $(var.DisplayVersion) Windows x64 installer" />
     <MajorUpgrade
         AllowSameVersionUpgrades="yes"
-        DowngradeErrorMessage="A newer version of ATK Player is already installed." />
+        DowngradeErrorMessage="A newer version of ATK Player JP is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <Property Id="ARPCOMMENTS" Value="ATK Player $(var.DisplayVersion)" />
-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/dshepstone/ATK_Player" />
+    <Property Id="ARPCOMMENTS" Value="ATK Player JP $(var.DisplayVersion)" />
     <Property Id="ARPPRODUCTICON" Value="ATKPlayer.ico" />
     <Icon Id="ATKPlayer.ico" SourceFile="$(var.SourceDir)\assets\icons\ATK_Icon_Pack\ATK_Player_Icon.ico" />
 
@@ -30,48 +29,48 @@
           Bitness="always64" />
     </Property>
     <Launch Condition="Installed OR VCRUNTIME_X64_INSTALLED"
-            Message="ATK Player requires the Microsoft Visual C++ 2015-2022 x64 Redistributable." />
+            Message="ATK Player JP requires the Microsoft Visual C++ 2015-2022 x64 Redistributable." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="ATK Player" />
+      <Directory Id="INSTALLFOLDER" Name="ATK Player JP" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="ApplicationProgramsFolder" Name="ATK Player" />
+      <Directory Id="ApplicationProgramsFolder" Name="ATK Player JP" />
     </StandardDirectory>
 
     <Component Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Guid="*">
       <Shortcut
           Id="ATKPlayerStartMenuShortcut"
-          Name="ATK Player"
+          Name="ATK Player JP"
           Description="Animation playback and review application"
           Target="[INSTALLFOLDER]ATKPlayer.exe"
           WorkingDirectory="INSTALLFOLDER"
           Icon="ATKPlayer.ico" />
       <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
-      <RegistryValue Root="HKLM" Key="Software\ATK Player" Name="StartMenuShortcut"
+      <RegistryValue Root="HKLM" Key="Software\ATK Player JP" Name="StartMenuShortcut"
                      Type="integer" Value="1" KeyPath="yes" />
     </Component>
 
     <Component Id="ATKProjectAssociation" Directory="INSTALLFOLDER" Guid="*">
-      <RegistryValue Root="HKCR" Key=".atkproj" Type="string"
-                     Value="ATKPlayer.Project" KeyPath="yes" />
-      <RegistryValue Root="HKCR" Key="ATKPlayer.Project" Type="string"
-                     Value="ATK Player Project" />
-      <RegistryValue Root="HKCR" Key="ATKPlayer.Project\DefaultIcon" Type="string"
+      <!-- Offer JP in Open With without changing the user's default handler. -->
+      <RegistryValue Root="HKCR" Key=".atkproj\OpenWithProgids" Name="ATKPlayer.JP.Project"
+                     Type="string" Value="" KeyPath="yes" />
+      <RegistryValue Root="HKCR" Key="ATKPlayer.JP.Project" Type="string"
+                     Value="ATK Player JP Project" />
+      <RegistryValue Root="HKCR" Key="ATKPlayer.JP.Project\DefaultIcon" Type="string"
                      Value="[INSTALLFOLDER]ATK_Player_Icon.ico,0" />
-      <RegistryValue Root="HKCR" Key="ATKPlayer.Project\shell\open\command" Type="string"
+      <RegistryValue Root="HKCR" Key="ATKPlayer.JP.Project\shell\open\command" Type="string"
                      Value="&quot;[INSTALLFOLDER]ATKPlayer.exe&quot; &quot;%1&quot;" />
     </Component>
 
     <!-- Setup wizard (WixToolset.UI.wixext). The Finish page thanks the user
-         and offers to launch ATK Player, which then shows its own welcome
+         and offers to launch ATK Player JP, which then shows its own welcome
          window. Silent installs (/qn) show none of this and launch nothing. -->
     <WixVariable Id="WixUILicenseRtf" Value="$(var.SourceDir)\packaging\windows\assets\License.rtf" />
-    <WixVariable Id="WixUIDialogBmp" Value="$(var.SourceDir)\packaging\windows\assets\WixUIDialog.bmp" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.SourceDir)\packaging\windows\assets\WixUIBanner.bmp" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-              Value="Thank you for installing ATK Player! It installed successfully and is ready to use. ATK Player is a frame-accurate review player built for animation teams, students and production pipelines. It is free and open source, so please share your feedback on GitHub. Created by David Shepstone (shepstone.ca)." />
-    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch ATK Player" />
+              Value="ATK Player JP is installed. This is an unofficial Japanese edition by stechdrive, based on ATK Player by David Shepstone. Both are licensed under MIT. See Help for license details." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch ATK Player JP" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[INSTALLFOLDER]ATKPlayer.exe" />
     <!-- Runs from the UI sequence, impersonated, so the app starts as the
@@ -84,7 +83,7 @@
                Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
     </UI>
 
-    <Feature Id="Complete" Title="ATK Player" Level="1">
+    <Feature Id="Complete" Title="ATK Player JP" Level="1">
       <ComponentGroupRef Id="ApplicationFiles" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="ATKProjectAssociation" />

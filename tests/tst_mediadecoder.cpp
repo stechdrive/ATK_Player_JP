@@ -1,6 +1,7 @@
 #include "media/MediaDecoder.h"
 
 #include "media/FrameCache.h"
+#include "media/FrameAudioRange.h"
 #include "media/MediaMetadata.h"
 #include "media/VideoFrame.h"
 
@@ -76,6 +77,10 @@ private slots:
     void readsMetadata();
     void detectsBothStreams();
     void reportsExactFrameCount();
+    void presentationIndexPreservesVariableIntervals();
+    void cancelledCountLeavesDecoderReady();
+    void hardwarePreferenceAllowsSoftwareFallback();
+    void backwardHistoryMatchesSequentialPixels();
     void rejectsMissingFile();
     void rejectsNonMediaFile();
     void repeatedOpenCloseIsClean();
@@ -187,6 +192,91 @@ void TestMediaDecoder::reportsExactFrameCount()
     QString error;
     const int64_t counted = decoder.countFramesExactly(&error);
     QCOMPARE(counted, kExpectedFrameCount);
+}
+
+void TestMediaDecoder::presentationIndexPreservesVariableIntervals()
+{
+    MediaDecoder decoder;
+    QString error;
+    QVERIFY2(decoder.open(QDir(fixtureDir()).filePath(QStringLiteral("atk_variable_12f.mkv")), &error), qPrintable(error));
+    QCOMPARE(decoder.countFramesExactly(&error), 12);
+    const auto& metadata = decoder.metadata();
+    QVERIFY(metadata.variableTimingHint);
+    QCOMPARE(metadata.presentationTicks.size(), 12);
+    QList<QImage> reference;
+    for (int i = 0; i < 12; ++i) {
+        VideoFrame frame;
+        QCOMPARE(decoder.nextVideoFrame(frame, &error), DecodeStatus::Ok);
+        QVERIFY(frame.isValid());
+        QCOMPARE(frame.frameIndex, i);
+        QCOMPARE(frame.ptsUs, 50000 * (i + i / 2));
+        reference.append(frame.image);
+    }
+    for (const int i : {11, 10, 9, 5, 6, 7, 0, 1, 2, 8, 4, 3}) {
+        VideoFrame frame;
+        QVERIFY2(decoder.frameAtIndex(i, frame, &error), qPrintable(error));
+        QCOMPARE(frame.frameIndex, i);
+        QCOMPARE(frame.ptsUs, 50000 * (i + i / 2));
+        QCOMPARE(frame.image, reference.at(i));
+        const auto range = atk::media::frameAudioRange(frame, metadata, 48000, 0);
+        QCOMPARE(range.first, 2400 * (i + i / 2));
+        QCOMPARE(range.count(), i % 2 && i != 11 ? 4800 : 2400);
+    }
+}
+
+void TestMediaDecoder::cancelledCountLeavesDecoderReady()
+{
+    MediaDecoder decoder;
+    QVERIFY(decoder.open(losslessFixture(), nullptr));
+    int checks = 0;
+    QCOMPARE(decoder.countFramesExactly(nullptr, [&] { return ++checks > 3; }), -1);
+    QVERIFY(decoder.metadata().presentationTicks.isEmpty());
+    VideoFrame frame;
+    QCOMPARE(decoder.nextVideoFrame(frame, nullptr), DecodeStatus::Ok);
+    QVERIFY(frame.isValid());
+    QCOMPARE(frame.frameIndex, 0);
+}
+
+void TestMediaDecoder::hardwarePreferenceAllowsSoftwareFallback()
+{
+    // FFV1 has no D3D11VA path.
+    MediaDecoder preferred, software;
+    preferred.setHardwareDecodingEnabled(true);
+    QVERIFY(preferred.open(losslessFixture(), nullptr));
+    QVERIFY(software.open(losslessFixture(), nullptr));
+    for (const int i : {0, 34, 33, 47}) {
+        VideoFrame a, b;
+        QVERIFY(preferred.frameAtIndex(i, a, nullptr));
+        QVERIFY(software.frameAtIndex(i, b, nullptr));
+        QVERIFY(a.hardwareDecoder.isEmpty());
+        QCOMPARE(a.frameIndex, i);
+        QCOMPARE(a.ptsUs, b.ptsUs);
+        QCOMPARE(a.image, b.image);
+    }
+}
+
+void TestMediaDecoder::backwardHistoryMatchesSequentialPixels()
+{
+    MediaDecoder decoder;
+    QVERIFY(decoder.open(longGopFixture(), nullptr));
+    QList<QImage> reference;
+    VideoFrame frame;
+    for (int i = 0; i <= 75; ++i) {
+        QCOMPARE(decoder.nextVideoFrame(frame, nullptr), DecodeStatus::Ok);
+        reference.append(frame.image);
+    }
+    std::vector<VideoFrame> history;
+    QVERIFY(decoder.frameAtIndex(64, frame, nullptr, {}, &history));
+    QCOMPARE(frame.image, reference.at(64));
+    QCOMPARE(history.size(), size_t{8});
+    int expected = 56;
+    for (const auto& item : history) {
+        QCOMPARE(item.frameIndex, expected);
+        QCOMPARE(item.image, reference.at(expected));
+        ++expected;
+    }
+    QCOMPARE(decoder.nextVideoFrame(frame, nullptr), DecodeStatus::Ok);
+    QCOMPARE(frame.image, reference.at(65));
 }
 
 void TestMediaDecoder::rejectsMissingFile()

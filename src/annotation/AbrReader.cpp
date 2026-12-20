@@ -1,5 +1,7 @@
 #include "annotation/AbrReader.h"
 
+#include <QCoreApplication>
+
 #include <QHash>
 
 #include <algorithm>
@@ -282,7 +284,7 @@ AbrReadResult readV6(Reader& r, const QString& prefix)
     AbrReadResult result;
     const quint16 subversion = r.u16();
     if (subversion != 1 && subversion != 2) {
-        result.error = QStringLiteral("Unsupported Photoshop brush sub-version %1.").arg(subversion);
+        result.error = QCoreApplication::translate("AbrReader", "Unsupported Photoshop brush sub-version %1.").arg(subversion);
         return result;
     }
     QVector<QPair<QString, BrushTip>> samples;
@@ -345,20 +347,20 @@ AbrReadResult readAbr(const QByteArray& data, const QString& fallbackNamePrefix)
     Reader r(data);
     const quint16 version = r.u16();
     if (!r.ok) {
-        result.error = QStringLiteral("The file is empty or not a Photoshop brush set.");
+        result.error = QCoreApplication::translate("AbrReader", "The file is empty or not a Photoshop brush set.");
         return result;
     }
     if (version == 1 || version == 2) result = readV12(r, version, fallbackNamePrefix);
     else if (version == 6 || version == 7 || version == 10) result = readV6(r, fallbackNamePrefix);
     else {
-        result.error = QStringLiteral("This is not a supported Photoshop brush set (version %1).").arg(version);
+        result.error = QCoreApplication::translate("AbrReader", "This is not a supported Photoshop brush set (version %1).").arg(version);
         return result;
     }
     if (result.ok() && result.tips.isEmpty())
         result.error = result.skippedComputed > 0
-            ? QStringLiteral("This brush set only contains round brushes defined by settings, which have no tip "
+            ? QCoreApplication::translate("AbrReader", "This brush set only contains round brushes defined by settings, which have no tip "
                              "image to import.")
-            : QStringLiteral("No brush tips could be read from this file.");
+            : QCoreApplication::translate("AbrReader", "No brush tips could be read from this file.");
     return result;
 }
 

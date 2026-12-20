@@ -29,9 +29,13 @@ namespace {
 /// size and with it the window's minimum width.
 void fixWidthForText(QToolButton* button, const QString& widest)
 {
+    button->ensurePolished();
     const QFontMetrics metrics(button->font());
     const int width = button->iconSize().width() + metrics.horizontalAdvance(widest) + 28;
-    button->setFixedWidth(width);
+    const auto label = button->text();
+    button->setText(widest);
+    button->setFixedWidth(std::max(width, button->sizeHint().width() + 4));
+    button->setText(label);
 }
 
 } // namespace
@@ -114,7 +118,7 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
         m_speedActions.append(action);
     }
     m_speedButton->setMenu(speedMenu);
-    fixWidthForText(m_speedButton, QStringLiteral("99.999fps"));
+    fixWidthForText(m_speedButton, tr("%1fps").arg(QStringLiteral("99.999")));
     layout->addWidget(m_speedButton);
 
     // The transport itself, larger than the tools around it so it is easy to

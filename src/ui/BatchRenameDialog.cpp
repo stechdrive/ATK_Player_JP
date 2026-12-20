@@ -140,7 +140,7 @@ BatchRenameDialog::BatchRenameDialog(QVector<Clip> clips, QString reviewName, QS
     root->addLayout(form);
     connect(m_template, &QLineEdit::textChanged, this, &BatchRenameDialog::refreshNames);
 
-    m_displayOnly = new QRadioButton(tr("Show the new names in ATK Player only. The files are not changed."), this);
+    m_displayOnly = new QRadioButton(tr("Change display names only. The files are not changed."), this);
     m_displayOnly->setObjectName(QStringLiteral("BatchRenameDisplayOnly"));
     m_displayOnly->setChecked(true);
     m_onDisk = new QRadioButton(tr("Rename the files on disk too (checked first, and can be undone)."), this);

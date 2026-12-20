@@ -279,7 +279,7 @@ function Resolve-WixExtension([string]$Wix, [string]$Id) {
 Assert-LastExitCode "Python 3 prerequisite"
 $python = $python.Replace('\', '/')
 if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64") { throw "M6 packaging requires a Windows x64 host." }
-if (-not $env:QT_ROOT -or -not (Test-Path $env:QT_ROOT)) { throw "QT_ROOT must point to Qt 6.9.3." }
+if (-not $env:QT_ROOT -or -not (Test-Path $env:QT_ROOT)) { throw "QT_ROOT must point to Qt 6.12.1." }
 if (-not $env:VCPKG_ROOT -or -not (Test-Path "$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake")) {
     throw "VCPKG_ROOT must point to the pinned vcpkg checkout."
 }
@@ -361,10 +361,10 @@ if ($buildCache -notmatch '(?m)^ATK_VERSION_SUFFIX:STRING=(.*)\r?$' -or $Matches
     throw "Staged build suffix differs from the requested suffix; rebuild without -SkipBuild."
 }
 $exeMetadata = (Get-Item -LiteralPath $stagedExe).VersionInfo
-if ($exeMetadata.ProductName -ne "ATK Player" -or
+if ($exeMetadata.ProductName -ne "ATK Player JP" -or
     $exeMetadata.ProductVersion -ne $productVersion -or
     $exeMetadata.FileVersion -ne "$productVersion.0" -or
-    $exeMetadata.CompanyName -ne "David Shepstone" -or
+    $exeMetadata.CompanyName -ne "stechdrive" -or
     $exeMetadata.OriginalFilename -ne "ATKPlayer.exe") {
     throw "Staged ATKPlayer.exe product, publisher or version metadata differs from the package."
 }
@@ -374,28 +374,29 @@ $required = @(
     "ATKPlayer.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
     "Qt6Multimedia.dll", "Qt6Network.dll", "plugins/platforms/qwindows.dll",
     "plugins/multimedia/windowsmediaplugin.dll", "licenses/ATK-Player-MIT.txt",
+    "licenses/GPL-3.0.txt", "licenses/Qt-BSD-3-Clause.txt", "licenses/Lucide-ISC.txt",
     "licenses/Qt-LGPL-3.0.txt", "licenses/FFmpeg-LGPL-2.1.txt", "licenses/zlib.txt",
     "licenses/THIRD_PARTY_NOTICES.txt", "licenses/dependencies/GPL-3.0.txt",
     "licenses/dependencies/WiX-MS-RL.txt", "licenses/dependencies/Qt-qtbase-NOTICES.txt",
     "licenses/dependencies/Qt-qtmultimedia-NOTICES.txt", "licenses/dependencies/Qt-qtsvg-NOTICES.txt",
     "licenses/dependencies/FFmpeg-NOTICES.txt", "licenses/dependencies/SHA256SUMS.txt",
-    "licenses/dependencies/sources/FFmpeg-9.0.1-patched-source.zip",
+    "licenses/dependencies/sources/FFmpeg-9.1-patched-source.zip",
     "licenses/dependencies/sources/WiX-4.0.6-source.zip", "licenses/dependencies/sources/ATK-Player-source.zip",
-    "licenses/dependencies/sources/qtbase-6.9.3-source.zip", "licenses/dependencies/SOURCE-EXCLUSIONS.json"
+    "licenses/dependencies/sources/qtbase-6.12.1-source.zip", "licenses/dependencies/SOURCE-EXCLUSIONS.json"
 )
 foreach ($relative in $required) {
     if (-not (Test-Path (Join-Path $stageDir $relative))) { throw "Staged file missing: $relative" }
 }
 $sourceLock = Get-Content -LiteralPath (Join-Path $scriptDir "dependency-sources.json") -Raw | ConvertFrom-Json
 foreach ($qtDll in Get-ChildItem $stageDir -Filter "Qt6*.dll" -File) {
-    # Qt's Windows resource uses four numeric fields (e.g. 6.9.3.0).
+    # Qt's Windows resource uses four numeric fields (e.g. 6.12.1.0).
     $qtNumericVersion = "$($qtDll.VersionInfo.ProductMajorPart).$($qtDll.VersionInfo.ProductMinorPart).$($qtDll.VersionInfo.ProductBuildPart)"
     if ($qtDll.BaseName -notin @("Qt6Core", "Qt6Gui", "Qt6Widgets", "Qt6Network", "Qt6Multimedia", "Qt6Svg") -or
         $qtNumericVersion -ne $sourceLock.qt_version -or $qtDll.VersionInfo.ProductPrivatePart -ne 0) {
         throw "Qt deployment differs from the audited module/source version: $($qtDll.Name)"
     }
 }
-$ffmpegPatterns = @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll", "z.dll")
+$ffmpegPatterns = @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll", "libz.dll")
 foreach ($pattern in $ffmpegPatterns) {
     if (@(Get-ChildItem $stageDir -Filter $pattern -File).Count -ne 1) {
         throw "Expected exactly one staged FFmpeg runtime matching $pattern"
@@ -415,7 +416,7 @@ if (-not $SkipSmokeTest) {
     try {
         $env:QT_QPA_PLATFORM = "offscreen"
         $env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"
-        $process = Start-Process -FilePath $stagedExe -WorkingDirectory $stageDir -PassThru
+        $process = Start-Process -FilePath $stagedExe -WorkingDirectory $stageDir -PassThru -WindowStyle Hidden
         Start-Sleep -Seconds 8
         $process.Refresh()
         if ($process.HasExited) { throw "Staged ATKPlayer.exe exited with code $($process.ExitCode)" }

@@ -1,0 +1,4864 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
+<TS version="2.1" language="ja_JP">
+    <context>
+        <name>AbrReader</name>
+        <message>
+            <source>Unsupported Photoshop brush sub-version %1.</source>
+            <translation>Photoshopのブラシのサブバージョン %1 には対応していません。</translation>
+        </message>
+        <message>
+            <source>The file is empty or not a Photoshop brush set.</source>
+            <translation>ファイルが空か、Photoshopのブラシセットではありません。</translation>
+        </message>
+        <message>
+            <source>This is not a supported Photoshop brush set (version %1).</source>
+            <translation>このPhotoshopのブラシセット（バージョン %1）には対応していません。</translation>
+        </message>
+        <message>
+            <source>This brush set only contains round brushes defined by settings, which have no tip image to import.</source>
+            <translation>このセットには設定値で作られた丸ブラシだけが含まれています。読み込めるブラシ先端の画像はありません。</translation>
+        </message>
+        <message>
+            <source>No brush tips could be read from this file.</source>
+            <translation>このファイルからブラシ先端を読み込めませんでした。</translation>
+        </message>
+    </context>
+    <context>
+        <name>AudioOutput</name>
+        <message>
+            <source>Audio device error (%1)</source>
+            <translation>オーディオデバイスのエラー（%1）</translation>
+        </message>
+    </context>
+    <context>
+        <name>AudioSourceReader</name>
+        <message>
+            <source>Invalid audio format requested.</source>
+            <translation>指定された音声形式が無効です。</translation>
+        </message>
+        <message>
+            <source>File not found: %1</source>
+            <translation>ファイルが見つかりません（%1）。</translation>
+        </message>
+        <message>
+            <source>The file has no audio stream.</source>
+            <translation>このファイルには音声トラックがありません。</translation>
+        </message>
+        <message>
+            <source>Out of memory preparing the audio reader.</source>
+            <translation>音声の読み込みを準備するためのメモリが不足しています。</translation>
+        </message>
+        <message>
+            <source>No decoder available for this audio codec.</source>
+            <translation>この音声形式のデコーダーが見つかりません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>BatchRename</name>
+        <message>
+            <source>Could not rename %1 (is it open in another program?).</source>
+            <translation>%1 の名前を変更できません。他のアプリで開いていないか確認してください。</translation>
+        </message>
+        <message>
+            <source>Could not rename to %1.</source>
+            <translation>%1 に名前を変更できませんでした。</translation>
+        </message>
+        <message>
+            <source>Already has this name</source>
+            <translation>すでにこの名前です</translation>
+        </message>
+        <message>
+            <source>The file is missing</source>
+            <translation>ファイルが見つかりません</translation>
+        </message>
+        <message>
+            <source>The new name is empty</source>
+            <translation>新しい名前が空です</translation>
+        </message>
+        <message>
+            <source>Not allowed as a file name on every system</source>
+            <translation>一部の環境で使えないファイル名です</translation>
+        </message>
+        <message>
+            <source>The new name is too long</source>
+            <translation>新しい名前が長すぎます</translation>
+        </message>
+        <message>
+            <source>Another clip would get the same name</source>
+            <translation>他のクリップと同じ名前になります</translation>
+        </message>
+        <message>
+            <source>The plan has problems; nothing was renamed.</source>
+            <translation>変更内容に問題があるため、名前の変更を中止しました。</translation>
+        </message>
+        <message>
+            <source>Could not write the rename journal in %1; nothing was renamed.</source>
+            <translation>%1 に変更履歴を書き込めなかったため、名前の変更を中止しました。</translation>
+        </message>
+        <message>
+            <source>There is no finished rename to undo.</source>
+            <translation>元に戻せる名前の変更がありません。</translation>
+        </message>
+        <message>
+            <source>The files have changed since the rename (%1), so it cannot be undone safely.</source>
+            <translation>名前を変更した後でファイルに変更があったため、安全に元に戻せません（%1）。</translation>
+        </message>
+        <message>
+            <source>Nothing to recover.</source>
+            <translation>復元するファイルはありません。</translation>
+        </message>
+        <message>
+            <source>These could not be restored: %1</source>
+            <translation>次のファイルを復元できませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>A file with this name already exists</source>
+            <translation>同じ名前のファイルがすでにあります</translation>
+        </message>
+    </context>
+    <context>
+        <name>BrushLibrary</name>
+        <message>
+            <source>Could not create %1.</source>
+            <translation>%1 を作成できませんでした。</translation>
+        </message>
+    </context>
+    <context>
+        <name>Command</name>
+        <message>
+            <source>Review Library</source>
+            <translation>レビューライブラリ</translation>
+        </message>
+        <message>
+            <source>New Review from Folder...</source>
+            <translation>フォルダーからレビューを作成…</translation>
+        </message>
+        <message>
+            <source>Rename Clips from Team List...</source>
+            <translation>名簿を使ってクリップ名を変更…</translation>
+        </message>
+        <message>
+            <source>Open Media...</source>
+            <translation>メディアを開く…</translation>
+        </message>
+        <message>
+            <source>New Project</source>
+            <translation>新規プロジェクト</translation>
+        </message>
+        <message>
+            <source>Add Media to Playlist...</source>
+            <translation>プレイリストにメディアを追加…</translation>
+        </message>
+        <message>
+            <source>Open Project...</source>
+            <translation>プロジェクトを開く…</translation>
+        </message>
+        <message>
+            <source>Save Project</source>
+            <translation>プロジェクトを保存</translation>
+        </message>
+        <message>
+            <source>Save Project As...</source>
+            <translation>プロジェクトに名前を付けて保存…</translation>
+        </message>
+        <message>
+            <source>Export Review...</source>
+            <translation>レビューを書き出す…</translation>
+        </message>
+        <message>
+            <source>Export Current Frame...</source>
+            <translation>現在のコマを書き出す…</translation>
+        </message>
+        <message>
+            <source>Export Image Sequence...</source>
+            <translation>連番画像を書き出す…</translation>
+        </message>
+        <message>
+            <source>Export Notes PDF...</source>
+            <translation>メモをPDFに書き出す…</translation>
+        </message>
+        <message>
+            <source>Export Notes Video (MP4)...</source>
+            <translation>メモ付き動画を書き出す（MP4）…</translation>
+        </message>
+        <message>
+            <source>Export Notes PDFs for Playlist...</source>
+            <translation>プレイリストのメモをPDFに一括書き出し…</translation>
+        </message>
+        <message>
+            <source>Close Source</source>
+            <translation>素材を閉じる</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>終了</translation>
+        </message>
+        <message>
+            <source>Preferences...</source>
+            <translation>環境設定…</translation>
+        </message>
+        <message>
+            <source>Draw on Frame</source>
+            <translation>コマに描き込む</translation>
+        </message>
+        <message>
+            <source>Undo Drawing</source>
+            <translation>描き込みを取り消す</translation>
+        </message>
+        <message>
+            <source>Redo Drawing</source>
+            <translation>描き込みをやり直す</translation>
+        </message>
+        <message>
+            <source>Clear Drawings on Frame</source>
+            <translation>このコマの描き込みを消去</translation>
+        </message>
+        <message>
+            <source>Copy Drawing or Frame</source>
+            <translation>描き込みまたはコマをコピー</translation>
+        </message>
+        <message>
+            <source>Cut Drawing or Frame</source>
+            <translation>描き込みまたはコマを切り取り</translation>
+        </message>
+        <message>
+            <source>Paste to This Frame</source>
+            <translation>このコマに貼り付け</translation>
+        </message>
+        <message>
+            <source>Increase Brush Size</source>
+            <translation>ブラシを太くする</translation>
+        </message>
+        <message>
+            <source>Decrease Brush Size</source>
+            <translation>ブラシを細くする</translation>
+        </message>
+        <message>
+            <source>Show Drawings</source>
+            <translation>描き込みを表示</translation>
+        </message>
+        <message>
+            <source>Tracing Paper</source>
+            <translation>トレース用紙</translation>
+        </message>
+        <message>
+            <source>Ghost Drawings</source>
+            <translation>前後の描き込みを透かして表示</translation>
+        </message>
+        <message>
+            <source>Hold Drawings</source>
+            <translation>描き込みを次のコマ以降も表示</translation>
+        </message>
+        <message>
+            <source>Add to Current Drawing</source>
+            <translation>現在の描き込みに追加</translation>
+        </message>
+        <message>
+            <source>Add New Drawing</source>
+            <translation>新しい描き込みを作成</translation>
+        </message>
+        <message>
+            <source>Don't Hold Drawings</source>
+            <translation>描き込みをこのコマだけに表示</translation>
+        </message>
+        <message>
+            <source>Drag Markers</source>
+            <translation>マーカーをドラッグして移動</translation>
+        </message>
+        <message>
+            <source>Next Note or Drawing</source>
+            <translation>次のメモ・描き込み</translation>
+        </message>
+        <message>
+            <source>Previous Note or Drawing</source>
+            <translation>前のメモ・描き込み</translation>
+        </message>
+        <message>
+            <source>Play / Pause</source>
+            <translation>再生／一時停止</translation>
+        </message>
+        <message>
+            <source>Stop</source>
+            <translation>停止</translation>
+        </message>
+        <message>
+            <source>Previous Frame</source>
+            <translation>コマ戻し</translation>
+        </message>
+        <message>
+            <source>Next Frame</source>
+            <translation>コマ送り</translation>
+        </message>
+        <message>
+            <source>First Frame</source>
+            <translation>先頭のコマ</translation>
+        </message>
+        <message>
+            <source>Last Frame</source>
+            <translation>最後のコマ</translation>
+        </message>
+        <message>
+            <source>Loop</source>
+            <translation>ループ再生</translation>
+        </message>
+        <message>
+            <source>Play Through Playlist</source>
+            <translation>プレイリストを連続再生</translation>
+        </message>
+        <message>
+            <source>Stop After Each Clip</source>
+            <translation>クリップごとに停止</translation>
+        </message>
+        <message>
+            <source>Loop This Clip</source>
+            <translation>このクリップをループ再生</translation>
+        </message>
+        <message>
+            <source>Loop Whole Playlist</source>
+            <translation>プレイリスト全体をループ再生</translation>
+        </message>
+        <message>
+            <source>Skip Back 10 Seconds</source>
+            <translation>10秒戻る</translation>
+        </message>
+        <message>
+            <source>Skip Forward 10 Seconds</source>
+            <translation>10秒進む</translation>
+        </message>
+        <message>
+            <source>Slower</source>
+            <translation>再生を遅くする</translation>
+        </message>
+        <message>
+            <source>Faster</source>
+            <translation>再生を速くする</translation>
+        </message>
+        <message>
+            <source>Normal Speed</source>
+            <translation>標準速度</translation>
+        </message>
+        <message>
+            <source>Previous Playlist Item</source>
+            <translation>前のクリップ</translation>
+        </message>
+        <message>
+            <source>Next Playlist Item</source>
+            <translation>次のクリップ</translation>
+        </message>
+        <message>
+            <source>Remove Playlist Item</source>
+            <translation>プレイリストから削除</translation>
+        </message>
+        <message>
+            <source>Move Playlist Item Up</source>
+            <translation>プレイリストの項目を上へ移動</translation>
+        </message>
+        <message>
+            <source>Move Playlist Item Down</source>
+            <translation>プレイリストの項目を下へ移動</translation>
+        </message>
+        <message>
+            <source>Relink Media...</source>
+            <translation>メディアを再リンク…</translation>
+        </message>
+        <message>
+            <source>Set In Point</source>
+            <translation>イン点を設定</translation>
+        </message>
+        <message>
+            <source>Set Out Point</source>
+            <translation>アウト点を設定</translation>
+        </message>
+        <message>
+            <source>Clear In/Out Points</source>
+            <translation>イン点・アウト点を解除</translation>
+        </message>
+        <message>
+            <source>In/Out Points On</source>
+            <translation>イン点・アウト点を有効にする</translation>
+        </message>
+        <message>
+            <source>Add Bookmark</source>
+            <translation>ブックマークを追加</translation>
+        </message>
+        <message>
+            <source>Add Range Bookmark</source>
+            <translation>範囲ブックマークを追加</translation>
+        </message>
+        <message>
+            <source>Next Bookmark</source>
+            <translation>次のブックマーク</translation>
+        </message>
+        <message>
+            <source>Previous Bookmark</source>
+            <translation>前のブックマーク</translation>
+        </message>
+        <message>
+            <source>Delete Bookmark</source>
+            <translation>ブックマークを削除</translation>
+        </message>
+        <message>
+            <source>Snap to Bookmarks</source>
+            <translation>ブックマークにスナップ</translation>
+        </message>
+        <message>
+            <source>Mute</source>
+            <translation>ミュート</translation>
+        </message>
+        <message>
+            <source>Audio Scrub</source>
+            <translation>ドラッグ中に音を鳴らす</translation>
+        </message>
+        <message>
+            <source>Frame-step Audio</source>
+            <translation>コマ送り・コマ戻しで1コマ分の音を鳴らす</translation>
+        </message>
+        <message>
+            <source>Volume Up</source>
+            <translation>音量を上げる</translation>
+        </message>
+        <message>
+            <source>Volume Down</source>
+            <translation>音量を下げる</translation>
+        </message>
+        <message>
+            <source>Load External Audio...</source>
+            <translation>外部音声を読み込む…</translation>
+        </message>
+        <message>
+            <source>Clear External Audio</source>
+            <translation>外部音声を解除</translation>
+        </message>
+        <message>
+            <source>External Audio Offset -1 Frame</source>
+            <translation>外部音声のオフセットを1コマ減らす</translation>
+        </message>
+        <message>
+            <source>External Audio Offset +1 Frame</source>
+            <translation>外部音声のオフセットを1コマ増やす</translation>
+        </message>
+        <message>
+            <source>Reset External Audio Offset</source>
+            <translation>外部音声のオフセットをリセット</translation>
+        </message>
+        <message>
+            <source>Zoom In</source>
+            <translation>拡大</translation>
+        </message>
+        <message>
+            <source>Zoom Out</source>
+            <translation>縮小</translation>
+        </message>
+        <message>
+            <source>Viewer Fit</source>
+            <translation>ビューアーに合わせる</translation>
+        </message>
+        <message>
+            <source>Viewer 100%</source>
+            <translation>100%で表示</translation>
+        </message>
+        <message>
+            <source>Flip Horizontal</source>
+            <translation>左右反転</translation>
+        </message>
+        <message>
+            <source>Footage Counter</source>
+            <translation>尺カウンター</translation>
+        </message>
+        <message>
+            <source>Media Information...</source>
+            <translation>メディア情報…</translation>
+        </message>
+        <message>
+            <source>Full Screen Application</source>
+            <translation>アプリを全画面表示</translation>
+        </message>
+        <message>
+            <source>Video Full Screen</source>
+            <translation>映像を全画面表示</translation>
+        </message>
+        <message>
+            <source>Cinema Mode</source>
+            <translation>シネマモード</translation>
+        </message>
+        <message>
+            <source>A/B Comparison</source>
+            <translation>A/B比較</translation>
+        </message>
+        <message>
+            <source>Comparison Side by Side</source>
+            <translation>左右に並べて比較</translation>
+        </message>
+        <message>
+            <source>Comparison Stacked</source>
+            <translation>上下に並べて比較</translation>
+        </message>
+        <message>
+            <source>Comparison Wipe</source>
+            <translation>ワイプで比較</translation>
+        </message>
+        <message>
+            <source>Comparison Blend</source>
+            <translation>重ねて比較</translation>
+        </message>
+        <message>
+            <source>Comparison Difference</source>
+            <translation>差分で比較</translation>
+        </message>
+        <message>
+            <source>B Offset -1 Frame</source>
+            <translation>Bのオフセットを1コマ減らす</translation>
+        </message>
+        <message>
+            <source>B Offset +1 Frame</source>
+            <translation>Bのオフセットを1コマ増やす</translation>
+        </message>
+        <message>
+            <source>Reset B Offset</source>
+            <translation>Bのオフセットをリセット</translation>
+        </message>
+        <message>
+            <source>Sources Panel</source>
+            <translation>素材パネル</translation>
+        </message>
+        <message>
+            <source>Bookmarks Panel</source>
+            <translation>ブックマークパネル</translation>
+        </message>
+        <message>
+            <source>Notes Panel</source>
+            <translation>メモパネル</translation>
+        </message>
+        <message>
+            <source>Timeline Zoom In</source>
+            <translation>タイムラインを拡大</translation>
+        </message>
+        <message>
+            <source>Timeline Zoom Out</source>
+            <translation>タイムラインを縮小</translation>
+        </message>
+        <message>
+            <source>Fit Entire Timeline</source>
+            <translation>タイムライン全体を表示</translation>
+        </message>
+        <message>
+            <source>User Guide (Japanese)</source>
+            <translation>操作マニュアル</translation>
+        </message>
+        <message>
+            <source>&amp;File</source>
+            <translation>ファイル(&amp;F)</translation>
+        </message>
+        <message>
+            <source>&amp;Edit</source>
+            <translation>編集(&amp;E)</translation>
+        </message>
+        <message>
+            <source>&amp;Playback</source>
+            <translation>再生(&amp;P)</translation>
+        </message>
+        <message>
+            <source>&amp;Audio</source>
+            <translation>音声(&amp;A)</translation>
+        </message>
+        <message>
+            <source>&amp;View</source>
+            <translation>表示(&amp;V)</translation>
+        </message>
+        <message>
+            <source>&amp;Help</source>
+            <translation>ヘルプ(&amp;H)</translation>
+        </message>
+        <message>
+            <source>Welcome to ATK Player JP</source>
+            <translation>ATK Player JP へようこそ</translation>
+        </message>
+        <message>
+            <source>About ATK Player JP</source>
+            <translation>ATK Player JP について</translation>
+        </message>
+    </context>
+    <context>
+        <name>CompareAudioWorker</name>
+        <message>
+            <source>No comparison audio source.</source>
+            <translation>比較用の音声がありません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>DecoderWorker</name>
+        <message>
+            <source>No media is open.</source>
+            <translation>メディアが開かれていません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExportDialog</name>
+        <message>
+            <source>Side by Side</source>
+            <translation>左右に並べる</translation>
+        </message>
+        <message>
+            <source>Stacked</source>
+            <translation>上下に並べる</translation>
+        </message>
+        <message>
+            <source>Wipe</source>
+            <translation>ワイプ</translation>
+        </message>
+        <message>
+            <source>Blend</source>
+            <translation>重ね合わせ</translation>
+        </message>
+        <message>
+            <source>Difference</source>
+            <translation>差分</translation>
+        </message>
+    </context>
+    <context>
+        <name>ExportSpec</name>
+        <message>
+            <source>Source A is unavailable.</source>
+            <translation>素材Aを利用できません。</translation>
+        </message>
+        <message>
+            <source>Source B is unavailable.</source>
+            <translation>素材Bを利用できません。</translation>
+        </message>
+        <message>
+            <source>External Audio is unavailable.</source>
+            <translation>外部音声を利用できません。</translation>
+        </message>
+        <message>
+            <source>Choose an output destination.</source>
+            <translation>書き出し先を選んでください。</translation>
+        </message>
+        <message>
+            <source>The output folder does not exist.</source>
+            <translation>書き出し先のフォルダーがありません。</translation>
+        </message>
+        <message>
+            <source>The image-sequence folder already exists.</source>
+            <translation>連番画像のフォルダーはすでに存在します。</translation>
+        </message>
+        <message>
+            <source>Choose an image-sequence filename prefix.</source>
+            <translation>連番画像のファイル名の先頭に付ける文字列を指定してください。</translation>
+        </message>
+        <message>
+            <source>The export cannot overwrite source media.</source>
+            <translation>元の素材に上書きすることはできません。</translation>
+        </message>
+        <message>
+            <source>The active review range is invalid.</source>
+            <translation>現在のレビュー範囲が無効です。</translation>
+        </message>
+        <message>
+            <source>The requested frames are outside Source A.</source>
+            <translation>指定したコマが素材Aの範囲外です。</translation>
+        </message>
+        <message>
+            <source>Current-frame export requires exactly one frame.</source>
+            <translation>現在のコマを書き出すときは、1コマだけ指定してください。</translation>
+        </message>
+        <message>
+            <source>No compatible H.264 encoder is available.</source>
+            <translation>使用できるH.264エンコーダーがありません。</translation>
+        </message>
+        <message>
+            <source>Source A</source>
+            <translation>素材A</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>なし</translation>
+        </message>
+        <message>
+            <source>Source B</source>
+            <translation>素材B</translation>
+        </message>
+        <message>
+            <source>External</source>
+            <translation>外部音声</translation>
+        </message>
+    </context>
+    <context>
+        <name>FFmpegExporter</name>
+        <message>
+            <source>Unable to create MP4 output.</source>
+            <translation>MP4ファイルを作成できません。</translation>
+        </message>
+        <message>
+            <source>No compatible H.264 encoder is available.</source>
+            <translation>使用できるH.264エンコーダーがありません。</translation>
+        </message>
+        <message>
+            <source>Unable to allocate the video encoder.</source>
+            <translation>映像エンコーダーを用意できません。</translation>
+        </message>
+        <message>
+            <source>Unable to open H.264 encoder: %1</source>
+            <translation>H.264エンコーダーを開けません（%1）。</translation>
+        </message>
+        <message>
+            <source>Unable to allocate the AAC encoder.</source>
+            <translation>AACエンコーダーを用意できません。</translation>
+        </message>
+        <message>
+            <source>Unable to open AAC encoder: %1</source>
+            <translation>AACエンコーダーを開けません（%1）。</translation>
+        </message>
+        <message>
+            <source>Unable to create the temporary output file.</source>
+            <translation>書き出し用の一時ファイルを作成できません。</translation>
+        </message>
+        <message>
+            <source>Unable to write the MP4 header: %1</source>
+            <translation>MP4のヘッダーを書き込めません（%1）。</translation>
+        </message>
+        <message>
+            <source>Unable to mux MP4 packet: %1</source>
+            <translation>MP4のパケットを多重化できません（%1）。</translation>
+        </message>
+        <message>
+            <source>Unable to convert an export frame to yuv420p.</source>
+            <translation>書き出すコマをyuv420pに変換できません。</translation>
+        </message>
+        <message>
+            <source>Unable to finalize MP4: %1</source>
+            <translation>MP4の書き込みを完了できません（%1）。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MediaDecoder</name>
+        <message>
+            <source>File not found: %1</source>
+            <translation>ファイルが見つかりません（%1）。</translation>
+        </message>
+        <message>
+            <source>File cannot be read (check permissions): %1</source>
+            <translation>ファイルを読み取れません。アクセス権を確認してください（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not open media: %1</source>
+            <translation>メディアを開けませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not read stream information: %1</source>
+            <translation>ストリーム情報を読み取れませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>The file contains no playable video or audio stream.</source>
+            <translation>再生できる映像や音声が含まれていません。</translation>
+        </message>
+        <message>
+            <source>The file has no video stream ATK Player can decode.</source>
+            <translation>ATK Playerでデコードできる映像が含まれていません。</translation>
+        </message>
+        <message>
+            <source>Out of memory while preparing the decoder.</source>
+            <translation>デコーダーを準備するためのメモリが不足しています。</translation>
+        </message>
+        <message>
+            <source>No decoder available for this video codec.</source>
+            <translation>この映像形式のデコーダーが見つかりません。</translation>
+        </message>
+        <message>
+            <source>Out of memory allocating the video decoder.</source>
+            <translation>映像デコーダー用のメモリが不足しています。</translation>
+        </message>
+        <message>
+            <source>Could not configure the video decoder: %1</source>
+            <translation>映像デコーダーを設定できませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not open the video decoder: %1</source>
+            <translation>映像デコーダーを開けませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>No decoder available for this audio codec.</source>
+            <translation>この音声形式のデコーダーが見つかりません。</translation>
+        </message>
+        <message>
+            <source>This FFmpeg build cannot read images.</source>
+            <translation>この構成のFFmpegでは画像を読み込めません。</translation>
+        </message>
+        <message>
+            <source>Could not open image: %1</source>
+            <translation>画像を開けませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not read image information: %1</source>
+            <translation>画像情報を読み取れませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>The image contains no picture ATK Player can decode.</source>
+            <translation>ATK Playerでデコードできる画像が含まれていません。</translation>
+        </message>
+        <message>
+            <source>No decoder available for this image format.</source>
+            <translation>この画像形式のデコーダーが見つかりません。</translation>
+        </message>
+        <message>
+            <source>Could not configure the image decoder.</source>
+            <translation>画像デコーダーを設定できませんでした。</translation>
+        </message>
+        <message>
+            <source>Could not open the image decoder: %1</source>
+            <translation>画像デコーダーを開けませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not decode image: %1</source>
+            <translation>画像をデコードできませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Error reading image: %1</source>
+            <translation>画像の読み込み中にエラーが発生しました（%1）。</translation>
+        </message>
+        <message>
+            <source>The image has no pixels.</source>
+            <translation>画像に画素データがありません。</translation>
+        </message>
+        <message>
+            <source>Out of memory converting the image.</source>
+            <translation>画像を変換するためのメモリが不足しています。</translation>
+        </message>
+        <message>
+            <source>Pixel format conversion produced no output.</source>
+            <translation>ピクセル形式を変換できませんでした。</translation>
+        </message>
+        <message>
+            <source>The image sequence frame range is invalid.</source>
+            <translation>連番画像のコマ範囲が無効です。</translation>
+        </message>
+        <message>
+            <source>No frames of the image sequence were found: %1</source>
+            <translation>連番画像が見つかりません（%1）。</translation>
+        </message>
+        <message>
+            <source>No media is open.</source>
+            <translation>メディアが開かれていません。</translation>
+        </message>
+        <message>
+            <source>Error reading media: %1</source>
+            <translation>メディアの読み込み中にエラーが発生しました（%1）。</translation>
+        </message>
+        <message>
+            <source>Decoding failed: %1</source>
+            <translation>デコードに失敗しました（%1）。</translation>
+        </message>
+        <message>
+            <source>Decoding failed while draining: %1</source>
+            <translation>デコーダーに残ったデータの処理に失敗しました（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not transfer the decoded video frame.</source>
+            <translation>デコードした映像を転送できませんでした。</translation>
+        </message>
+        <message>
+            <source>Could not unpack the decoded video frame.</source>
+            <translation>デコードした映像の画素を展開できませんでした。</translation>
+        </message>
+        <message>
+            <source>Could not create the pixel format converter.</source>
+            <translation>ピクセル形式の変換を準備できませんでした。</translation>
+        </message>
+        <message>
+            <source>Out of memory allocating a video frame.</source>
+            <translation>映像フレーム用のメモリが不足しています。</translation>
+        </message>
+        <message>
+            <source>Audio resampling failed: %1</source>
+            <translation>音声のリサンプリングに失敗しました（%1）。</translation>
+        </message>
+        <message>
+            <source>Invalid audio output format requested.</source>
+            <translation>指定された音声出力形式が無効です。</translation>
+        </message>
+        <message>
+            <source>Could not create the audio resampler: %1</source>
+            <translation>音声のリサンプラーを作成できませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Could not initialise the audio resampler: %1</source>
+            <translation>音声のリサンプラーを初期化できませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Decoder produced no video frame within the step limit.</source>
+            <translation>処理回数の上限までに映像フレームを取得できませんでした。</translation>
+        </message>
+        <message>
+            <source>Seek failed: %1</source>
+            <translation>シークに失敗しました（%1）。</translation>
+        </message>
+        <message>
+            <source>Decode cancelled.</source>
+            <translation>デコードをキャンセルしました。</translation>
+        </message>
+        <message>
+            <source>Frame %1 is past the end of the media.</source>
+            <translation>コマ %1 は素材の末尾を越えています。</translation>
+        </message>
+        <message>
+            <source>Could not reach frame %1 within the step limit.</source>
+            <translation>処理回数の上限までにコマ %1 に到達できませんでした。</translation>
+        </message>
+        <message>
+            <source>Could not decode frame %1.</source>
+            <translation>コマ %1 をデコードできませんでした。</translation>
+        </message>
+    </context>
+    <context>
+        <name>MediaMetadata</name>
+        <message>
+            <source>Image sequence</source>
+            <translation>連番画像</translation>
+        </message>
+        <message>
+            <source>%1 frames @ %2 fps</source>
+            <translation>%1コマ（%2 fps）</translation>
+        </message>
+        <message>
+            <source>%1 missing</source>
+            <translation>抜け %1コマ</translation>
+        </message>
+        <message>
+            <source>Still image</source>
+            <translation>静止画</translation>
+        </message>
+    </context>
+    <context>
+        <name>PlaylistProbeWorker</name>
+        <message>
+            <source>Media file is missing.</source>
+            <translation>メディアファイルが見つかりません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>ProjectSerializer</name>
+        <message>
+            <source>ATK Player Project (*.atkproj)</source>
+            <translation>ATK Playerプロジェクト (*.atkproj)</translation>
+        </message>
+        <message>
+            <source>No project path was provided.</source>
+            <translation>プロジェクトのパスが指定されていません。</translation>
+        </message>
+        <message>
+            <source>Invalid project JSON: %1</source>
+            <translation>プロジェクトのJSONが無効です（%1）。</translation>
+        </message>
+        <message>
+            <source>This is not an ATK Player project.</source>
+            <translation>ATK Playerのプロジェクトではありません。</translation>
+        </message>
+        <message>
+            <source>The project version is missing.</source>
+            <translation>プロジェクトのバージョン情報がありません。</translation>
+        </message>
+        <message>
+            <source>This project was created by a newer version of ATK Player.</source>
+            <translation>このプロジェクトは新しいバージョンのATK Playerで作成されました。</translation>
+        </message>
+        <message>
+            <source>This project version is not supported.</source>
+            <translation>このプロジェクトのバージョンには対応していません。</translation>
+        </message>
+        <message>
+            <source>The project source list is invalid.</source>
+            <translation>プロジェクトの素材リストが無効です。</translation>
+        </message>
+        <message>
+            <source>An image sequence source has an invalid frame range or rate.</source>
+            <translation>連番画像のコマ範囲またはフレームレートが無効です。</translation>
+        </message>
+        <message>
+            <source>A project source is invalid.</source>
+            <translation>プロジェクト内に無効な素材があります。</translation>
+        </message>
+        <message>
+            <source>A project source has no valid ID or path.</source>
+            <translation>素材のIDまたはパスが無効です。</translation>
+        </message>
+        <message>
+            <source>A still image source has an invalid hold.</source>
+            <translation>静止画の表示コマ数が無効です。</translation>
+        </message>
+        <message>
+            <source>A bookmark has invalid frame data.</source>
+            <translation>ブックマークのコマ情報が無効です。</translation>
+        </message>
+        <message>
+            <source>A source has invalid annotation data.</source>
+            <translation>素材の描き込みデータが無効です。</translation>
+        </message>
+    </context>
+    <context>
+        <name>QCoreApplication</name>
+        <message>
+            <source>This command</source>
+            <translation>このコマンド</translation>
+        </message>
+    </context>
+    <context>
+        <name>QObject</name>
+        <message>
+            <source>Load…</source>
+            <translation>読み込む…</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>クリア</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Drawings, notes and burn-ins</source>
+            <translation>描き込み・メモ・焼き込み</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>書き出す</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReviewLibrary</name>
+        <message>
+            <source>The review library file is not valid JSON.</source>
+            <translation>レビューライブラリのファイルが正しいJSON形式ではありません。</translation>
+        </message>
+        <message>
+            <source>The review library was written by a newer version of ATK Player.</source>
+            <translation>このレビューライブラリは新しいバージョンのATK Playerで保存されました。</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReviewNotesPdf</name>
+        <message>
+            <source>Review Notes - %1</source>
+            <translation>レビューメモ - %1</translation>
+        </message>
+        <message>
+            <source>The PDF could not be started.</source>
+            <translation>PDFの作成を開始できませんでした。</translation>
+        </message>
+        <message>
+            <source>The PDF could not be finished.</source>
+            <translation>PDFの作成を完了できませんでした。</translation>
+        </message>
+        <message>
+            <source>Could not save %1 (%2).</source>
+            <translation>%1 を保存できませんでした（%2）。</translation>
+        </message>
+        <message>
+            <source>The PDF did not come out right (it could not be read back).</source>
+            <translation>作成したPDFを読み直せませんでした。</translation>
+        </message>
+        <message>
+            <source>The PDF did not come out right (%1).</source>
+            <translation>PDFの作成に失敗しました（%1）。</translation>
+        </message>
+        <message>
+            <source>no PDF header</source>
+            <translation>PDFヘッダーがありません</translation>
+        </message>
+        <message>
+            <source>it is incomplete</source>
+            <translation>ファイルが不完全です</translation>
+        </message>
+        <message>
+            <source>no cross-reference</source>
+            <translation>相互参照表がありません</translation>
+        </message>
+        <message>
+            <source>the cross-reference is misplaced</source>
+            <translation>相互参照表の位置が正しくありません</translation>
+        </message>
+        <message>
+            <source>the cross-reference is cut short</source>
+            <translation>相互参照表が途中で切れています</translation>
+        </message>
+        <message>
+            <source>the cross-reference is malformed</source>
+            <translation>相互参照表の形式が正しくありません</translation>
+        </message>
+        <message>
+            <source>an object is missing</source>
+            <translation>オブジェクトが不足しています</translation>
+        </message>
+        <message>
+            <source>an object is out of place</source>
+            <translation>オブジェクトの位置が正しくありません</translation>
+        </message>
+        <message>
+            <source>it has no content</source>
+            <translation>内容がありません</translation>
+        </message>
+        <message>
+            <source> Nothing was saved.</source>
+            <translation> 保存は行われませんでした。</translation>
+        </message>
+    </context>
+    <context>
+        <name>Roster</name>
+        <message>
+            <source>The list is empty.</source>
+            <translation>リストが空です。</translation>
+        </message>
+        <message>
+            <source>Column %1</source>
+            <translation>列 %1</translation>
+        </message>
+        <message>
+            <source>This is not a readable Excel (.xlsx) file.</source>
+            <translation>このExcelファイル（.xlsx）を読み取れません。</translation>
+        </message>
+        <message>
+            <source>The workbook has no readable first sheet.</source>
+            <translation>ブックの先頭シートを読み取れません。</translation>
+        </message>
+        <message>
+            <source>The sheet could not be read: %1</source>
+            <translation>シートを読み取れません（%1）。</translation>
+        </message>
+        <message>
+            <source>This is not a readable Excel (.xls) file.</source>
+            <translation>このExcelファイル（.xls）を読み取れません。</translation>
+        </message>
+        <message>
+            <source>This file has no Excel workbook in it.</source>
+            <translation>このファイルにはExcelのブックが含まれていません。</translation>
+        </message>
+        <message>
+            <source>This workbook is from Excel 95 or earlier. In Excel, use File &gt; Save As and choose Excel Workbook (.xlsx).</source>
+            <translation>Excel 95以前のブックです。Excelの［ファイル］→［名前を付けて保存］から、Excelブック（.xlsx）として保存してください。</translation>
+        </message>
+        <message>
+            <source>This workbook is password protected. Remove the password in Excel and save it again.</source>
+            <translation>パスワードで保護されたブックです。Excelでパスワードを解除して保存し直してください。</translation>
+        </message>
+        <message>
+            <source>The file is too large to be a team list.</source>
+            <translation>名簿として読み込めるファイルサイズを超えています。</translation>
+        </message>
+        <message>
+            <source>This file is a web page saved with an Excel name. Open it in Excel and use File &gt; Save As to save it as Excel Workbook (.xlsx) or CSV.</source>
+            <translation>Excelの拡張子で保存されたウェブページです。Excelで開き、［ファイル］→［名前を付けて保存］からExcelブック（.xlsx）またはCSVとして保存してください。</translation>
+        </message>
+    </context>
+    <context>
+        <name>ThumbnailWorker</name>
+        <message>
+            <source>Media file is missing.</source>
+            <translation>メディアファイルが見つかりません。</translation>
+        </message>
+        <message>
+            <source>No picture.</source>
+            <translation>映像がありません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::app::Application</name>
+        <message>
+            <source>Cannot write portable settings in this folder.
+%1
+
+Extract the entire folder to a writable location and start the player again.</source>
+            <translation>次のフォルダーにポータブル版の設定を保存できません。
+%1
+
+書き込み可能な場所にフォルダーごと展開し、もう一度起動してください。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::exporter::ExportWorker</name>
+        <message>
+            <source>Preparing…</source>
+            <translation>準備中…</translation>
+        </message>
+        <message>
+            <source>Rendering frame %1 / %2…</source>
+            <translation>レンダリング中　%1 / %2コマ…</translation>
+        </message>
+        <message>
+            <source>Encoding audio…</source>
+            <translation>音声をエンコード中…</translation>
+        </message>
+        <message>
+            <source>Finalizing…</source>
+            <translation>書き出しを完了しています…</translation>
+        </message>
+        <message>
+            <source>Unable to write PNG: %1</source>
+            <translation>PNGを書き込めません（%1）。</translation>
+        </message>
+        <message>
+            <source>Unable to create the temporary image-sequence folder.</source>
+            <translation>連番画像の一時フォルダーを作成できません。</translation>
+        </message>
+        <message>
+            <source>Unable to install the completed image export.</source>
+            <translation>書き出した画像を保存先に移動できません。</translation>
+        </message>
+        <message>
+            <source>The existing file could not be replaced. Is it open in another app?</source>
+            <translation>既存のファイルを置き換えられませんでした。他のアプリで開いていないか確認してください。</translation>
+        </message>
+        <message>
+            <source>Unable to install the completed export.</source>
+            <translation>書き出したファイルを保存先に移動できません。</translation>
+        </message>
+        <message>
+            <source>Export failed.</source>
+            <translation>書き出しに失敗しました。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::AboutDialog</name>
+        <message>
+            <source>About %1</source>
+            <translation>%1 について</translation>
+        </message>
+        <message>
+            <source>Unofficial Japanese edition by stechdrive, based on ATK Player by David Shepstone.
+Uses Qt %1 (LGPL v3) and FFmpeg %2 (LGPL v2.1 or later).</source>
+            <translation>David Shepstone の ATK Player を stechdrive が改修した非公式の日本語版です。
+Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。</translation>
+        </message>
+        <message>
+            <source>Licenses</source>
+            <translation>ライセンス</translation>
+        </message>
+        <message>
+            <source>Third-party notices</source>
+            <translation>同梱ソフトウェアの著作権とライセンス</translation>
+        </message>
+        <message>
+            <source>Qt entry point and Japanese translations  ·  BSD-3-Clause</source>
+            <translation>Qt の起動コードと日本語訳  ·  BSD-3-Clause</translation>
+        </message>
+        <message>
+            <source>Could not load the license text.</source>
+            <translation>ライセンス本文を読み込めませんでした。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::AnnotationToolbar</name>
+        <message>
+            <source>Drawing</source>
+            <translation>描き込み</translation>
+        </message>
+        <message>
+            <source>Select</source>
+            <translation>選択</translation>
+        </message>
+        <message>
+            <source>Select: click a drawing or text to select it, drag to move it, Delete to remove it, double-click text to edit it</source>
+            <translation>描き込みや文字をクリックして選択、ドラッグで移動、Deleteで削除。文字はダブルクリックで編集できます。</translation>
+        </message>
+        <message>
+            <source>Pencil</source>
+            <translation>鉛筆</translation>
+        </message>
+        <message>
+            <source>Pencil: grainy, pressure sets width and darkness</source>
+            <translation>鉛筆はザラついた線を描きます。筆圧で太さと濃さが変わります。</translation>
+        </message>
+        <message>
+            <source>Pen</source>
+            <translation>ペン</translation>
+        </message>
+        <message>
+            <source>Pen: smooth ink, pressure sets width</source>
+            <translation>ペンは滑らかな線を描きます。筆圧で太さが変わります。</translation>
+        </message>
+        <message>
+            <source>Brush</source>
+            <translation>ブラシ</translation>
+        </message>
+        <message>
+            <source>Brush: soft edge, pressure sets width and opacity</source>
+            <translation>ブラシは輪郭の柔らかい線を描きます。筆圧で太さと不透明度が変わります。</translation>
+        </message>
+        <message>
+            <source>Marker</source>
+            <translation>マーカー</translation>
+        </message>
+        <message>
+            <source>Marker: flat, even, translucent</source>
+            <translation>マーカーは均一な太さの半透明の線を描きます。</translation>
+        </message>
+        <message>
+            <source>Custom</source>
+            <translation>カスタム</translation>
+        </message>
+        <message>
+            <source>Custom brush: paints with an imported brush tip (for example from a Photoshop .abr set)</source>
+            <translation>Photoshopのブラシセット（.abr）などから読み込んだブラシ先端で描きます。</translation>
+        </message>
+        <message>
+            <source>Choose brush</source>
+            <translation>ブラシを選択</translation>
+        </message>
+        <message>
+            <source>Eraser</source>
+            <translation>消しゴム</translation>
+        </message>
+        <message>
+            <source>Eraser (the pen's eraser end works too). Area or whole-stroke mode is under Tool options.</source>
+            <translation>ペンの消しゴム側も使えます。ツール設定で、なぞった部分だけ消すか、線ごと消すかを選べます。</translation>
+        </message>
+        <message>
+            <source>Erase area</source>
+            <translation>なぞった部分を消す</translation>
+        </message>
+        <message>
+            <source>Erase stroke</source>
+            <translation>線ごと消す</translation>
+        </message>
+        <message>
+            <source>Erase area removes only the ink under the eraser; Erase stroke removes every stroke it touches</source>
+            <translation>「なぞった部分を消す」は消しゴムが通った部分だけを消し、「線ごと消す」は触れた線全体を消します。</translation>
+        </message>
+        <message>
+            <source>Arrow</source>
+            <translation>矢印</translation>
+        </message>
+        <message>
+            <source>Rect</source>
+            <translation>四角</translation>
+        </message>
+        <message>
+            <source>Rectangle</source>
+            <translation>長方形</translation>
+        </message>
+        <message>
+            <source>Ellipse</source>
+            <translation>楕円</translation>
+        </message>
+        <message>
+            <source>Line</source>
+            <translation>線</translation>
+        </message>
+        <message>
+            <source>Straight line</source>
+            <translation>直線</translation>
+        </message>
+        <message>
+            <source>Text</source>
+            <translation>文字</translation>
+        </message>
+        <message>
+            <source>Text: click to type at a point, or drag a box for text that wraps. Ctrl+Enter or click away to finish, Esc to cancel</source>
+            <translation>クリックで文字入力、ドラッグで折り返し用の枠を作成。Ctrl+Enterまたは枠外をクリックして確定、Escでキャンセルします。</translation>
+        </message>
+        <message>
+            <source>Custom...</source>
+            <translation>色を指定…</translation>
+        </message>
+        <message>
+            <source>Tool options</source>
+            <translation>ツール設定</translation>
+        </message>
+        <message>
+            <source>Tool options: eraser mode, pen pressure and stabiliser</source>
+            <translation>消しゴムの動作、筆圧、手ブレ補正を設定します。</translation>
+        </message>
+        <message>
+            <source>Use pen pressure</source>
+            <translation>筆圧を使う</translation>
+        </message>
+        <message>
+            <source>Use pen pressure from a drawing tablet</source>
+            <translation>ペンタブレットの筆圧を使います。</translation>
+        </message>
+        <message>
+            <source>Pressure</source>
+            <translation>筆圧</translation>
+        </message>
+        <message>
+            <source>Soft</source>
+            <translation>軽め</translation>
+        </message>
+        <message>
+            <source>Linear</source>
+            <translation>標準</translation>
+        </message>
+        <message>
+            <source>Firm</source>
+            <translation>重め</translation>
+        </message>
+        <message>
+            <source>Pressure response: Soft needs a lighter touch, Firm a heavier one</source>
+            <translation>「軽め」では弱い筆圧で、「重め」では強い筆圧で線が太くなります。</translation>
+        </message>
+        <message>
+            <source>Response</source>
+            <translation>筆圧の感度</translation>
+        </message>
+        <message>
+            <source>Smooths shaky lines; higher values lag behind the pointer more</source>
+            <translation>線のブレを抑えます。値を上げるほど描画がペンの動きより遅れます。</translation>
+        </message>
+        <message>
+            <source>Stabiliser</source>
+            <translation>手ブレ補正</translation>
+        </message>
+        <message>
+            <source>Trace</source>
+            <translation>トレース</translation>
+        </message>
+        <message>
+            <source>Tracing paper: fade the picture so drawings stand out (T). The arrow sets how strong it is.</source>
+            <translation>映像を薄くして描き込みを見やすくします（T）。矢印から濃さを調整できます。</translation>
+        </message>
+        <message>
+            <source>Trace opacity</source>
+            <translation>トレース用紙の不透明度</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>Ghost</source>
+            <translation>透かし</translation>
+        </message>
+        <message>
+            <source>Ghost drawings from earlier frames (red) and later frames (green) (G). The arrow sets how many frames each way.</source>
+            <translation>前の描き込みを赤、後の描き込みを緑で透かして表示します（G）。矢印から前後のコマ数を設定できます。</translation>
+        </message>
+        <message>
+            <source>Ghost drawings</source>
+            <translation>描き込みの透かし表示</translation>
+        </message>
+        <message>
+            <source>Frames before</source>
+            <translation>前のコマ数</translation>
+        </message>
+        <message>
+            <source>Frames after</source>
+            <translation>後のコマ数</translation>
+        </message>
+        <message>
+            <source>Count timeline frames</source>
+            <translation>タイムラインのコマ数で指定</translation>
+        </message>
+        <message>
+            <source>Ghost every drawing within that many frames</source>
+            <translation>指定したコマ数の範囲内にある描き込みをすべて透かして表示します。</translation>
+        </message>
+        <message>
+            <source>Count drawn frames</source>
+            <translation>描き込みのあるコマ数で指定</translation>
+        </message>
+        <message>
+            <source>Ghost that many drawn frames each way, however far apart</source>
+            <translation>コマの間隔にかかわらず、描き込みのあるコマを前後に指定数だけ透かして表示します。</translation>
+        </message>
+        <message>
+            <source>Tint (red before, green after)</source>
+            <translation>色分けする（前は赤、後は緑）</translation>
+        </message>
+        <message>
+            <source>Tracing paper on at %1% (T). The arrow sets how strong it is.</source>
+            <translation>トレース用紙の不透明度は%1%です（T）。矢印から調整できます。</translation>
+        </message>
+        <message>
+            <source>Ghost drawings from %1 frame(s) before (red) and %2 after (green) (G). The arrow sets how many.</source>
+            <translation>前%1コマを赤、後%2コマを緑で透かして表示します（G）。矢印からコマ数を設定できます。</translation>
+        </message>
+        <message>
+            <source>Choose a brush</source>
+            <translation>ブラシを選択</translation>
+        </message>
+        <message>
+            <source>Import Photoshop Brushes (.abr)...</source>
+            <translation>Photoshopブラシ（.abr）を読み込む…</translation>
+        </message>
+        <message>
+            <source>Remove Brush Set</source>
+            <translation>ブラシセットを削除</translation>
+        </message>
+        <message>
+            <source>Choose brush (now: %1), or import Photoshop brushes (.abr)</source>
+            <translation>ブラシを選択（現在は%1）またはPhotoshopブラシ（.abr）を読み込みます。</translation>
+        </message>
+        <message>
+            <source>Import Photoshop brushes (.abr) for the Custom tool</source>
+            <translation>カスタムツール用のPhotoshopブラシ（.abr）を読み込みます。</translation>
+        </message>
+        <message>
+            <source>Choose an imported brush, or import Photoshop brushes (.abr)</source>
+            <translation>読み込み済みのブラシを選ぶか、Photoshopブラシ（.abr）を読み込みます。</translation>
+        </message>
+        <message>
+            <source>Colour: %1</source>
+            <translation>色　%1</translation>
+        </message>
+        <message>
+            <source>Drawing Colour</source>
+            <translation>描き込みの色</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ArrangePlaylistDialog</name>
+        <message>
+            <source>Move to position</source>
+            <translation>移動先の番号</translation>
+        </message>
+        <message>
+            <source>Arrange Playlist</source>
+            <translation>プレイリストを並べ替え</translation>
+        </message>
+        <message>
+            <source>Select clips (Shift or Ctrl to pick several), then move them with the arrows, drag them, or type the number to move them to (or double-click a number). Sort reorders the whole playlist. Nothing changes until you apply.</source>
+            <translation>クリップを選択し、矢印、ドラッグ、移動先の番号入力で並べ替えます。ShiftまたはCtrlで複数選択できます。番号のダブルクリックでも編集できます。並べ替えはリスト全体が対象で、［適用］を押すまで反映されません。</translation>
+        </message>
+        <message>
+            <source>Sort by</source>
+            <translation>並べ替え</translation>
+        </message>
+        <message>
+            <source>Name (A to Z)</source>
+            <translation>名前（昇順）</translation>
+        </message>
+        <message>
+            <source>Name (Z to A)</source>
+            <translation>名前（降順）</translation>
+        </message>
+        <message>
+            <source>File date (oldest first)</source>
+            <translation>ファイルの日時（古い順）</translation>
+        </message>
+        <message>
+            <source>File date (newest first)</source>
+            <translation>ファイルの日時（新しい順）</translation>
+        </message>
+        <message>
+            <source>Length (shortest first)</source>
+            <translation>尺（短い順）</translation>
+        </message>
+        <message>
+            <source>Length (longest first)</source>
+            <translation>尺（長い順）</translation>
+        </message>
+        <message>
+            <source>Category (grouped, in category order)</source>
+            <translation>カテゴリ（カテゴリの順にまとめる）</translation>
+        </message>
+        <message>
+            <source>Review status (still to do first)</source>
+            <translation>レビュー状況（未確認を先に）</translation>
+        </message>
+        <message>
+            <source>Reverse order</source>
+            <translation>逆順</translation>
+        </message>
+        <message>
+            <source>Clips in playlist order</source>
+            <translation>プレイリスト順のクリップ</translation>
+        </message>
+        <message>
+            <source>#</source>
+            <translation>番号</translation>
+        </message>
+        <message>
+            <source>Clip</source>
+            <translation>クリップ</translation>
+        </message>
+        <message>
+            <source>Category</source>
+            <translation>カテゴリ</translation>
+        </message>
+        <message>
+            <source>File date</source>
+            <translation>ファイルの日時</translation>
+        </message>
+        <message>
+            <source>Length</source>
+            <translation>尺</translation>
+        </message>
+        <message>
+            <source>Move to the top</source>
+            <translation>先頭へ</translation>
+        </message>
+        <message>
+            <source>Move up</source>
+            <translation>上へ</translation>
+        </message>
+        <message>
+            <source>Move down</source>
+            <translation>下へ</translation>
+        </message>
+        <message>
+            <source>Move to the bottom</source>
+            <translation>末尾へ</translation>
+        </message>
+        <message>
+            <source>Move to #</source>
+            <translation>移動先</translation>
+        </message>
+        <message>
+            <source>Position to move the selected clips to</source>
+            <translation>選択したクリップの移動先</translation>
+        </message>
+        <message>
+            <source>Type a position and press Enter (or Move) to move the selected clips there</source>
+            <translation>移動先の番号を入力し、Enterまたは［移動］で選択したクリップを移動します。</translation>
+        </message>
+        <message>
+            <source>Move</source>
+            <translation>移動</translation>
+        </message>
+        <message>
+            <source>Category:</source>
+            <translation>カテゴリ</translation>
+        </message>
+        <message>
+            <source>Set for Selected</source>
+            <translation>選択項目に設定</translation>
+        </message>
+        <message>
+            <source>File the selected clips under this category</source>
+            <translation>選択したクリップをこのカテゴリに分類します。</translation>
+        </message>
+        <message>
+            <source>New…</source>
+            <translation>新規…</translation>
+        </message>
+        <message>
+            <source>Make a category, such as a class section, a shot type or a priority</source>
+            <translation>クラス、カットの種類、優先度などのカテゴリを作成します。</translation>
+        </message>
+        <message>
+            <source>Rename…</source>
+            <translation>名前を変更…</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>削除</translation>
+        </message>
+        <message>
+            <source>Remove this category; its clips keep their place with no category</source>
+            <translation>カテゴリを削除します。クリップは並び順を保ったまま未分類になります。</translation>
+        </message>
+        <message>
+            <source>Apply</source>
+            <translation>適用</translation>
+        </message>
+        <message>
+            <source>(No category)</source>
+            <translation>（未分類）</translation>
+        </message>
+        <message>
+            <source>New Category</source>
+            <translation>新規カテゴリ</translation>
+        </message>
+        <message>
+            <source>Category name:</source>
+            <translation>カテゴリ名</translation>
+        </message>
+        <message>
+            <source>Rename Category</source>
+            <translation>カテゴリ名を変更</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::BatchNotesPdfDialog</name>
+        <message>
+            <source>Export Notes PDFs for Playlist</source>
+            <translation>プレイリストのメモをPDFに一括書き出し</translation>
+        </message>
+        <message>
+            <source>Clips (one PDF each)</source>
+            <translation>クリップ（1本につき1つのPDF）</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>すべて選択</translation>
+        </message>
+        <message>
+            <source>Select None</source>
+            <translation>選択を解除</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>出力</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>参照…</translation>
+        </message>
+        <message>
+            <source>Folder</source>
+            <translation>フォルダー</translation>
+        </message>
+        <message>
+            <source>A4</source>
+            <translation>A4</translation>
+        </message>
+        <message>
+            <source>US Letter</source>
+            <translation>USレター</translation>
+        </message>
+        <message>
+            <source>Paper</source>
+            <translation>用紙</translation>
+        </message>
+        <message>
+            <source>Content</source>
+            <translation>内容</translation>
+        </message>
+        <message>
+            <source>Include text notes</source>
+            <translation>テキストメモを含める</translation>
+        </message>
+        <message>
+            <source>Off: only the pictures with their drawings, each captioned with its frame and timecode. Frames with notes but no drawings are left out.</source>
+            <translation>オフにすると、描き込みのある絵にコマ番号とタイムコードを付けて出力します。メモだけのコマは除きます。</translation>
+        </message>
+        <message>
+            <source>Include resolved notes</source>
+            <translation>解決済みのメモを含める</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
+            <translation>ビューアーのトレース用紙と同じように、描き込みの下の映像を薄くします。</translation>
+        </message>
+        <message>
+            <source>Tracing paper</source>
+            <translation>トレース用紙</translation>
+        </message>
+        <message>
+            <source>Open the folder when it is done</source>
+            <translation>完了後にフォルダーを開く</translation>
+        </message>
+        <message>
+            <source>Export PDFs</source>
+            <translation>PDFを書き出す</translation>
+        </message>
+        <message>
+            <source>Export Notes PDFs to</source>
+            <translation>メモのPDFの書き出し先</translation>
+        </message>
+        <message>
+            <source>nothing to list</source>
+            <translation>項目なし</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n frame(s)</source>
+            <translation>
+                <numerusform>%nコマ</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Choose the clips to export.</source>
+            <translation>書き出すクリップを選んでください。</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n PDF(s) will be saved, one per clip.</source>
+            <translation>
+                <numerusform>クリップごとに1つ、合計%n件のPDFを保存します。</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::BatchRenameDialog</name>
+        <message>
+            <source>Sure (ID)</source>
+            <translation>確実（ID）</translation>
+        </message>
+        <message>
+            <source>Sure</source>
+            <translation>確実</translation>
+        </message>
+        <message>
+            <source>Likely</source>
+            <translation>有力</translation>
+        </message>
+        <message>
+            <source>Check</source>
+            <translation>要確認</translation>
+        </message>
+        <message>
+            <source>No match</source>
+            <translation>一致なし</translation>
+        </message>
+        <message>
+            <source>(none)</source>
+            <translation>（なし）</translation>
+        </message>
+        <message>
+            <source>Rename Clips from Team List</source>
+            <translation>名簿を使ってクリップ名を変更</translation>
+        </message>
+        <message>
+            <source>Team, class or staff list (CSV or Excel)</source>
+            <translation>チーム・クラス・スタッフの名簿（CSVまたはExcel）</translation>
+        </message>
+        <message>
+            <source>No list chosen.</source>
+            <translation>名簿が選択されていません。</translation>
+        </message>
+        <message>
+            <source>Choose List…</source>
+            <translation>名簿を選択…</translation>
+        </message>
+        <message>
+            <source>First row has the column names</source>
+            <translation>先頭行を列名として使う</translation>
+        </message>
+        <message>
+            <source>ID</source>
+            <translation>ID</translation>
+        </message>
+        <message>
+            <source>First name</source>
+            <translation>名</translation>
+        </message>
+        <message>
+            <source>Last name</source>
+            <translation>姓</translation>
+        </message>
+        <message>
+            <source>Full name</source>
+            <translation>氏名</translation>
+        </message>
+        <message>
+            <source>Clips and the people they are matched to</source>
+            <translation>クリップと対応する担当者</translation>
+        </message>
+        <message>
+            <source>#</source>
+            <translation>番号</translation>
+        </message>
+        <message>
+            <source>Clip</source>
+            <translation>クリップ</translation>
+        </message>
+        <message>
+            <source>Person</source>
+            <translation>担当者</translation>
+        </message>
+        <message>
+            <source>Match</source>
+            <translation>一致度</translation>
+        </message>
+        <message>
+            <source>New name</source>
+            <translation>新しい名前</translation>
+        </message>
+        <message>
+            <source>Name pattern</source>
+            <translation>名前の書式</translation>
+        </message>
+        <message>
+            <source>Fill-ins: {last} {first} {full} {id} {order:02} {original} {review} {date} {col:Column name}. The file extension is kept.</source>
+            <translation>使用できる項目は {last} {first} {full} {id} {order:02} {original} {review} {date} {col:Column name} です。拡張子はそのまま残ります。</translation>
+        </message>
+        <message>
+            <source>Rename the files on disk too (checked first, and can be undone).</source>
+            <translation>ディスク上のファイル名も変更します（事前に確認でき、元に戻せます）。</translation>
+        </message>
+        <message>
+            <source>Put the review in team-list order (clips with no match go last)</source>
+            <translation>名簿の順に並べる（一致しないクリップは末尾へ）</translation>
+        </message>
+        <message>
+            <source>Undo Last Rename</source>
+            <translation>前回の名前変更を元に戻す</translation>
+        </message>
+        <message>
+            <source>Rename</source>
+            <translation>名前を変更</translation>
+        </message>
+        <message>
+            <source>Rename Files</source>
+            <translation>ファイル名を変更</translation>
+        </message>
+        <message numerus="yes">
+            <source>Rename %n file(s) on disk?
+
+A record is kept in the folder so you can undo this later from this window.</source>
+            <translation>
+                <numerusform>ディスク上の%n件のファイル名を変更しますか？
+
+フォルダーに変更履歴が保存されるので、後からこの画面で元に戻せます。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>No earlier rename in this folder to undo</source>
+            <translation>このフォルダーには元に戻せる名前の変更がありません。</translation>
+        </message>
+        <message>
+            <source>Put back the file names from the last rename in this folder</source>
+            <translation>このフォルダーで前回変更したファイル名を元に戻します。</translation>
+        </message>
+        <message>
+            <source>Team List</source>
+            <translation>名簿</translation>
+        </message>
+        <message>
+            <source>The list could not be read:
+%1</source>
+            <translation>名簿を読み込めませんでした。
+%1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 — %n person(s)</source>
+            <translation>
+                <numerusform>%1 — %n名</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n person(s)</source>
+            <translation>
+                <numerusform>%n名</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Choose the Team List</source>
+            <translation>名簿を選択</translation>
+        </message>
+        <message>
+            <source>Team lists (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv);;All Files (*)</source>
+            <translation>名簿 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv);;すべてのファイル (*)</translation>
+        </message>
+        <message>
+            <source>(no match: keep as is)</source>
+            <translation>（一致なし・変更しない）</translation>
+        </message>
+        <message>
+            <source>Chosen by you</source>
+            <translation>手動で選択</translation>
+        </message>
+        <message>
+            <source>Second clip for %1</source>
+            <translation>%1 さんの2本目のクリップ</translation>
+        </message>
+        <message>
+            <source>%1 already has another clip in this review. Each person gets one clip; pick them here to give this one their name instead.</source>
+            <translation>%1 さんにはすでに別のクリップが割り当てられています。1人につき1本です。こちらを割り当てるには、ここで担当者を選んでください。</translation>
+        </message>
+        <message>
+            <source>(unchanged)</source>
+            <translation>（変更なし）</translation>
+        </message>
+        <message>
+            <source>Image sequences keep their file names; only the shown name changes.</source>
+            <translation>連番画像は表示名だけを変更し、ファイル名を維持します。</translation>
+        </message>
+        <message>
+            <source>Everyone on the list has a clip.</source>
+            <translation>名簿の全員にクリップが割り当てられています。</translation>
+        </message>
+        <message>
+            <source>No clip found for: %1</source>
+            <translation>クリップが見つかりません（%1）。</translation>
+        </message>
+        <message>
+            <source>Choose a team list to match the clips to.</source>
+            <translation>クリップに対応付ける名簿を選んでください。</translation>
+        </message>
+        <message>
+            <source>No clip is matched to anyone yet. Pick people in the Person column.</source>
+            <translation>担当者が決まっていません。［担当者］列で選択してください。</translation>
+        </message>
+        <message>
+            <source>Enter a pattern for the new names.</source>
+            <translation>新しい名前の書式を入力してください。</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) cannot be renamed as shown. Change the pattern or the matches.</source>
+            <translation>
+                <numerusform>表示どおりに名前を変更できないファイルが%n件あります。書式か担当者の対応を変更してください。</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n file(s) will be renamed on disk.</source>
+            <translation>
+                <numerusform>ディスク上の%n件のファイル名を変更します。</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n clip(s) will be shown under new names. The files stay as they are.</source>
+            <translation>
+                <numerusform>%n本のクリップの表示名を変更します。ファイル名はそのままです。</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n image sequence(s) keep their file names.</source>
+            <translation>
+                <numerusform>%n組の連番画像のファイル名はそのままです。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Apply Names</source>
+            <translation>名前を適用</translation>
+        </message>
+        <message>
+            <source>Change display names only. The files are not changed.</source>
+            <translation>表示名だけを変更します。ファイル名は変わりません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::BookmarkPanel</name>
+        <message>
+            <source>Bookmarks</source>
+            <translation>ブックマーク</translation>
+        </message>
+        <message>
+            <source>No bookmarks yet.
+Press B to add a point, or create a range below.</source>
+            <translation>ブックマークはまだありません。
+Bキーで現在のコマを登録するか、下で範囲を指定してください。</translation>
+        </message>
+        <message>
+            <source>Add Point Bookmark (B)</source>
+            <translation>現在のコマを登録（B）</translation>
+        </message>
+        <message>
+            <source>Create Range Bookmark</source>
+            <translation>範囲ブックマークを作成</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>開始</translation>
+        </message>
+        <message>
+            <source>End</source>
+            <translation>終了</translation>
+        </message>
+        <message>
+            <source>Use Current Review Range</source>
+            <translation>現在のレビュー範囲を使用</translation>
+        </message>
+        <message>
+            <source>Add Range Bookmark</source>
+            <translation>範囲ブックマークを追加</translation>
+        </message>
+        <message>
+            <source>Selected Bookmark</source>
+            <translation>選択中のブックマーク</translation>
+        </message>
+        <message>
+            <source>Bookmark name</source>
+            <translation>ブックマーク名</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名前</translation>
+        </message>
+        <message>
+            <source>Frame</source>
+            <translation>コマ</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>標準</translation>
+        </message>
+        <message>
+            <source>Red</source>
+            <translation>赤</translation>
+        </message>
+        <message>
+            <source>Orange</source>
+            <translation>オレンジ</translation>
+        </message>
+        <message>
+            <source>Yellow</source>
+            <translation>黄</translation>
+        </message>
+        <message>
+            <source>Green</source>
+            <translation>緑</translation>
+        </message>
+        <message>
+            <source>Cyan</source>
+            <translation>シアン</translation>
+        </message>
+        <message>
+            <source>Blue</source>
+            <translation>青</translation>
+        </message>
+        <message>
+            <source>Purple</source>
+            <translation>紫</translation>
+        </message>
+        <message>
+            <source>Neutral</source>
+            <translation>グレー</translation>
+        </message>
+        <message>
+            <source>Colour</source>
+            <translation>色</translation>
+        </message>
+        <message>
+            <source>Review note</source>
+            <translation>レビューメモ</translation>
+        </message>
+        <message>
+            <source>Note</source>
+            <translation>メモ</translation>
+        </message>
+        <message>
+            <source>Delete Bookmark</source>
+            <translation>ブックマークを削除</translation>
+        </message>
+        <message>
+            <source>Start must be before End (at least two frames).</source>
+            <translation>開始は終了より前にしてください（2コマ以上）。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::BrushSizePill</name>
+        <message>
+            <source>px</source>
+            <translation>px</translation>
+        </message>
+        <message>
+            <source>opacity</source>
+            <translation>不透明度</translation>
+        </message>
+        <message>
+            <source>Opacity</source>
+            <translation>不透明度</translation>
+        </message>
+        <message>
+            <source>Eraser size ([ and ] to change)</source>
+            <translation>消しゴムのサイズ（[ と ] で変更）</translation>
+        </message>
+        <message>
+            <source>Brush size ([ and ] to change)</source>
+            <translation>ブラシサイズ（[ と ] で変更）</translation>
+        </message>
+        <message>
+            <source>Eraser size</source>
+            <translation>消しゴムのサイズ</translation>
+        </message>
+        <message>
+            <source>Brush size</source>
+            <translation>ブラシサイズ</translation>
+        </message>
+        <message>
+            <source>eraser px</source>
+            <translation>消しゴム px</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::BurnInOptionsWidget</name>
+        <message>
+            <source>Frame number</source>
+            <translation>コマ番号</translation>
+        </message>
+        <message>
+            <source>Bookmark labels</source>
+            <translation>ブックマーク名</translation>
+        </message>
+        <message>
+            <source>Bookmark notes</source>
+            <translation>ブックマークのメモ</translation>
+        </message>
+        <message>
+            <source>Drawings on their frames</source>
+            <translation>各コマの描き込み</translation>
+        </message>
+        <message>
+            <source>Frame notes</source>
+            <translation>コマごとのメモ</translation>
+        </message>
+        <message>
+            <source>At each drawing or note:</source>
+            <translation>描き込み・メモがあるコマ</translation>
+        </message>
+        <message>
+            <source>Play through</source>
+            <translation>そのまま再生</translation>
+        </message>
+        <message>
+            <source>Keep it on screen for</source>
+            <translation>表示し続ける長さ</translation>
+        </message>
+        <message>
+            <source>Freeze the picture for</source>
+            <translation>静止させる長さ</translation>
+        </message>
+        <message>
+            <source>Play through: each drawing shows on its own frame only.
+Keep on screen: the drawing and note stay up while the video keeps playing.
+Freeze: the picture stops on the drawn frame, then plays on (the video gets longer).</source>
+            <translation>そのまま再生すると、描き込みは該当するコマだけに表示されます。
+表示し続けると、動画の再生中も描き込みとメモが残ります。
+静止させると、描き込みのあるコマで映像を止めてから再生を再開します。動画の尺は長くなります。</translation>
+        </message>
+        <message>
+            <source> frames</source>
+            <translation> コマ</translation>
+        </message>
+        <message>
+            <source>Tracing paper:</source>
+            <translation>トレース用紙</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>Fade the picture under the drawings, as tracing paper does in the viewer</source>
+            <translation>ビューアーのトレース用紙と同じように、描き込みの下の映像を薄くします。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::CompareBar</name>
+        <message>
+            <source>SOURCES</source>
+            <translation>素材</translation>
+        </message>
+        <message>
+            <source>A</source>
+            <translation>A</translation>
+        </message>
+        <message>
+            <source>B</source>
+            <translation>B</translation>
+        </message>
+        <message>
+            <source>Source A</source>
+            <translation>素材A</translation>
+        </message>
+        <message>
+            <source>Source B</source>
+            <translation>素材B</translation>
+        </message>
+        <message>
+            <source>AUDIO</source>
+            <translation>音声</translation>
+        </message>
+        <message>
+            <source>External</source>
+            <translation>外部音声</translation>
+        </message>
+        <message>
+            <source>Comparison Audio Source</source>
+            <translation>比較中の音声</translation>
+        </message>
+        <message>
+            <source>EXTERNAL AUDIO</source>
+            <translation>外部音声</translation>
+        </message>
+        <message>
+            <source>No External Audio Loaded</source>
+            <translation>外部音声なし</translation>
+        </message>
+        <message>
+            <source>Loaded External Audio</source>
+            <translation>読み込み済みの外部音声</translation>
+        </message>
+        <message>
+            <source>Load…</source>
+            <translation>読み込む…</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>クリア</translation>
+        </message>
+        <message>
+            <source>Load External Audio</source>
+            <translation>外部音声を読み込む</translation>
+        </message>
+        <message>
+            <source>Clear External Audio</source>
+            <translation>外部音声を解除</translation>
+        </message>
+        <message>
+            <source>VIEW</source>
+            <translation>表示</translation>
+        </message>
+        <message>
+            <source>Side by Side</source>
+            <translation>左右に並べる</translation>
+        </message>
+        <message>
+            <source>Stacked</source>
+            <translation>上下に並べる</translation>
+        </message>
+        <message>
+            <source>Wipe</source>
+            <translation>ワイプ</translation>
+        </message>
+        <message>
+            <source>Blend</source>
+            <translation>重ね合わせ</translation>
+        </message>
+        <message>
+            <source>Difference</source>
+            <translation>差分</translation>
+        </message>
+        <message>
+            <source>−1f</source>
+            <translation>−1F</translation>
+        </message>
+        <message>
+            <source>+1f</source>
+            <translation>+1F</translation>
+        </message>
+        <message>
+            <source>Reset</source>
+            <translation>リセット</translation>
+        </message>
+        <message>
+            <source>B OFFSET</source>
+            <translation>Bのオフセット</translation>
+        </message>
+        <message>
+            <source>Positive values advance B later into its source timeline relative to A. Time is authoritative; frames use Source A's rational rate.</source>
+            <translation>正の値にすると、Aの同じ位置に対してBのより先のコマを表示します。時間を基準に、素材Aのフレームレートでコマ数を換算します。</translation>
+        </message>
+        <message>
+            <source>AUDIO OFFSET</source>
+            <translation>音声オフセット</translation>
+        </message>
+        <message>
+            <source>Positive values advance External Audio later into its source timeline relative to A. Time is authoritative; frames use Source A's rational rate.</source>
+            <translation>正の値にすると、Aの同じ位置に対して外部音声のより先の部分を鳴らします。時間を基準に、素材Aのフレームレートでコマ数を換算します。</translation>
+        </message>
+        <message>
+            <source>Wipe position</source>
+            <translation>ワイプ位置</translation>
+        </message>
+        <message>
+            <source>Blend amount</source>
+            <translation>重ねる割合</translation>
+        </message>
+        <message>
+            <source>A (No Audio)</source>
+            <translation>A（音声なし）</translation>
+        </message>
+        <message>
+            <source>B (No Audio)</source>
+            <translation>B（音声なし）</translation>
+        </message>
+        <message>
+            <source> (Unavailable)</source>
+            <translation> （使用不可）</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ComparisonCompositeWidget</name>
+        <message>
+            <source>FLIPPED H</source>
+            <translation>左右反転中</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ExportDialog</name>
+        <message>
+            <source>Export Review</source>
+            <translation>レビューを書き出す</translation>
+        </message>
+        <message>
+            <source>Single source</source>
+            <translation>単一素材</translation>
+        </message>
+        <message>
+            <source>Export Review Video</source>
+            <translation>レビュー動画を書き出す</translation>
+        </message>
+        <message>
+            <source>Frames %1–%2 (%3 frames)  ·  %4 × %5  ·  %6</source>
+            <translation>%1～%2コマ目（%3コマ）  ·  %4 × %5  ·  %6</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>出力</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>参照…</translation>
+        </message>
+        <message>
+            <source>Save to</source>
+            <translation>保存先</translation>
+        </message>
+        <message>
+            <source>Set Save Location…</source>
+            <translation>保存先を設定…</translation>
+        </message>
+        <message>
+            <source>Choose a folder for this project's exports. It is remembered in the project, so you do not have to browse to it each time.</source>
+            <translation>このプロジェクトの書き出し先フォルダーを選びます。保存先はプロジェクトに記録され、毎回選ぶ必要はありません。</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>クリア</translation>
+        </message>
+        <message>
+            <source>Forget this project's save location; exports go beside the project again</source>
+            <translation>保存先の設定を解除し、プロジェクトと同じフォルダーに書き出します。</translation>
+        </message>
+        <message>
+            <source>Project folder</source>
+            <translation>プロジェクトの保存先</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>形式</translation>
+        </message>
+        <message>
+            <source>MP4 · H.264 (%1)</source>
+            <translation>MP4 · H.264（%1）</translation>
+        </message>
+        <message>
+            <source>Sound</source>
+            <translation>音声</translation>
+        </message>
+        <message>
+            <source>No compatible H.264 encoder is available in this FFmpeg build.</source>
+            <translation>この構成のFFmpegでは使用できるH.264エンコーダーがありません。</translation>
+        </message>
+        <message>
+            <source>Drawings, notes and burn-ins</source>
+            <translation>描き込み・メモ・焼き込み</translation>
+        </message>
+        <message>
+            <source>Remember these choices for this review</source>
+            <translation>このレビューの設定を記憶する</translation>
+        </message>
+        <message>
+            <source>Every export of this review or playlist starts from these choices, until another review or clip is opened. Saved with the project.</source>
+            <translation>別のレビューやクリップを開くまで、レビューとプレイリストの書き出しにこの設定を使います。設定はプロジェクトに保存されます。</translation>
+        </message>
+        <message>
+            <source>Use Defaults</source>
+            <translation>初期設定を使う</translation>
+        </message>
+        <message>
+            <source>Use the standard choices for this export only; the review keeps its saved ones</source>
+            <translation>今回だけ初期設定で書き出します。レビューに保存した設定は保持されます。</translation>
+        </message>
+        <message>
+            <source>Using the choices saved with this review.</source>
+            <translation>このレビューに保存した設定を使用しています。</translation>
+        </message>
+        <message>
+            <source>Standard choices for this export only; the review keeps its saved ones.</source>
+            <translation>今回だけ初期設定を使用します。レビューの設定は保持されます。</translation>
+        </message>
+        <message>
+            <source>Open the video when it is done</source>
+            <translation>完了後に動画を開く</translation>
+        </message>
+        <message>
+            <source>Export Video</source>
+            <translation>動画を書き出す</translation>
+        </message>
+        <message>
+            <source>Not set: exports go beside the project</source>
+            <translation>未設定（プロジェクトと同じ場所に書き出します）</translation>
+        </message>
+        <message>
+            <source>%1 (not found)</source>
+            <translation>%1（見つかりません）</translation>
+        </message>
+        <message>
+            <source>
+Kept once the project is saved.</source>
+            <translation>
+プロジェクトの保存時に記録されます。</translation>
+        </message>
+        <message>
+            <source>Set Save Location</source>
+            <translation>保存先を設定</translation>
+        </message>
+        <message>
+            <source>MP4 Video (*.mp4)</source>
+            <translation>MP4動画 (*.mp4)</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ExportProgressDialog</name>
+        <message>
+            <source>Preparing…</source>
+            <translation>準備中…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Finishing…</source>
+            <translation>完了処理中…</translation>
+        </message>
+        <message numerus="yes">
+            <source>About %n second(s) left</source>
+            <translation>
+                <numerusform>残り約%n秒</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>About %n minute(s) left</source>
+            <translation>
+                <numerusform>残り約%n分</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Cancelling…</source>
+            <translation>キャンセル中…</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::FrameNumberInput</name>
+        <message>
+            <source>Current visible frame. Type a frame number and press Enter.</source>
+            <translation>現在表示中のコマです。コマ番号を入力してEnterを押すと移動します。</translation>
+        </message>
+        <message>
+            <source>FRAME #</source>
+            <translation>コマ番号</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::MainWindow</name>
+        <message>
+            <source>Media Files (%1 %2);;Video Files (%1);;Image Files (%2);;All Files (*.*)</source>
+            <translation>メディアファイル (%1 %2);;動画ファイル (%1);;画像ファイル (%2);;すべてのファイル (*.*)</translation>
+        </message>
+        <message>
+            <source>Relink Media</source>
+            <translation>メディアを再リンク</translation>
+        </message>
+        <message>
+            <source>The selected media file is missing.</source>
+            <translation>選択したメディアファイルが見つかりません。</translation>
+        </message>
+        <message>
+            <source>ATK PLAYER</source>
+            <translation>ATK PLAYER</translation>
+        </message>
+        <message>
+            <source>No media loaded — video playback arrives in milestone M1</source>
+            <translation>メディアが読み込まれていません</translation>
+        </message>
+        <message>
+            <source>B</source>
+            <translation>B</translation>
+        </message>
+        <message>
+            <source>Loading comparison source...</source>
+            <translation>比較用の素材を読み込み中…</translation>
+        </message>
+        <message>
+            <source>First frame in the visible review range. Playback is constrained to this range.</source>
+            <translation>レビュー範囲の先頭のコマです。この範囲内で再生します。</translation>
+        </message>
+        <message>
+            <source>Last frame in the visible review range. Playback is constrained to this range.</source>
+            <translation>レビュー範囲の最後のコマです。この範囲内で再生します。</translation>
+        </message>
+        <message>
+            <source>[ In</source>
+            <translation>[ イン</translation>
+        </message>
+        <message>
+            <source>Set in point</source>
+            <translation>イン点を設定</translation>
+        </message>
+        <message>
+            <source>Out ]</source>
+            <translation>アウト ]</translation>
+        </message>
+        <message>
+            <source>Set out point</source>
+            <translation>アウト点を設定</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>In and out points on</source>
+            <translation>イン点・アウト点を有効にする</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>プレイリスト</translation>
+        </message>
+        <message>
+            <source>Bookmarks</source>
+            <translation>ブックマーク</translation>
+        </message>
+        <message>
+            <source>Notes</source>
+            <translation>メモ</translation>
+        </message>
+        <message>
+            <source>Review</source>
+            <translation>レビュー</translation>
+        </message>
+        <message>
+            <source>Could not open the folder %1</source>
+            <translation>フォルダーを開けませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>全体</translation>
+        </message>
+        <message>
+            <source>Copy the selected drawing, or everything on this frame</source>
+            <translation>選択中の描き込み、またはこのコマの内容すべてをコピーします。</translation>
+        </message>
+        <message>
+            <source>Cut the selected drawing, or everything on this frame</source>
+            <translation>選択中の描き込み、またはこのコマの内容すべてを切り取ります。</translation>
+        </message>
+        <message>
+            <source>Paste copied drawings and notes onto this frame</source>
+            <translation>コピーした描き込みとメモをこのコマに貼り付けます。</translation>
+        </message>
+        <message>
+            <source>Recent Projects</source>
+            <translation>最近使ったプロジェクト</translation>
+        </message>
+        <message>
+            <source>Show or hide the notes panel</source>
+            <translation>メモパネルの表示を切り替えます。</translation>
+        </message>
+        <message>
+            <source>Show or hide the notes panel (%1)</source>
+            <translation>メモパネルの表示を切り替えます（%1）。</translation>
+        </message>
+        <message>
+            <source>%1%</source>
+            <translation>%1%</translation>
+        </message>
+        <message>
+            <source>Fit %1</source>
+            <translation>全体 %1</translation>
+        </message>
+        <message>
+            <source>Normal speed</source>
+            <translation>標準速度</translation>
+        </message>
+        <message>
+            <source>Playing at %1 (%2x), without sound</source>
+            <translation>%1（%2倍速）で再生中・音声なし</translation>
+        </message>
+        <message>
+            <source>This drawing could not be added (frame limit reached).</source>
+            <translation>描き込みを追加できませんでした。1コマの上限に達しています。</translation>
+        </message>
+        <message>
+            <source>The note could not be added.</source>
+            <translation>メモを追加できませんでした。</translation>
+        </message>
+        <message>
+            <source>Fit %1%</source>
+            <translation>全体 %1%</translation>
+        </message>
+        <message>
+            <source>Analyzing audio...</source>
+            <translation>音声を解析中…</translation>
+        </message>
+        <message>
+            <source>Range bookmark added: %1–%2</source>
+            <translation>%1～%2コマ目に範囲ブックマークを追加しました</translation>
+        </message>
+        <message>
+            <source>In point set at frame %1</source>
+            <translation>%1コマ目にイン点を設定しました</translation>
+        </message>
+        <message>
+            <source>Out point set at frame %1</source>
+            <translation>%1コマ目にアウト点を設定しました</translation>
+        </message>
+        <message>
+            <source>In and out points cleared: the whole clip plays</source>
+            <translation>イン点・アウト点を解除しました。クリップ全体を再生します。</translation>
+        </message>
+        <message>
+            <source>In and out points on: playing frames %1 to %2</source>
+            <translation>イン点・アウト点が有効です。%1～%2コマ目を再生します。</translation>
+        </message>
+        <message>
+            <source>In and out points off: playing the whole clip</source>
+            <translation>イン点・アウト点が無効です。クリップ全体を再生します。</translation>
+        </message>
+        <message>
+            <source>No in and out points yet. Press [ and ] to set them.</source>
+            <translation>イン点・アウト点が未設定です。[ と ] で設定できます。</translation>
+        </message>
+        <message>
+            <source>Bookmark added at frame %1</source>
+            <translation>%1コマ目にブックマークを追加しました</translation>
+        </message>
+        <message>
+            <source>Enter or confirm range bounds in the Bookmarks panel</source>
+            <translation>ブックマークパネルで範囲を指定または確認してください。</translation>
+        </message>
+        <message>
+            <source>Eraser size %1 px</source>
+            <translation>消しゴムのサイズ %1 px</translation>
+        </message>
+        <message>
+            <source>Brush size %1 px</source>
+            <translation>ブラシサイズ %1 px</translation>
+        </message>
+        <message>
+            <source>Tracing paper %1%</source>
+            <translation>トレース用紙 %1%</translation>
+        </message>
+        <message>
+            <source>Tracing paper off</source>
+            <translation>トレース用紙をオフにしました</translation>
+        </message>
+        <message>
+            <source>Ghosting %1 frames back, %2 forward</source>
+            <translation>透かし表示　前%1コマ・後%2コマ</translation>
+        </message>
+        <message>
+            <source>Ghosting off</source>
+            <translation>透かし表示をオフにしました</translation>
+        </message>
+        <message>
+            <source>Drag markers on: drag a marker under the timeline to move that frame's notes and drawings; hold Ctrl to copy.</source>
+            <translation>マーカー移動がオンです。タイムライン下のマーカーをドラッグすると、そのコマのメモと描き込みが移動します。Ctrlを押しながらドラッグするとコピーできます。</translation>
+        </message>
+        <message>
+            <source>Drag markers off</source>
+            <translation>マーカー移動をオフにしました</translation>
+        </message>
+        <message>
+            <source>Audio scrubbing on</source>
+            <translation>ドラッグ中の音声をオンにしました</translation>
+        </message>
+        <message>
+            <source>Audio scrubbing off</source>
+            <translation>ドラッグ中の音声をオフにしました</translation>
+        </message>
+        <message>
+            <source>Frame-step audio on</source>
+            <translation>コマ送り・コマ戻しの音声をオンにしました</translation>
+        </message>
+        <message>
+            <source>Frame-step audio off</source>
+            <translation>コマ送り・コマ戻しの音声をオフにしました</translation>
+        </message>
+        <message>
+            <source>Audio muted</source>
+            <translation>ミュートしました</translation>
+        </message>
+        <message>
+            <source>Audio unmuted</source>
+            <translation>ミュートを解除しました</translation>
+        </message>
+        <message>
+            <source>Volume %1%</source>
+            <translation>音量 %1%</translation>
+        </message>
+        <message>
+            <source>%1 is not implemented yet.</source>
+            <translation>%1 は未実装です。</translation>
+        </message>
+        <message>
+            <source>Listening on 127.0.0.1:%1</source>
+            <translation>127.0.0.1:%1 で待ち受け中</translation>
+        </message>
+        <message>
+            <source>Stopped</source>
+            <translation>停止中</translation>
+        </message>
+        <message>
+            <source>Stopped — %1</source>
+            <translation>停止中 — %1</translation>
+        </message>
+        <message>
+            <source>Unable to start Local API: %1</source>
+            <translation>ローカルAPIを起動できません（%1）。</translation>
+        </message>
+        <message>
+            <source>Playing</source>
+            <translation>再生中</translation>
+        </message>
+        <message>
+            <source>Paused</source>
+            <translation>一時停止中</translation>
+        </message>
+        <message>
+            <source>End of comparison</source>
+            <translation>比較終了</translation>
+        </message>
+        <message>
+            <source>End of playlist</source>
+            <translation>プレイリストの末尾</translation>
+        </message>
+        <message>
+            <source>End of clip (Space plays the next)</source>
+            <translation>クリップの末尾（Spaceで次を再生）</translation>
+        </message>
+        <message>
+            <source>Loading media...</source>
+            <translation>メディアを読み込み中…</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>音量</translation>
+        </message>
+        <message>
+            <source>Volume level</source>
+            <translation>音量レベル</translation>
+        </message>
+        <message>
+            <source>Open Media</source>
+            <translation>メディアを開く</translation>
+        </message>
+        <message>
+            <source>Opened %1</source>
+            <translation>%1 を開きました</translation>
+        </message>
+        <message>
+            <source>Add Media to Playlist</source>
+            <translation>プレイリストにメディアを追加</translation>
+        </message>
+        <message>
+            <source>Image Sequence</source>
+            <translation>連番画像</translation>
+        </message>
+        <message>
+            <source>%1 is part of a numbered image sequence:
+%2 — %3 frames.</source>
+            <translation>%1 は連番画像の一部です。
+%2 — %3コマ</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n frame(s) missing; they will hold the previous frame.</source>
+            <translation>
+                <numerusform>%nコマ抜けています。抜けた部分は直前の絵を表示します。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Open the whole sequence at %1, or just this image?</source>
+            <translation>連番全体を%1で開きますか？　この画像だけを開くこともできます。</translation>
+        </message>
+        <message>
+            <source>Single Image</source>
+            <translation>この画像だけ</translation>
+        </message>
+        <message>
+            <source>Frame Rate</source>
+            <translation>フレームレート</translation>
+        </message>
+        <message>
+            <source>Playback rate for %1:</source>
+            <translation>%1 の再生フレームレート</translation>
+        </message>
+        <message>
+            <source>Untitled project</source>
+            <translation>無題のプロジェクト</translation>
+        </message>
+        <message>
+            <source>The review library could not be saved: %1</source>
+            <translation>レビューライブラリを保存できませんでした（%1）。</translation>
+        </message>
+        <message>
+            <source>Unfinished Rename</source>
+            <translation>名前の変更が未完了です</translation>
+        </message>
+        <message>
+            <source>A rename of clips in this folder did not finish (the computer may have shut down part way).
+
+Put the original file names back?</source>
+            <translation>このフォルダー内のクリップ名の変更が完了していません。途中でPCが終了した可能性があります。
+
+元のファイル名に戻しますか？</translation>
+        </message>
+        <message numerus="yes">
+            <source>Restored %n file name(s).</source>
+            <translation>
+                <numerusform>%n件のファイル名を元に戻しました。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Rename Clips from Team List</source>
+            <translation>名簿を使ってクリップ名を変更</translation>
+        </message>
+        <message>
+            <source>Open a review, or add clips to the playlist, first.</source>
+            <translation>先にレビューを開くか、プレイリストにクリップを追加してください。</translation>
+        </message>
+        <message>
+            <source>The last rename was undone.</source>
+            <translation>前回の名前変更を元に戻しました。</translation>
+        </message>
+        <message>
+            <source>Undo Rename</source>
+            <translation>名前の変更を元に戻す</translation>
+        </message>
+        <message>
+            <source>Rename Clips</source>
+            <translation>クリップ名を変更</translation>
+        </message>
+        <message>
+            <source>Nothing was renamed.
+
+%1</source>
+            <translation>名前は変更されませんでした。
+
+%1</translation>
+        </message>
+        <message>
+            <source>Files renamed. Undo is in the same window.</source>
+            <translation>ファイル名を変更しました。同じ画面で元に戻せます。</translation>
+        </message>
+        <message>
+            <source>Some new names cannot be used; nothing was renamed.</source>
+            <translation>使用できない名前が含まれているため、変更を中止しました。</translation>
+        </message>
+        <message>
+            <source>The rename record could not be read.</source>
+            <translation>名前の変更履歴を読み取れませんでした。</translation>
+        </message>
+        <message>
+            <source>Open Review</source>
+            <translation>レビューを開く</translation>
+        </message>
+        <message>
+            <source>The project file for "%1" is missing:
+%2
+
+Remove the review from the library?</source>
+            <translation>「%1」のプロジェクトファイルが見つかりません。
+%2
+
+ライブラリからこのレビューを削除しますか？</translation>
+        </message>
+        <message numerus="yes">
+            <source>…and %n more</source>
+            <translation>
+                <numerusform>…ほか%n件</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>New Clips</source>
+            <translation>新しいクリップ</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n new clip(s) in the review folder:</source>
+            <translation>
+                <numerusform>レビューのフォルダーに新しいクリップが%n本あります。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Add them to the end of the review?</source>
+            <translation>レビューの末尾に追加しますか？</translation>
+        </message>
+        <message>
+            <source>Right-click to clear the in and out points.</source>
+            <translation>右クリックでイン点・アウト点を解除します。</translation>
+        </message>
+        <message>
+            <source>Set the in point to the current frame%1. In point: frame %2.</source>
+            <translation>現在のコマをイン点に設定します%1。現在のイン点は%2コマ目です。</translation>
+        </message>
+        <message>
+            <source>Set the in point to the current frame%1. Playback starts here.</source>
+            <translation>現在のコマをイン点に設定します%1。ここから再生します。</translation>
+        </message>
+        <message>
+            <source>Set the out point to the current frame%1. Out point: frame %2.</source>
+            <translation>現在のコマをアウト点に設定します%1。現在のアウト点は%2コマ目です。</translation>
+        </message>
+        <message>
+            <source>Set the out point to the current frame%1. Playback stops or loops here.</source>
+            <translation>現在のコマをアウト点に設定します%1。ここで停止するか、先頭に戻って再生します。</translation>
+        </message>
+        <message>
+            <source>On</source>
+            <translation>オン</translation>
+        </message>
+        <message>
+            <source>In and out points on (frames %1 to %2). Click to turn them off and play the whole clip%3.</source>
+            <translation>イン点・アウト点が有効です（%1～%2コマ目）。クリックすると解除してクリップ全体を再生します%3。</translation>
+        </message>
+        <message>
+            <source>In and out points off: the whole clip plays. Click to turn them back on (frames %1 to %2)%3.</source>
+            <translation>クリップ全体を再生します。クリックするとイン点・アウト点（%1～%2コマ目）が有効になります%3。</translation>
+        </message>
+        <message>
+            <source>Turns the in and out points on and off%1. Set them first with [ and ].</source>
+            <translation>イン点・アウト点の有効／無効を切り替えます%1。先に [ と ] で設定してください。</translation>
+        </message>
+        <message>
+            <source>Missing media: %1</source>
+            <translation>メディアが見つかりません（%1）。</translation>
+        </message>
+        <message>
+            <source>Add clips to the playlist first.</source>
+            <translation>先にプレイリストにクリップを追加してください。</translation>
+        </message>
+        <message>
+            <source>Playlist arranged.</source>
+            <translation>プレイリストを並べ替えました。</translation>
+        </message>
+        <message>
+            <source>Unsaved Project</source>
+            <translation>未保存のプロジェクト</translation>
+        </message>
+        <message>
+            <source>Save changes to the current project?</source>
+            <translation>現在のプロジェクトの変更を保存しますか？</translation>
+        </message>
+        <message>
+            <source>Open Project</source>
+            <translation>プロジェクトを開く</translation>
+        </message>
+        <message>
+            <source>The review library could not be saved, so the reviews will not be listed next time.</source>
+            <translation>レビューライブラリを保存できなかったため、次回はレビューが一覧に表示されません。</translation>
+        </message>
+        <message numerus="yes">
+            <source>Added %n review(s) to the library.</source>
+            <translation>
+                <numerusform>ライブラリに%n件のレビューを追加しました。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Add Existing Reviews</source>
+            <translation>既存のレビューを追加</translation>
+        </message>
+        <message>
+            <source>Not added:
+
+%1</source>
+            <translation>次の項目を追加できませんでした。
+
+%1</translation>
+        </message>
+        <message>
+            <source>Saving %1…</source>
+            <translation>%1 を保存中…</translation>
+        </message>
+        <message>
+            <source>%1 was not saved.</source>
+            <translation>%1 は保存されませんでした。</translation>
+        </message>
+        <message>
+            <source>Save Project</source>
+            <translation>プロジェクトを保存</translation>
+        </message>
+        <message>
+            <source>Saved %1 at %2</source>
+            <translation>%1 を %2 に保存しました</translation>
+        </message>
+        <message>
+            <source>Clear Recent Projects</source>
+            <translation>最近使ったプロジェクトの一覧を消去</translation>
+        </message>
+        <message>
+            <source>The last project could not be reopened.</source>
+            <translation>前回のプロジェクトを開けませんでした。</translation>
+        </message>
+        <message>
+            <source>The selected media file does not exist.</source>
+            <translation>選択したメディアファイルがありません。</translation>
+        </message>
+        <message>
+            <source>Validating replacement media...</source>
+            <translation>差し替え用のメディアを確認中…</translation>
+        </message>
+        <message>
+            <source>Save Project As</source>
+            <translation>プロジェクトに名前を付けて保存</translation>
+        </message>
+        <message>
+            <source>Exports of this project go beside the project again.</source>
+            <translation>このプロジェクトの書き出し先をプロジェクトと同じフォルダーに戻しました。</translation>
+        </message>
+        <message>
+            <source>Exports of this project now go to %1. Save the project to keep this.</source>
+            <translation>書き出し先を %1 に変更しました。設定を残すにはプロジェクトを保存してください。</translation>
+        </message>
+        <message>
+            <source>Export Review</source>
+            <translation>レビューを書き出す</translation>
+        </message>
+        <message>
+            <source>Replace the existing file?
+%1</source>
+            <translation>既存のファイルを置き換えますか？
+%1</translation>
+        </message>
+        <message>
+            <source>Export Current Frame</source>
+            <translation>現在のコマを書き出す</translation>
+        </message>
+        <message>
+            <source>PNG Image (*.png)</source>
+            <translation>PNG画像 (*.png)</translation>
+        </message>
+        <message>
+            <source>Replace the existing image?
+%1</source>
+            <translation>既存の画像を置き換えますか？
+%1</translation>
+        </message>
+        <message>
+            <source>Choose Parent Folder for Image Sequence</source>
+            <translation>連番画像を保存する親フォルダーを選択</translation>
+        </message>
+        <message>
+            <source>Export Image Sequence</source>
+            <translation>連番画像を書き出す</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n frame(s) as PNG images into %1</source>
+            <translation>
+                <numerusform>%1 に%nコマをPNG画像で書き出します</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Exporting video</source>
+            <translation>動画を書き出し中</translation>
+        </message>
+        <message>
+            <source>Exporting frame</source>
+            <translation>現在のコマを書き出し中</translation>
+        </message>
+        <message>
+            <source>Exporting image sequence</source>
+            <translation>連番画像を書き出し中</translation>
+        </message>
+        <message>
+            <source>The old file was open in another app, so this export is saved as %1</source>
+            <translation>既存のファイルが他のアプリで開かれているため、%1 として保存しました</translation>
+        </message>
+        <message>
+            <source>Exported %1</source>
+            <translation>%1 を書き出しました</translation>
+        </message>
+        <message>
+            <source>Export cancelled</source>
+            <translation>書き出しをキャンセルしました</translation>
+        </message>
+        <message>
+            <source>Saved %1; opening it once it is free (a sync app may be uploading it)…</source>
+            <translation>%1 を保存しました。ファイルの使用が終わり次第開きます（同期アプリがアップロード中の可能性があります）。</translation>
+        </message>
+        <message>
+            <source>Exported %1, but no app could open it.</source>
+            <translation>%1 を書き出しましたが、開けるアプリがありませんでした。</translation>
+        </message>
+        <message>
+            <source>Export Review Notes</source>
+            <translation>レビューメモを書き出す</translation>
+        </message>
+        <message>
+            <source>Exporting notes PDF</source>
+            <translation>メモをPDFに書き出し中</translation>
+        </message>
+        <message>
+            <source>Rendering the drawn frames…</source>
+            <translation>描き込みのあるコマをレンダリング中…</translation>
+        </message>
+        <message>
+            <source>Writing PDF…</source>
+            <translation>PDFを書き込み中…</translation>
+        </message>
+        <message>
+            <source>The old PDF was open in another app, so this one is saved as %1</source>
+            <translation>既存のPDFが他のアプリで開かれているため、%1 として保存しました</translation>
+        </message>
+        <message numerus="yes">
+            <source>Exported %1 (%n page(s))</source>
+            <translation>
+                <numerusform>%1 を書き出しました（%nページ）</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>from %1</source>
+            <translation>%1 より</translation>
+        </message>
+        <message>
+            <source>Export Notes PDFs for Playlist</source>
+            <translation>プレイリストのメモをPDFに一括書き出し</translation>
+        </message>
+        <message>
+            <source>The playlist is empty.</source>
+            <translation>プレイリストが空です。</translation>
+        </message>
+        <message>
+            <source>media missing</source>
+            <translation>素材なし</translation>
+        </message>
+        <message>
+            <source>cannot be read</source>
+            <translation>読み込み不可</translation>
+        </message>
+        <message>
+            <source>still being read</source>
+            <translation>読み込み中</translation>
+        </message>
+        <message>
+            <source>The folder could not be created:
+%1</source>
+            <translation>フォルダーを作成できませんでした。
+%1</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n of these PDFs already exist in the folder.</source>
+            <translation>
+                <numerusform>フォルダーには同名のPDFが%n件あります。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Replace</source>
+            <translation>置き換える</translation>
+        </message>
+        <message>
+            <source>Keep Both</source>
+            <translation>両方残す</translation>
+        </message>
+        <message>
+            <source>Keep Both saves the new ones as "name (2).pdf".</source>
+            <translation>［両方残す］を選ぶと、新しいPDFを「名前 (2).pdf」のように保存します。</translation>
+        </message>
+        <message>
+            <source>Exporting notes PDFs</source>
+            <translation>メモをPDFに一括書き出し中</translation>
+        </message>
+        <message>
+            <source>%1: nothing to list</source>
+            <translation>%1 に出力する項目はありません</translation>
+        </message>
+        <message>
+            <source>%1: the media cannot be read</source>
+            <translation>%1 の素材を読み取れません</translation>
+        </message>
+        <message>
+            <source>Clip %1 of %2: %3</source>
+            <translation>クリップ %1 / %2　%3</translation>
+        </message>
+        <message numerus="yes">
+            <source>Export cancelled after %n PDF(s).</source>
+            <translation>
+                <numerusform>PDFを%n件書き出したところでキャンセルしました。</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>Exported %n notes PDF(s) to %1</source>
+            <translation>
+                <numerusform>%1 にメモのPDFを%n件書き出しました</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>These clips were not exported:
+
+%1</source>
+            <translation>次のクリップは書き出せませんでした。
+
+%1</translation>
+        </message>
+        <message>
+            <source>Export in Progress</source>
+            <translation>書き出し中</translation>
+        </message>
+        <message>
+            <source>Cancel the export before changing projects?</source>
+            <translation>書き出しをキャンセルしてプロジェクトを切り替えますか？</translation>
+        </message>
+        <message>
+            <source>A/B Comparison requires two available media sources.</source>
+            <translation>A/B比較には使用可能な素材が2つ必要です。</translation>
+        </message>
+        <message>
+            <source>B
+%1</source>
+            <translation>B
+%1</translation>
+        </message>
+        <message>
+            <source>A
+%1</source>
+            <translation>A
+%1</translation>
+        </message>
+        <message>
+            <source>Load External Audio</source>
+            <translation>外部音声を読み込む</translation>
+        </message>
+        <message>
+            <source>Audio and Media (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.mp4 *.mov);;All Files (*)</source>
+            <translation>音声・動画 (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.opus *.mp4 *.mov);;すべてのファイル (*)</translation>
+        </message>
+        <message>
+            <source>External Audio</source>
+            <translation>外部音声</translation>
+        </message>
+        <message>
+            <source>The selected file does not contain a usable audio stream.</source>
+            <translation>選択したファイルに使用できる音声トラックがありません。</translation>
+        </message>
+        <message>
+            <source>Untitled</source>
+            <translation>無題</translation>
+        </message>
+        <message>
+            <source>Drawing is not available during A/B Comparison.</source>
+            <translation>A/B比較中は描き込みができません。</translation>
+        </message>
+        <message>
+            <source>Open a clip to draw on its frames.</source>
+            <translation>描き込むクリップを開いてください。</translation>
+        </message>
+        <message>
+            <source>Drawings show on their own frame only</source>
+            <translation>描き込んだコマだけに表示します</translation>
+        </message>
+        <message>
+            <source>Holding drawings: drawing on a held frame adds to the held drawing</source>
+            <translation>描き込みを継続表示中のコマでは、表示中の絵に描き足します</translation>
+        </message>
+        <message>
+            <source>Holding drawings: drawing on a held frame starts a new drawing there</source>
+            <translation>描き込みを継続表示中のコマでは、そのコマから新しく描き始めます</translation>
+        </message>
+        <message>
+            <source>No drawings on this clip.</source>
+            <translation>このクリップに描き込みはありません。</translation>
+        </message>
+        <message>
+            <source>Import Photoshop Brushes</source>
+            <translation>Photoshopブラシを読み込む</translation>
+        </message>
+        <message>
+            <source>Photoshop Brushes (*.abr);;All Files (*)</source>
+            <translation>Photoshopブラシ (*.abr);;すべてのファイル (*)</translation>
+        </message>
+        <message>
+            <source>Import Brushes</source>
+            <translation>ブラシを読み込む</translation>
+        </message>
+        <message>
+            <source>Could not read %1.</source>
+            <translation>%1 を読み取れませんでした。</translation>
+        </message>
+        <message>
+            <source>The brushes could not be saved: %1</source>
+            <translation>ブラシを保存できませんでした（%1）。</translation>
+        </message>
+        <message numerus="yes">
+            <source>Imported %n brush(es) from %1.</source>
+            <translation>
+                <numerusform>%1 から%n本のブラシを読み込みました。</numerusform>
+            </translation>
+        </message>
+        <message numerus="yes">
+            <source>%n round brush(es) defined only by settings were skipped.</source>
+            <translation>
+                <numerusform>設定値だけで作られた丸ブラシ%n本をスキップしました。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Remove Brush Set</source>
+            <translation>ブラシセットを削除</translation>
+        </message>
+        <message>
+            <source>Remove the brush set "%1"? Drawings already made with it keep their look in projects that were saved with it.</source>
+            <translation>ブラシセット「%1」を削除しますか？　このセットと一緒に保存したプロジェクトでは、既存の描き込みの見た目が維持されます。</translation>
+        </message>
+        <message>
+            <source>1 drawing</source>
+            <translation>描き込み1件</translation>
+        </message>
+        <message>
+            <source>%1 drawings</source>
+            <translation>描き込み%1件</translation>
+        </message>
+        <message>
+            <source>1 note</source>
+            <translation>メモ1件</translation>
+        </message>
+        <message>
+            <source>%1 notes</source>
+            <translation>メモ%1件</translation>
+        </message>
+        <message>
+            <source>%1 and %2</source>
+            <translation>%1と%2</translation>
+        </message>
+        <message>
+            <source>Nothing to %1 on this frame.</source>
+            <translation>このコマには%1対象がありません。</translation>
+        </message>
+        <message>
+            <source>cut</source>
+            <translation>切り取る</translation>
+        </message>
+        <message>
+            <source>copy</source>
+            <translation>コピーする</translation>
+        </message>
+        <message>
+            <source>Cut %1. Go to another frame and paste (Ctrl+V).</source>
+            <translation>%1を切り取りました。別のコマに移動して貼り付けてください（Ctrl+V）。</translation>
+        </message>
+        <message>
+            <source>Copied %1. Go to another frame and paste (Ctrl+V).</source>
+            <translation>%1をコピーしました。別のコマに移動して貼り付けてください（Ctrl+V）。</translation>
+        </message>
+        <message>
+            <source>Cut the note. Go to another frame and paste (Ctrl+V).</source>
+            <translation>メモを切り取りました。別のコマに移動して貼り付けてください（Ctrl+V）。</translation>
+        </message>
+        <message>
+            <source>Copied the note. Go to another frame and paste (Ctrl+V).</source>
+            <translation>メモをコピーしました。別のコマに移動して貼り付けてください（Ctrl+V）。</translation>
+        </message>
+        <message>
+            <source>Nothing to paste. Copy a drawing, a note or a frame first.</source>
+            <translation>貼り付ける内容がありません。先に描き込み、メモ、コマのいずれかをコピーしてください。</translation>
+        </message>
+        <message>
+            <source>The copied drawings and notes could not be pasted (frame limit reached).</source>
+            <translation>コマの上限に達したため、コピーした描き込みとメモを貼り付けられませんでした。</translation>
+        </message>
+        <message>
+            <source>Pasted %1 onto frame %2.</source>
+            <translation>%2コマ目に%1を貼り付けました。</translation>
+        </message>
+        <message>
+            <source>Frame %1's notes and drawings could not be %2 to frame %3 (frame limit reached).</source>
+            <translation>コマの上限に達したため、%1コマ目のメモと描き込みを%3コマ目に%2できませんでした。</translation>
+        </message>
+        <message>
+            <source>copied</source>
+            <translation>コピー</translation>
+        </message>
+        <message>
+            <source>moved</source>
+            <translation>移動</translation>
+        </message>
+        <message>
+            <source>Copied %1 from frame %2 to frame %3.</source>
+            <translation>%1を%2コマ目から%3コマ目へコピーしました。</translation>
+        </message>
+        <message>
+            <source>Moved %1 from frame %2 to frame %3.</source>
+            <translation>%1を%2コマ目から%3コマ目へ移動しました。</translation>
+        </message>
+        <message>
+            <source>The selected notes and drawings could not be %1 %2 frames (frame limit reached).</source>
+            <translation>コマの上限に達したため、選択したメモと描き込みを%2コマ分%1できませんでした。</translation>
+        </message>
+        <message>
+            <source>1 frame's notes and drawings</source>
+            <translation>1コマ分のメモと描き込み</translation>
+        </message>
+        <message>
+            <source>%1 frames' notes and drawings</source>
+            <translation>%1コマ分のメモと描き込み</translation>
+        </message>
+        <message>
+            <source>Copied %1 by %2 frames.</source>
+            <translation>%1を%2コマずらしてコピーしました。</translation>
+        </message>
+        <message>
+            <source>Moved %1 by %2 frames.</source>
+            <translation>%1を%2コマ移動しました。</translation>
+        </message>
+        <message>
+            <source>Could not open the replacement media: %1</source>
+            <translation>差し替え素材を開けませんでした：%1</translation>
+        </message>
+        <message>
+            <source>Clip display names changed. The files are unchanged.</source>
+            <translation>クリップの表示名を変更しました。ファイル名は変わりません。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::MediaInformationDialog</name>
+        <message>
+            <source>Media Information</source>
+            <translation>メディア情報</translation>
+        </message>
+        <message>
+            <source>GENERAL</source>
+            <translation>基本情報</translation>
+        </message>
+        <message>
+            <source>Source:</source>
+            <translation>素材</translation>
+        </message>
+        <message>
+            <source>Type:</source>
+            <translation>種類</translation>
+        </message>
+        <message>
+            <source>Duration:</source>
+            <translation>尺</translation>
+        </message>
+        <message>
+            <source>Normal Size:</source>
+            <translation>元のサイズ</translation>
+        </message>
+        <message>
+            <source>Current Size:</source>
+            <translation>現在のサイズ</translation>
+        </message>
+        <message>
+            <source>VIDEO</source>
+            <translation>映像</translation>
+        </message>
+        <message>
+            <source>Codec:</source>
+            <translation>コーデック</translation>
+        </message>
+        <message>
+            <source>Frames:</source>
+            <translation>総コマ数</translation>
+        </message>
+        <message>
+            <source>Frame Rate:</source>
+            <translation>フレームレート</translation>
+        </message>
+        <message>
+            <source>Pixel Format:</source>
+            <translation>ピクセル形式</translation>
+        </message>
+        <message>
+            <source>AUDIO</source>
+            <translation>音声</translation>
+        </message>
+        <message>
+            <source>Channels:</source>
+            <translation>チャンネル</translation>
+        </message>
+        <message>
+            <source>Sample Rate:</source>
+            <translation>サンプリング周波数</translation>
+        </message>
+        <message>
+            <source>Copy Info</source>
+            <translation>情報をコピー</translation>
+        </message>
+        <message>
+            <source>No Media</source>
+            <translation>メディアなし</translation>
+        </message>
+        <message>
+            <source>Video</source>
+            <translation>動画</translation>
+        </message>
+        <message numerus="yes">
+            <source>Image sequence (%n missing)</source>
+            <translation>
+                <numerusform>連番画像（%nコマ抜け）</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>Image sequence</source>
+            <translation>連番画像</translation>
+        </message>
+        <message>
+            <source>Still image</source>
+            <translation>静止画</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>なし</translation>
+        </message>
+        <message>
+            <source>%1 Hz</source>
+            <translation>%1 Hz</translation>
+        </message>
+        <message>
+            <source>Decoder:</source>
+            <translation>デコーダー</translation>
+        </message>
+        <message>
+            <source>ATK Player JP Media Information
+
+Source: %1
+Type: %2
+Duration: %3
+Normal Size: %4
+Current Size: %5
+
+Video
+Codec: %6
+Frames: %7
+Frame Rate: %8
+Pixel Format: %9
+Decoder: %13
+
+Audio
+Codec: %10
+Channels: %11
+Sample Rate: %12</source>
+            <translation>ATK Player JP メディア情報
+
+ファイル：%1
+種類：%2
+長さ：%3
+元のサイズ：%4
+表示サイズ：%5
+
+映像
+コーデック：%6
+総コマ数：%7
+フレームレート：%8
+ピクセル形式：%9
+デコーダー：%13
+
+音声
+コーデック：%10
+チャンネル数：%11
+サンプルレート：%12</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::NewReviewDialog</name>
+        <message>
+            <source>New Review</source>
+            <translation>新規レビュー</translation>
+        </message>
+        <message>
+            <source>Choose a folder of clips. Each clip you tick becomes an item in the review, in the order shown; drag to change it. Notes and drawings are saved in a project file in that folder.</source>
+            <translation>クリップのフォルダーを選んでください。チェックしたクリップが表示順に追加されます。ドラッグで並べ替えられます。メモと描き込みは同じフォルダー内のプロジェクトファイルに保存されます。</translation>
+        </message>
+        <message>
+            <source>Folder</source>
+            <translation>フォルダー</translation>
+        </message>
+        <message>
+            <source>Folder of clips</source>
+            <translation>クリップのフォルダー</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>参照…</translation>
+        </message>
+        <message>
+            <source>Include clips in subfolders</source>
+            <translation>サブフォルダー内のクリップを含める</translation>
+        </message>
+        <message>
+            <source>Select All</source>
+            <translation>すべて選択</translation>
+        </message>
+        <message>
+            <source>Select None</source>
+            <translation>選択を解除</translation>
+        </message>
+        <message>
+            <source>Order by name</source>
+            <translation>名前順</translation>
+        </message>
+        <message>
+            <source>Order by date modified</source>
+            <translation>更新日時順</translation>
+        </message>
+        <message>
+            <source>Clips to include</source>
+            <translation>レビューに含めるクリップ</translation>
+        </message>
+        <message>
+            <source>Review name</source>
+            <translation>レビュー名</translation>
+        </message>
+        <message>
+            <source>Create Review</source>
+            <translation>レビューを作成</translation>
+        </message>
+        <message>
+            <source>Choose the Folder of Clips</source>
+            <translation>クリップのフォルダーを選択</translation>
+        </message>
+        <message>
+            <source>Choose the folder that holds the clips.</source>
+            <translation>クリップが入っているフォルダーを選んでください。</translation>
+        </message>
+        <message>
+            <source>That folder does not exist.</source>
+            <translation>フォルダーが見つかりません。</translation>
+        </message>
+        <message>
+            <source>Looking for clips…</source>
+            <translation>クリップを検索中…</translation>
+        </message>
+        <message>
+            <source>No video or image files were found in this folder.</source>
+            <translation>このフォルダーに動画や画像が見つかりませんでした。</translation>
+        </message>
+        <message>
+            <source>Tick at least one clip.</source>
+            <translation>1本以上のクリップを選んでください。</translation>
+        </message>
+        <message>
+            <source>Give the review a name that can be a file name.</source>
+            <translation>ファイル名に使えるレビュー名を入力してください。</translation>
+        </message>
+        <message>
+            <source>This folder already has a review called "%1". Choose another name, or open that one with Open Project.</source>
+            <translation>このフォルダーには「%1」というレビューがすでにあります。別の名前を付けるか、［プロジェクトを開く］で既存のレビューを開いてください。</translation>
+        </message>
+        <message numerus="yes">
+            <source>%1 of %n clip(s) will be in the review, saved as %2.</source>
+            <translation>
+                <numerusform>%n本中%1本のクリップを含むレビューを %2 として保存します。</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::NotesPanel</name>
+        <message>
+            <source>Frame %1</source>
+            <translation>%1コマ目</translation>
+        </message>
+        <message>
+            <source>✎ Drawing</source>
+            <translation>✎ 描き込み</translation>
+        </message>
+        <message>
+            <source>✓ Resolved</source>
+            <translation>✓ 解決済み</translation>
+        </message>
+        <message>
+            <source>All Notes</source>
+            <translation>すべてのメモ</translation>
+        </message>
+        <message>
+            <source>This Frame</source>
+            <translation>このコマ</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>未解決</translation>
+        </message>
+        <message>
+            <source>Resolved</source>
+            <translation>解決済み</translation>
+        </message>
+        <message>
+            <source>Show all notes, only this frame's, or only open or resolved notes</source>
+            <translation>すべてのメモ、このコマのメモ、未解決、解決済みのいずれかに絞り込みます。</translation>
+        </message>
+        <message>
+            <source>Notes on this clip</source>
+            <translation>このクリップのメモ</translation>
+        </message>
+        <message>
+            <source>Search notes</source>
+            <translation>メモを検索</translation>
+        </message>
+        <message>
+            <source>Search notes and authors</source>
+            <translation>メモと投稿者を検索</translation>
+        </message>
+        <message>
+            <source>Notes</source>
+            <translation>メモ</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Submit</source>
+            <translation>追加</translation>
+        </message>
+        <message>
+            <source>Add the note to the frame on screen (Enter; Shift+Enter for a new line)</source>
+            <translation>表示中のコマにメモを追加します（Enterで確定、Shift+Enterで改行）。</translation>
+        </message>
+        <message>
+            <source>Posting as</source>
+            <translation>投稿者</translation>
+        </message>
+        <message>
+            <source>Reviewer name</source>
+            <translation>レビュー担当者名</translation>
+        </message>
+        <message>
+            <source>Your name</source>
+            <translation>名前</translation>
+        </message>
+        <message>
+            <source>Export PDF…</source>
+            <translation>PDF出力…</translation>
+        </message>
+        <message>
+            <source>Save a Review Notes PDF: each drawn or noted frame with its notes</source>
+            <translation>描き込みやメモがあるコマとそのメモをPDFに保存します。</translation>
+        </message>
+        <message>
+            <source>Export Video…</source>
+            <translation>動画出力…</translation>
+        </message>
+        <message>
+            <source>Save an MP4 with the drawings and notes burned in on their frames</source>
+            <translation>各コマに描き込みとメモを焼き込んだMP4を保存します。</translation>
+        </message>
+        <message>
+            <source>Sorted by frame. Click for newest first.</source>
+            <translation>コマ順で表示中。クリックで新しい順に並べ替えます。</translation>
+        </message>
+        <message>
+            <source>Newest first. Click to sort by frame.</source>
+            <translation>新しい順で表示中。クリックでコマ順に並べ替えます。</translation>
+        </message>
+        <message>
+            <source>Add a note for this frame…</source>
+            <translation>このコマにメモを追加…</translation>
+        </message>
+        <message>
+            <source>Open a clip to add notes</source>
+            <translation>クリップを開くとメモを追加できます</translation>
+        </message>
+        <message>
+            <source>Editing · %1</source>
+            <translation>編集中 · %1</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>保存</translation>
+        </message>
+        <message>
+            <source>Anonymous</source>
+            <translation>匿名</translation>
+        </message>
+        <message>
+            <source>%1  ·  %2
+Click to go to the frame, double-click to edit, right-click for more</source>
+            <translation>%1  ·  %2
+クリックで該当コマに移動、ダブルクリックで編集、右クリックでメニューを表示します。</translation>
+        </message>
+        <message>
+            <source>Open a clip to start reviewing.</source>
+            <translation>クリップを開くとレビューを始められます。</translation>
+        </message>
+        <message>
+            <source>No notes yet!
+Leave the first one below…</source>
+            <translation>メモはまだありません。
+下の欄から追加できます。</translation>
+        </message>
+        <message>
+            <source>No notes match "%1".</source>
+            <translation>「%1」に一致するメモはありません。</translation>
+        </message>
+        <message>
+            <source>No notes on %1 yet.
+Write one below…</source>
+            <translation>%1にはまだメモがありません。
+下の欄から追加できます。</translation>
+        </message>
+        <message>
+            <source>No open notes. Everything is resolved.</source>
+            <translation>未解決のメモはありません。すべて解決済みです。</translation>
+        </message>
+        <message>
+            <source>No resolved notes yet.</source>
+            <translation>解決済みのメモはまだありません。</translation>
+        </message>
+        <message>
+            <source>Go to Frame</source>
+            <translation>該当コマへ移動</translation>
+        </message>
+        <message>
+            <source>Edit</source>
+            <translation>編集</translation>
+        </message>
+        <message>
+            <source>Reopen</source>
+            <translation>未解決に戻す</translation>
+        </message>
+        <message>
+            <source>Mark Resolved</source>
+            <translation>解決済みにする</translation>
+        </message>
+        <message>
+            <source>Copy Note</source>
+            <translation>メモをコピー</translation>
+        </message>
+        <message>
+            <source>Cut Note</source>
+            <translation>メモを切り取り</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>削除</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::PreferencesDialog</name>
+        <message>
+            <source>Preferences</source>
+            <translation>環境設定</translation>
+        </message>
+        <message>
+            <source>Language (restart to apply)</source>
+            <translation>表示言語（再起動後に反映）</translation>
+        </message>
+        <message>
+            <source>Restore window size, position and dock layout on startup</source>
+            <translation>起動時にウィンドウのサイズ・位置とパネル配置を復元する</translation>
+        </message>
+        <message>
+            <source>Reopen last project on startup</source>
+            <translation>起動時に前回のプロジェクトを開く</translation>
+        </message>
+        <message>
+            <source>Files opened by double-click, or sent from Maya or Harmony, always open straight in the player.</source>
+            <translation>ダブルクリックで開いたファイルやMaya・Harmonyから送られたファイルは、常にプレイヤーで直接開きます。</translation>
+        </message>
+        <message>
+            <source>Reset Preferences to Defaults</source>
+            <translation>環境設定を初期値に戻す</translation>
+        </message>
+        <message>
+            <source>General</source>
+            <translation>一般</translation>
+        </message>
+        <message>
+            <source>Audio Scrub</source>
+            <translation>ドラッグ中に音を鳴らす</translation>
+        </message>
+        <message>
+            <source>Frame-Step Audio</source>
+            <translation>コマ送り・コマ戻しで1コマ分の音を鳴らす</translation>
+        </message>
+        <message>
+            <source>Snap to Bookmarks</source>
+            <translation>ブックマークにスナップ</translation>
+        </message>
+        <message>
+            <source>Reverse sound when stepping backward</source>
+            <translation>コマ戻しのときに音を逆再生する</translation>
+        </message>
+        <message>
+            <source> frames</source>
+            <translation> コマ</translation>
+        </message>
+        <message>
+            <source>Still image duration</source>
+            <translation>静止画の表示時間</translation>
+        </message>
+        <message>
+            <source>Image sequence and still rate</source>
+            <translation>連番画像・静止画のフレームレート</translation>
+        </message>
+        <message>
+            <source>Apply to images added from now on. Existing sources keep their own duration and rate (Sources panel → Frame Rate...), so saved bookmarks stay valid.</source>
+            <translation>今後追加する画像に適用します。既存の素材はブックマークの位置を保つため、現在の尺とフレームレートを維持します。個別の変更は素材パネルの［フレームレート］から行えます。</translation>
+        </message>
+        <message>
+            <source>Review</source>
+            <translation>レビュー</translation>
+        </message>
+        <message>
+            <source>Show frame number / seconds + frames</source>
+            <translation>通しコマ数／秒＋コマを表示する</translation>
+        </message>
+        <message>
+            <source>Start at 1</source>
+            <translation>1始まり</translation>
+        </message>
+        <message>
+            <source>Start at 0</source>
+            <translation>0始まり</translation>
+        </message>
+        <message>
+            <source>Bottom right</source>
+            <translation>右下</translation>
+        </message>
+        <message>
+            <source>Bottom left</source>
+            <translation>左下</translation>
+        </message>
+        <message>
+            <source>First frame</source>
+            <translation>開始番号</translation>
+        </message>
+        <message>
+            <source>Display offset</source>
+            <translation>表示オフセット</translation>
+        </message>
+        <message>
+            <source>Position</source>
+            <translation>表示位置</translation>
+        </message>
+        <message>
+            <source>Text size</source>
+            <translation>文字サイズ</translation>
+        </message>
+        <message>
+            <source>At 24 fps, frame 24 reads 024 / 01+00. The offset applies to both numbers. These settings only affect the viewer, including full screen.</source>
+            <translation>24 fpsの24コマ目は「024 / 01+00」と表示します。オフセットは左右の両方に加算します。全画面を含むビューアーだけに表示され、書き出した映像には入りません。</translation>
+        </message>
+        <message>
+            <source>Footage Counter</source>
+            <translation>尺カウンター</translation>
+        </message>
+        <message>
+            <source>Enable local API</source>
+            <translation>ローカルAPIを有効にする</translation>
+        </message>
+        <message>
+            <source>External Control API</source>
+            <translation>外部操作用API</translation>
+        </message>
+        <message>
+            <source>Loopback port</source>
+            <translation>ループバックポート</translation>
+        </message>
+        <message>
+            <source>Status</source>
+            <translation>状態</translation>
+        </message>
+        <message>
+            <source>Localhost only — never exposed to the LAN.</source>
+            <translation>このPC内からのみ接続できます。LANには公開しません。</translation>
+        </message>
+        <message>
+            <source>Integrations</source>
+            <translation>外部連携</translation>
+        </message>
+        <message>
+            <source>Command</source>
+            <translation>コマンド</translation>
+        </message>
+        <message>
+            <source>Current Shortcut</source>
+            <translation>現在のショートカット</translation>
+        </message>
+        <message>
+            <source>Default</source>
+            <translation>標準</translation>
+        </message>
+        <message>
+            <source>Selected command</source>
+            <translation>選択中のコマンド</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>クリア</translation>
+        </message>
+        <message>
+            <source>Reset Selected</source>
+            <translation>選択項目をリセット</translation>
+        </message>
+        <message>
+            <source>Reset All Shortcuts</source>
+            <translation>すべてのショートカットをリセット</translation>
+        </message>
+        <message>
+            <source>Shortcuts</source>
+            <translation>ショートカット</translation>
+        </message>
+        <message>
+            <source>Unassigned</source>
+            <translation>未割り当て</translation>
+        </message>
+        <message>
+            <source>Shortcut Conflict</source>
+            <translation>ショートカットの重複</translation>
+        </message>
+        <message>
+            <source>%1 is already assigned to %2. Replace the existing assignment?</source>
+            <translation>%1 はすでに「%2」に割り当てられています。割り当てを変更しますか？</translation>
+        </message>
+        <message>
+            <source>Reset Preferences</source>
+            <translation>環境設定をリセット</translation>
+        </message>
+        <message>
+            <source>Restore all application preferences and shortcuts to their defaults?</source>
+            <translation>すべての環境設定とショートカットを初期値に戻しますか？</translation>
+        </message>
+        <message>
+            <source>Use hardware decoding for playback (next time a clip opens)</source>
+            <translation>ハードウェアデコードを使う（次にクリップを開いたときから）</translation>
+        </message>
+        <message>
+            <source>Uses D3D11VA on supported Windows systems. Unsupported formats use the CPU. Applies to the main viewer only. Check Media Information for the active decoder.</source>
+            <translation>対応するWindows環境ではD3D11VAを使用し、非対応の形式はCPUで再生します。対象はメインの映像だけです。使用中のデコーダーは［メディア情報］で確認できます。</translation>
+        </message>
+        <message>
+            <source>Preview (frame 24 at 24 fps)</source>
+            <translation>表示例（24 fps の24コマ目）</translation>
+        </message>
+        <message>
+            <source>Preview of the current frame (%1 fps)</source>
+            <translation>現在のコマでプレビュー（%1 fps）</translation>
+        </message>
+        <message>
+            <source>Show the Review Library when the player starts without a file</source>
+            <translation>ファイルを指定せずに起動したときにレビューライブラリを表示する</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ReviewHeaderBar</name>
+        <message>
+            <source>Not reviewed</source>
+            <translation>未確認</translation>
+        </message>
+        <message>
+            <source>In review</source>
+            <translation>確認中</translation>
+        </message>
+        <message>
+            <source>Needs changes</source>
+            <translation>要修正</translation>
+        </message>
+        <message>
+            <source>Approved</source>
+            <translation>承認済み</translation>
+        </message>
+        <message>
+            <source>Review Library (Ctrl+Shift+H)</source>
+            <translation>レビューライブラリ（Ctrl+Shift+H）</translation>
+        </message>
+        <message>
+            <source>Review status of this clip</source>
+            <translation>このクリップのレビュー状況</translation>
+        </message>
+        <message>
+            <source>Review status</source>
+            <translation>レビュー状況</translation>
+        </message>
+        <message>
+            <source>Save project</source>
+            <translation>プロジェクトを保存</translation>
+        </message>
+        <message>
+            <source>Save project as</source>
+            <translation>プロジェクトに名前を付けて保存</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>書き出す</translation>
+        </message>
+        <message>
+            <source>Rename clips from a team list</source>
+            <translation>名簿を使ってクリップ名を変更</translation>
+        </message>
+        <message>
+            <source>Show the clip's folder</source>
+            <translation>クリップのフォルダーを表示</translation>
+        </message>
+        <message>
+            <source>Open the folder holding the clip in the viewer, with the clip selected</source>
+            <translation>表示中のクリップを選択した状態で、保存先フォルダーを開きます。</translation>
+        </message>
+        <message>
+            <source>Open Folder</source>
+            <translation>フォルダーを開く</translation>
+        </message>
+        <message>
+            <source>No clip loaded</source>
+            <translation>クリップなし</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ReviewLibraryPage</name>
+        <message>
+            <source>Review sections</source>
+            <translation>レビューの分類</translation>
+        </message>
+        <message>
+            <source>All Reviews</source>
+            <translation>すべてのレビュー</translation>
+        </message>
+        <message>
+            <source>Starred</source>
+            <translation>お気に入り</translation>
+        </message>
+        <message>
+            <source>Archived</source>
+            <translation>アーカイブ済み</translation>
+        </message>
+        <message>
+            <source>REVIEWS</source>
+            <translation>レビュー</translation>
+        </message>
+        <message>
+            <source>Open Project…</source>
+            <translation>プロジェクトを開く…</translation>
+        </message>
+        <message>
+            <source>Add Existing…</source>
+            <translation>既存のレビューを追加…</translation>
+        </message>
+        <message>
+            <source>List review projects (.atkproj) you already have, without opening them</source>
+            <translation>既存のレビュープロジェクト（.atkproj）を開かずに一覧に追加します。</translation>
+        </message>
+        <message>
+            <source>Open Clips…</source>
+            <translation>クリップを開く…</translation>
+        </message>
+        <message>
+            <source>New Review</source>
+            <translation>新規レビュー</translation>
+        </message>
+        <message>
+            <source>Make a review from a folder of clips</source>
+            <translation>クリップのフォルダーからレビューを作成</translation>
+        </message>
+        <message>
+            <source>Search reviews</source>
+            <translation>レビューを検索</translation>
+        </message>
+        <message>
+            <source>Find reviews by name or folder</source>
+            <translation>名前またはフォルダーでレビューを検索</translation>
+        </message>
+        <message>
+            <source>Sort by Latest</source>
+            <translation>新しい順</translation>
+        </message>
+        <message>
+            <source>Sort by Name</source>
+            <translation>名前順</translation>
+        </message>
+        <message>
+            <source>No reviews yet.
+Click New Review and choose a folder of clips: each clip becomes an item in the review, in the order you choose.
+Already have review projects? Click Add Existing to list them.</source>
+            <translation>レビューはまだありません。
+［新規レビュー］からクリップのフォルダーを選ぶと、指定した順にクリップを登録できます。
+既存のプロジェクトは［既存のレビューを追加］から一覧に追加できます。</translation>
+        </message>
+        <message>
+            <source>No reviews match "%1".</source>
+            <translation>「%1」に一致するレビューはありません。</translation>
+        </message>
+        <message>
+            <source>No starred reviews. Star a review to keep it here.</source>
+            <translation>お気に入りはまだありません。星を付けたレビューがここに表示されます。</translation>
+        </message>
+        <message>
+            <source>Nothing archived.</source>
+            <translation>アーカイブしたレビューはありません。</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n clip(s)</source>
+            <translation>
+                <numerusform>クリップ%n本</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>opened %1</source>
+            <translation>最終表示 %1</translation>
+        </message>
+        <message>
+            <source>Unstar</source>
+            <translation>お気に入りから外す</translation>
+        </message>
+        <message>
+            <source>Star</source>
+            <translation>お気に入りに追加</translation>
+        </message>
+        <message>
+            <source>More</source>
+            <translation>その他</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>未解決</translation>
+        </message>
+        <message>
+            <source>Show Folder</source>
+            <translation>フォルダーを表示</translation>
+        </message>
+        <message>
+            <source>Move Out of Archive</source>
+            <translation>アーカイブから戻す</translation>
+        </message>
+        <message>
+            <source>Archive</source>
+            <translation>アーカイブ</translation>
+        </message>
+        <message>
+            <source>Remove from Library…</source>
+            <translation>ライブラリから削除…</translation>
+        </message>
+        <message>
+            <source>Remove Review</source>
+            <translation>レビューを削除</translation>
+        </message>
+        <message>
+            <source>Remove "%1" from the library?
+
+The clips and the review's project file stay where they are; you can open the project again later.</source>
+            <translation>「%1」をライブラリから削除しますか？
+
+クリップとプロジェクトファイルは元の場所に残ります。後から再びプロジェクトを開けます。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ReviewNotesDialog</name>
+        <message>
+            <source>Export Notes PDF</source>
+            <translation>メモをPDFに書き出す</translation>
+        </message>
+        <message>
+            <source>Output</source>
+            <translation>出力</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>参照…</translation>
+        </message>
+        <message>
+            <source>Save to</source>
+            <translation>保存先</translation>
+        </message>
+        <message>
+            <source>A4</source>
+            <translation>A4</translation>
+        </message>
+        <message>
+            <source>US Letter</source>
+            <translation>USレター</translation>
+        </message>
+        <message>
+            <source>Paper</source>
+            <translation>用紙</translation>
+        </message>
+        <message>
+            <source>Content</source>
+            <translation>内容</translation>
+        </message>
+        <message>
+            <source>Include text notes</source>
+            <translation>テキストメモを含める</translation>
+        </message>
+        <message>
+            <source>Off: only the pictures with their drawings, each captioned with its frame and timecode. Frames with notes but no drawings are left out.</source>
+            <translation>オフにすると、描き込みのある絵にコマ番号とタイムコードを付けて出力します。メモだけのコマは除きます。</translation>
+        </message>
+        <message>
+            <source>Include resolved notes</source>
+            <translation>解決済みのメモを含める</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
+            <translation>ビューアーのトレース用紙と同じように、描き込みの下の映像を薄くします。</translation>
+        </message>
+        <message>
+            <source>Tracing paper</source>
+            <translation>トレース用紙</translation>
+        </message>
+        <message>
+            <source>Open the PDF when it is done</source>
+            <translation>完了後にPDFを開く</translation>
+        </message>
+        <message>
+            <source>Export PDF</source>
+            <translation>PDFを書き出す</translation>
+        </message>
+        <message>
+            <source>Export Review Notes</source>
+            <translation>レビューメモを書き出す</translation>
+        </message>
+        <message>
+            <source>PDF Document (*.pdf)</source>
+            <translation>PDF文書 (*.pdf)</translation>
+        </message>
+        <message>
+            <source>No frames have drawings or notes yet.</source>
+            <translation>描き込みやメモがあるコマはまだありません。</translation>
+        </message>
+        <message>
+            <source>No frames have drawings yet.</source>
+            <translation>描き込みのあるコマはまだありません。</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n frame(s) will be listed.</source>
+            <translation>
+                <numerusform>%nコマを掲載します。</numerusform>
+            </translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::SourcesPanel</name>
+        <message>
+            <source>PLAYLIST</source>
+            <translation>プレイリスト</translation>
+        </message>
+        <message>
+            <source>Show category</source>
+            <translation>カテゴリを表示</translation>
+        </message>
+        <message>
+            <source>Show the clips in one category, or all of them</source>
+            <translation>カテゴリを指定して絞り込むか、すべてのクリップを表示します。</translation>
+        </message>
+        <message>
+            <source>Playlist</source>
+            <translation>プレイリスト</translation>
+        </message>
+        <message>
+            <source>Drop clips here to add them</source>
+            <translation>ここにクリップをドロップして追加</translation>
+        </message>
+        <message>
+            <source>Add media to playlist</source>
+            <translation>プレイリストにメディアを追加</translation>
+        </message>
+        <message>
+            <source>Remove selected playlist item</source>
+            <translation>選択した項目をプレイリストから削除</translation>
+        </message>
+        <message>
+            <source>Move selected item up</source>
+            <translation>選択した項目を上へ移動</translation>
+        </message>
+        <message>
+            <source>Move selected item down</source>
+            <translation>選択した項目を下へ移動</translation>
+        </message>
+        <message>
+            <source>Arrange the playlist: move several clips at once, sort by name, date or length, and file clips under categories</source>
+            <translation>複数クリップの移動、名前・日時・尺での並べ替え、カテゴリへの分類ができます。</translation>
+        </message>
+        <message>
+            <source>No clips in playlist.
+Drop clips here, or click + to add media.</source>
+            <translation>クリップがありません。
+ここにドロップするか、＋で追加してください。</translation>
+        </message>
+        <message>
+            <source>Activate</source>
+            <translation>このクリップを開く</translation>
+        </message>
+        <message>
+            <source>Relink Media...</source>
+            <translation>メディアを再リンク…</translation>
+        </message>
+        <message>
+            <source>Frame Rate...</source>
+            <translation>フレームレート…</translation>
+        </message>
+        <message>
+            <source>Category</source>
+            <translation>カテゴリ</translation>
+        </message>
+        <message>
+            <source>None</source>
+            <translation>なし</translation>
+        </message>
+        <message>
+            <source>New Category…</source>
+            <translation>新規カテゴリ…</translation>
+        </message>
+        <message>
+            <source>Arrange Playlist…</source>
+            <translation>プレイリストを並べ替え…</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>削除</translation>
+        </message>
+        <message>
+            <source>New Category</source>
+            <translation>新規カテゴリ</translation>
+        </message>
+        <message>
+            <source>Category name:</source>
+            <translation>カテゴリ名</translation>
+        </message>
+        <message>
+            <source>Unknown</source>
+            <translation>不明</translation>
+        </message>
+        <message>
+            <source>Probing…</source>
+            <translation>調べています…</translation>
+        </message>
+        <message>
+            <source>Missing</source>
+            <translation>リンク切れ</translation>
+        </message>
+        <message>
+            <source>Unreadable</source>
+            <translation>読み込み不可</translation>
+        </message>
+        <message>
+            <source>All categories</source>
+            <translation>すべてのカテゴリ</translation>
+        </message>
+        <message>
+            <source>No category</source>
+            <translation>未分類</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::StatusInfoBar</name>
+        <message>
+            <source>FRAME</source>
+            <translation>コマ</translation>
+        </message>
+        <message>
+            <source>TIMECODE</source>
+            <translation>タイムコード</translation>
+        </message>
+        <message>
+            <source>FPS</source>
+            <translation>FPS</translation>
+        </message>
+        <message>
+            <source>MEDIA</source>
+            <translation>素材</translation>
+        </message>
+        <message>
+            <source>no media</source>
+            <translation>素材なし</translation>
+        </message>
+        <message>
+            <source>NO MEDIA — placeholder values</source>
+            <translation>素材なし（仮の値）</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::TimelineRangeSlider</name>
+        <message>
+            <source>Drag handles to resize the review range. Drag centre to pan. Double-click to show the full clip.</source>
+            <translation>両端をドラッグするとレビュー範囲を変更できます。中央をドラッグして範囲を移動、ダブルクリックでクリップ全体を表示します。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::TimelineWidget</name>
+        <message>
+            <source>Frames</source>
+            <translation>コマ数</translation>
+        </message>
+        <message>
+            <source>Frame</source>
+            <translation>コマ</translation>
+        </message>
+        <message>
+            <source>Notes or drawings on this frame.
+Drag to move them to another frame; hold Ctrl to copy.
+Shift+drag across the timeline to select several markers and move them together.</source>
+            <translation>このコマにはメモまたは描き込みがあります。
+ドラッグで他のコマに移動、Ctrlを押しながらドラッグでコピーします。
+タイムライン上でShiftを押しながらドラッグすると、複数のマーカーを選んでまとめて移動できます。</translation>
+        </message>
+        <message>
+            <source>Notes or drawings on this frame. Click to go there.
+Turn on Drag Markers to move them to another frame.
+Shift+drag across the timeline to select several markers and move them together.</source>
+            <translation>このコマにはメモまたは描き込みがあります。クリックすると移動します。
+他のコマに移すには［マーカーをドラッグして移動］をオンにしてください。
+タイムライン上でShiftを押しながらドラッグすると、複数のマーカーを選んでまとめて移動できます。</translation>
+        </message>
+        <message>
+            <source>1 marker</source>
+            <translation>マーカー1個</translation>
+        </message>
+        <message>
+            <source>%1 markers</source>
+            <translation>マーカー%1個</translation>
+        </message>
+        <message>
+            <source>Copy %1 %2</source>
+            <translation>%1をコピー %2</translation>
+        </message>
+        <message>
+            <source>Move %1 %2</source>
+            <translation>%1を移動 %2</translation>
+        </message>
+        <message>
+            <source>Copy to %1</source>
+            <translation>%1にコピー</translation>
+        </message>
+        <message>
+            <source>Move to %1</source>
+            <translation>%1に移動</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::TransportControls</name>
+        <message>
+            <source>Draw on frame: show the drawing tools</source>
+            <translation>コマに描き込むためのツールを表示します。</translation>
+        </message>
+        <message>
+            <source>Set in point</source>
+            <translation>イン点を設定</translation>
+        </message>
+        <message>
+            <source>Set out point</source>
+            <translation>アウト点を設定</translation>
+        </message>
+        <message>
+            <source>Loop. The arrow chooses: play through the playlist, stop after each clip, loop this clip or loop the whole playlist.</source>
+            <translation>ループ再生を切り替えます。矢印から連続再生、クリップごとに停止、現在のクリップのループ、リスト全体のループを選べます。</translation>
+        </message>
+        <message>
+            <source>Loop off</source>
+            <translation>ループ再生オフ</translation>
+        </message>
+        <message>
+            <source>Loop on</source>
+            <translation>ループ再生オン</translation>
+        </message>
+        <message>
+            <source>Playback speed</source>
+            <translation>再生速度</translation>
+        </message>
+        <message>
+            <source>Jump to first frame</source>
+            <translation>先頭のコマへ移動</translation>
+        </message>
+        <message>
+            <source>Previous frame</source>
+            <translation>コマ戻し</translation>
+        </message>
+        <message>
+            <source>Skip back 10 seconds</source>
+            <translation>10秒戻る</translation>
+        </message>
+        <message>
+            <source>Play</source>
+            <translation>再生</translation>
+        </message>
+        <message>
+            <source>Next frame</source>
+            <translation>コマ送り</translation>
+        </message>
+        <message>
+            <source>Skip forward 10 seconds</source>
+            <translation>10秒進む</translation>
+        </message>
+        <message>
+            <source>Jump to last frame</source>
+            <translation>最後のコマへ移動</translation>
+        </message>
+        <message>
+            <source>Hold drawings until the next drawing. The arrow chooses whether drawing on a held frame adds to the held drawing or starts a new one.</source>
+            <translation>次の描き込みがあるコマまで描き込みを表示します。矢印から、表示中の絵に描き足すか、新しく描き始めるかを選べます。</translation>
+        </message>
+        <message>
+            <source>Hold drawings</source>
+            <translation>描き込みの継続表示</translation>
+        </message>
+        <message>
+            <source>Drag markers: move a frame's notes and drawings by dragging its marker under the timeline</source>
+            <translation>タイムライン下のマーカーをドラッグして、そのコマのメモと描き込みを移動します。</translation>
+        </message>
+        <message>
+            <source>Flip canvas</source>
+            <translation>左右反転</translation>
+        </message>
+        <message>
+            <source>Show drawings</source>
+            <translation>描き込みを表示</translation>
+        </message>
+        <message>
+            <source>Zoom</source>
+            <translation>ズーム</translation>
+        </message>
+        <message>
+            <source>Change the zoom level</source>
+            <translation>表示倍率を変更</translation>
+        </message>
+        <message>
+            <source>%1%</source>
+            <translation>%1%</translation>
+        </message>
+        <message>
+            <source>Fit</source>
+            <translation>全体</translation>
+        </message>
+        <message>
+            <source>Fit the picture to the viewer</source>
+            <translation>映像をビューアーに合わせる</translation>
+        </message>
+        <message>
+            <source>Video full screen</source>
+            <translation>映像を全画面表示</translation>
+        </message>
+        <message>
+            <source>Cinema mode</source>
+            <translation>シネマモード</translation>
+        </message>
+        <message>
+            <source>Preferences</source>
+            <translation>環境設定</translation>
+        </message>
+        <message>
+            <source>Volume</source>
+            <translation>音量</translation>
+        </message>
+        <message>
+            <source>Volume level</source>
+            <translation>音量レベル</translation>
+        </message>
+        <message>
+            <source>1x</source>
+            <translation>1倍</translation>
+        </message>
+        <message>
+            <source>%1x</source>
+            <translation>%1倍</translation>
+        </message>
+        <message>
+            <source>%1fps</source>
+            <translation>%1 fps</translation>
+        </message>
+        <message>
+            <source>Playback speed: normal</source>
+            <translation>再生速度は標準です</translation>
+        </message>
+        <message>
+            <source>Playback speed: %1x of normal, without sound</source>
+            <translation>再生速度は標準の%1倍です。音声は再生されません。</translation>
+        </message>
+        <message>
+            <source>%1x  (%2)</source>
+            <translation>%1倍（%2）</translation>
+        </message>
+        <message>
+            <source>Volume (Muted)</source>
+            <translation>音量（ミュート中）</translation>
+        </message>
+        <message>
+            <source>Pause</source>
+            <translation>一時停止</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::UserGuideWindow</name>
+        <message>
+            <source>User Guide (Japanese) — %1</source>
+            <translation>操作マニュアル — %1</translation>
+        </message>
+        <message>
+            <source>Show or hide contents</source>
+            <translation>目次を表示／非表示</translation>
+        </message>
+        <message>
+            <source>Contents</source>
+            <translation>目次</translation>
+        </message>
+        <message>
+            <source>Search the guide</source>
+            <translation>マニュアル内を検索</translation>
+        </message>
+        <message>
+            <source>Search the guide  (Ctrl+F)</source>
+            <translation>マニュアル内を検索  (Ctrl+F)</translation>
+        </message>
+        <message>
+            <source>Previous match (Shift+F3)</source>
+            <translation>前の検索結果 (Shift+F3)</translation>
+        </message>
+        <message>
+            <source>Next match (F3)</source>
+            <translation>次の検索結果 (F3)</translation>
+        </message>
+        <message>
+            <source>Smaller text (Ctrl+-)</source>
+            <translation>文字を小さくする (Ctrl+-)</translation>
+        </message>
+        <message>
+            <source>Reset text size (Ctrl+0)</source>
+            <translation>文字の大きさを戻す (Ctrl+0)</translation>
+        </message>
+        <message>
+            <source>Larger text (Ctrl++)</source>
+            <translation>文字を大きくする (Ctrl++)</translation>
+        </message>
+        <message>
+            <source>User Guide (Japanese)</source>
+            <translation>操作マニュアル</translation>
+        </message>
+        <message>
+            <source>Could not load the embedded guide.</source>
+            <translation>操作マニュアルを読み込めませんでした。</translation>
+        </message>
+        <message>
+            <source>No matches</source>
+            <translation>該当なし</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ViewerWidget</name>
+        <message>
+            <source>ATK PLAYER</source>
+            <translation>ATK PLAYER</translation>
+        </message>
+        <message>
+            <source>Loading media...</source>
+            <translation>メディアを読み込み中…</translation>
+        </message>
+        <message>
+            <source>Could not open media</source>
+            <translation>メディアを開けませんでした</translation>
+        </message>
+        <message>
+            <source>FLIPPED H</source>
+            <translation>左右反転中</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::WelcomeDialog</name>
+        <message>
+            <source>Get Started</source>
+            <translation>使い始める</translation>
+        </message>
+        <message>
+            <source>Welcome to %1</source>
+            <translation>%1 へようこそ</translation>
+        </message>
+        <message>
+            <source>Unofficial Japanese edition</source>
+            <translation>非公式の日本語改修版</translation>
+        </message>
+        <message>
+            <source>Open a clip to check the picture and sound one frame at a time.</source>
+            <translation>動画を開いて、絵と音を1コマずつ確認できます。</translation>
+        </message>
+        <message>
+            <source>Open media</source>
+            <translation>素材を開く</translation>
+        </message>
+        <message>
+            <source>Step back or forward with one frame of audio</source>
+            <translation>コマ戻し・コマ送りで移動先の1コマ分の音を聞く</translation>
+        </message>
+        <message>
+            <source>Show or hide the footage counter</source>
+            <translation>尺カウンターの表示を切り替える</translation>
+        </message>
+        <message>
+            <source>Change language, audio and counter settings</source>
+            <translation>表示言語・音声・尺カウンターを設定する</translation>
+        </message>
+        <message>
+            <source>Original ATK Player © 2026 David Shepstone  ·  MIT
+JP modifications © 2026 stechdrive  ·  MIT</source>
+            <translation>原作　ATK Player © 2026 David Shepstone  ·  MIT
+改修　ATK Player JP © 2026 stechdrive  ·  MIT</translation>
+        </message>
+        <message>
+            <source>Licenses</source>
+            <translation>ライセンス</translation>
+        </message>
+    </context>
+</TS>

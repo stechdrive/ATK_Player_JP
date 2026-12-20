@@ -33,22 +33,19 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+      - name: Cache pinned Qt archives
+        uses: actions/cache@v4
         with:
-          version: '6.9.3'
-          host: windows
-          target: desktop
-          arch: win64_msvc2022_64
-          # Multimedia is not part of the base package and is required for
-          # audio output.
-          modules: qtmultimedia
-          cache: true
+          path: build/qt-archives
+          key: qt-msvc-x64-${{ hashFiles('packaging/windows/prepare-qt.ps1') }}
 
-      # install-qt-action exports QT_ROOT_DIR; the presets read QT_ROOT.
-      - name: Point the build at the installed Qt
+      - name: Prepare Qt 6.12.1 for MSVC x64
         shell: pwsh
-        run: echo "QT_ROOT=$env:QT_ROOT_DIR" >> $env:GITHUB_ENV
+        run: |
+          $kit = Join-Path $env:RUNNER_TEMP 'atk-qt'
+          ./packaging/windows/prepare-qt.ps1 -Destination $kit
+          "QT_ROOT=$kit" >> $env:GITHUB_ENV
+          "$kit/bin" >> $env:GITHUB_PATH
 
       - name: Set up MSVC environment
         uses: ilammy/msvc-dev-cmd@v1
@@ -67,7 +64,7 @@ jobs:
       # the baseline from the pinned commit while taking port files and the
       # version database from the checked-out tree. With the runner's tree at a
       # different commit those disagree, and the install fails with "no version
-      # database entry for ffmpeg at 9.0.1#1". Checking out the pinned commit
+      # database entry for ffmpeg at 9.1#3". Checking out the pinned commit
       # makes both come from the same place, and makes CI match exactly what
       # docs/BUILDING.md tells a developer to set up.
       #

@@ -5,7 +5,7 @@
   "description": "Cross-platform animation playback and review application",
   "homepage": "https://github.com/dshepstone/ATK_Player",
   "license": "MIT",
-  "builtin-baseline": "45f9f39362a4c52e2b1fbe57b7e649db7f3d96d4",
+  "builtin-baseline": "8d16c216d5f23070cd9c384273e9d917e35d1835",
   "dependencies": [
     {
       "name": "ffmpeg",
@@ -36,10 +36,10 @@
     "                        decode. Not shipped with the application.",
     "  zlib               -- inflate/deflate for PNG, APNG, EXR and deflate-TIFF",
     "                        still images. zlib is under the permissive zlib",
-    "                        license; its zlib1.dll ships beside the FFmpeg DLLs.",
+    "                        license; its libz.dll ships beside the FFmpeg DLLs.",
     "",
-    "default-features is false on purpose: the port would otherwise also build",
-    "avdevice and avfilter, which ATK Player does not use.",
+    "The player uses five shared FFmpeg libraries. avdevice, avfilter and the",
+    "command-line utilities are for tests only and are not deployed.",
     "",
     "GPL and nonfree features (gpl, all-gpl, nonfree, all-nonfree, x264, x265,",
     "fdk-aac) are deliberately NOT enabled. ATK Player relies on FFmpeg's",

@@ -1,5 +1,7 @@
 #include "media/PlaylistProbeWorker.h"
 
+#include <QCoreApplication>
+
 #include "media/MediaDecoder.h"
 
 #include <QFileInfo>
@@ -12,7 +14,7 @@ void PlaylistProbeWorker::probe(const QUuid& sourceId, const QString& path, quin
                                 const ImageSourceOptions& still)
 {
     if (!imageSourceExists(path, still)) {
-        emit probeFinished(sourceId, path, token, {}, QStringLiteral("Media file is missing."), true);
+        emit probeFinished(sourceId, path, token, {}, QCoreApplication::translate("PlaylistProbeWorker", "Media file is missing."), true);
         return;
     }
     MediaDecoder decoder;

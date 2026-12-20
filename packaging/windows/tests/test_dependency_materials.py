@@ -1,5 +1,8 @@
 """Regression checks for notice/source delivery failure cases."""
 import importlib.util
+import hashlib
+import json
+import xml.etree.ElementTree as ET
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,6 +17,89 @@ spec.loader.exec_module(materials)
 
 
 class DependencyMaterialsTests(unittest.TestCase):
+    def test_runtime_only_keeps_application_and_installer_out(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            (repo / "build").mkdir()
+            (repo / "vcpkg.json").write_bytes((materials.REPO / "vcpkg.json").read_bytes())
+            args = argparse.Namespace(runtime_only=True, qt_root=repo, ffmpeg_runtime=repo,
+                                      output=repo / "build/materials", cache=repo / "build/cache")
+            def stub_fetch(record, cache):
+                self.assertFalse(record["name"].startswith("wix-"))
+                path = cache / record["name"]
+                if path.suffix == ".zip":
+                    materials.zip_files(path, {"build.cmake": b"port"})
+                return path
+            with mock.patch.object(materials, "REPO", repo), \
+                    mock.patch.object(materials, "fetch", side_effect=stub_fetch), \
+                    mock.patch.object(materials, "qt_materials") as qt, \
+                    mock.patch.object(materials, "ffmpeg_materials") as ffmpeg, \
+                    mock.patch.object(materials.subprocess, "check_output") as git:
+                materials.prepare(args)
+                git.assert_not_called()
+                self.assertEqual(qt.call_count, 3)
+                ffmpeg.assert_called_once()
+            files = {p.name for p in args.output.rglob("*") if p.is_file()}
+            self.assertIn("vcpkg-build-source.zip", files)
+            self.assertNotIn("ATK-Player-source.zip", files)
+            self.assertFalse(any("wix" in name.lower() for name in files))
+            sums = (args.output / "SHA256SUMS.txt").read_text().splitlines()
+            self.assertEqual(len(sums), len(files) - 1)
+            for record in sums:
+                digest, name = record.split("  ", 1)
+                self.assertEqual(digest, materials.sha256(args.output / name))
+
+    def test_embedded_qt_translation_requires_matching_bsd_inventory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name in ("translations", "sbom", "out"):
+                (root / name).mkdir()
+            catalog = root / "translations/qtbase_ja.qm"
+            catalog.write_bytes(b"Japanese catalog fixture")
+            entry = {"fileName": "./translations/qtbase_ja.qm",
+                     "copyrightText": "Copyright (C) The Qt Company Ltd. and other contributors.",
+                     "licenseConcluded": "LicenseRef-Qt-Commercial OR BSD-3-Clause",
+                     "checksums": [{"algorithm": "SHA1", "checksumValue": hashlib.sha1(catalog.read_bytes()).hexdigest()}]}
+            sbom = root / "sbom/qttranslations-6.12.1.spdx.json"
+            sbom.write_text(json.dumps({"files": [entry]}), encoding="utf-8")
+            materials.qt_translation_materials(root, root / "out")
+            self.assertEqual((root / "out" / sbom.name).read_bytes(), sbom.read_bytes())
+            entry["licenseConcluded"] = "LicenseRef-Qt-Commercial"
+            sbom.write_text(json.dumps({"files": [entry]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "license"):
+                materials.qt_translation_materials(root, root / "out")
+            catalog.write_bytes(b"different catalog")
+            with self.assertRaisesRegex(ValueError, "inventory"):
+                materials.qt_translation_materials(root, root / "out")
+
+    def test_installer_snapshot_includes_reviewed_jp_inputs_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            (repo / "translations").mkdir()
+            (repo / "LICENSE").write_bytes(b"tracked")
+            (repo / "translations/atk_ja.ts").write_bytes(b"reviewed")
+            (repo / "translations/private.ts").write_bytes(b"private")
+            with mock.patch.object(materials, "REPO", repo), \
+                    mock.patch.object(materials.subprocess, "check_output", return_value=b"LICENSE\0"):
+                self.assertEqual(materials.application_sources(),
+                                 {"LICENSE": b"tracked", "translations/atk_ja.ts": b"reviewed"})
+
+    def test_jp_edition_credits_and_upgrade_identity(self):
+        package = ET.parse(materials.HERE / "Package.wxs").getroot().find("{*}Package")
+        self.assertEqual(package.get("Name"), "ATK Player JP")
+        self.assertEqual(package.get("Manufacturer"), "stechdrive")
+        self.assertNotEqual(package.get("UpgradeCode"), "{6E41AAE8-13C4-4D46-AB5B-7F04E92E9B76}")
+        verifier = (materials.HERE / "verify-installer.ps1").read_text(encoding="utf-8")
+        self.assertIn(package.get("UpgradeCode"), verifier)
+        keys = {e.get("Key") for e in package.iterfind(".//{*}RegistryValue")}
+        self.assertNotIn(".atkproj", keys)
+        self.assertIn(r".atkproj\OpenWithProgids", keys)
+        for path in [materials.REPO / "LICENSE", materials.HERE / "assets/License.rtf",
+                     materials.HERE / "THIRD_PARTY_NOTICES.txt"]:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("Copyright (c) 2026 David Shepstone", text)
+            self.assertIn("Copyright (c) 2026 stechdrive (ATK Player JP modifications)", text)
+
     def test_regeneration_removes_stale_materials(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

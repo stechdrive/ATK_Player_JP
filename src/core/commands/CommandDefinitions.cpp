@@ -121,6 +121,7 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::ZoomFit,            "view.zoomFit",          QT_TRANSLATE_NOOP("Command", "Viewer Fit"),           C::View,     "Ctrl+0",       false },
     CommandDefinition{ CommandId::ZoomActualSize,     "view.zoomActualSize",   QT_TRANSLATE_NOOP("Command", "Viewer 100%"),          C::View,     "Ctrl+1",       false },
     CommandDefinition{ CommandId::FlipHorizontal,     "view.flipHorizontal",   QT_TRANSLATE_NOOP("Command", "Flip Horizontal"),      C::View,     "H",            true  },
+    CommandDefinition{ CommandId::ToggleFootageCounter, "view.footageCounter", QT_TRANSLATE_NOOP("Command", "Footage Counter"), C::View, "F7", true },
     CommandDefinition{ CommandId::MediaInformation,  "view.mediaInformation", QT_TRANSLATE_NOOP("Command", "Media Information..."), C::View, nullptr, false },
     CommandDefinition{ CommandId::ToggleFullScreen,   "view.toggleFullScreen", QT_TRANSLATE_NOOP("Command", "Full Screen Application"), C::View,  "F11",          true  },
     CommandDefinition{ CommandId::ToggleVideoFullScreen,"view.toggleVideoFullScreen",QT_TRANSLATE_NOOP("Command", "Video Full Screen"), C::View, "Ctrl+Shift+F", true },
@@ -142,8 +143,9 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::TimelineZoomFit,    "view.timelineZoomFit",  QT_TRANSLATE_NOOP("Command", "Fit Entire Timeline"), C::View,     "F",            false },
 
     // Help
-    CommandDefinition{ CommandId::ShowWelcome,        "help.welcome",          QT_TRANSLATE_NOOP("Command", "Welcome to ATK Player"), C::Help,    nullptr,        false },
-    CommandDefinition{ CommandId::About,              "help.about",            QT_TRANSLATE_NOOP("Command", "About ATK Player"),     C::Help,     nullptr,        false },
+    CommandDefinition{ CommandId::UserGuide,          "help.userGuide",        QT_TRANSLATE_NOOP("Command", "User Guide (Japanese)"), C::Help,     "F1",           false },
+    CommandDefinition{ CommandId::ShowWelcome,        "help.welcome",          QT_TRANSLATE_NOOP("Command", "Welcome to ATK Player JP"), C::Help,    nullptr,        false },
+    CommandDefinition{ CommandId::About,              "help.about",            QT_TRANSLATE_NOOP("Command", "About ATK Player JP"),     C::Help,     nullptr,        false },
 };
 
 } // namespace

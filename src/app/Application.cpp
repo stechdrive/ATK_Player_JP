@@ -4,9 +4,13 @@
 #include "media/MediaLibraryInfo.h"
 #include "core/Version.h"
 #include "ui/Theme.h"
+#include "ui/ApplicationSettings.h"
 #include "ui/IconProvider.h"
 #include "ui/Resources.h"
 
+#include <QDir>
+#include <QFileInfo>
+#include <QMessageBox>
 
 namespace atk::app {
 
@@ -20,22 +24,37 @@ Application::~Application() = default;
 bool Application::initialize()
 {
     ui::ensureResourcesInitialized();
-    // Identity first: QStandardPaths derives the settings and data directories
-    // from these, and PlatformInfo::applicationDataDirectory() is consulted by
-    // the logging banner immediately afterwards.
+    // Keep the installed edition's existing identity and settings paths.
     setApplicationName(QString::fromLatin1(version::kApplicationName));
+    setApplicationDisplayName(QString::fromLatin1(version::kDisplayName));
     setApplicationVersion(versionString());
     setOrganizationName(QString::fromLatin1(version::kOrganizationName));
     setOrganizationDomain(QString::fromLatin1(version::kOrganizationDomain));
     setWindowIcon(ui::icons::applicationIcon());
 
     log::initialize();
+    m_settingsIniPath = ui::ApplicationSettings::portableIniPath(applicationDirPath());
+    const auto language = m_settingsIniPath.isEmpty()
+        ? ui::ApplicationSettings().language()
+        : ui::ApplicationSettings(m_settingsIniPath).language();
+    if (!m_language.install(language))
+        qCWarning(log::app) << "Japanese catalog unavailable, using English";
+
+    if (!m_settingsIniPath.isEmpty()
+        && !ui::ApplicationSettings::preparePortableStorage(m_settingsIniPath)) {
+        // Do not silently fall back to the host PC's registry or user profile.
+        QMessageBox::critical(nullptr, applicationDisplayName(),
+            tr("Cannot write portable settings in this folder.\n%1\n\n"
+               "Extract the entire folder to a writable location and start the player again.")
+                .arg(QDir::toNativeSeparators(QFileInfo(m_settingsIniPath).absolutePath())));
+        return false;
+    }
 
     qCInfo(log::media).noquote() << "FFmpeg:" << media::libraryVersionSummary();
 
     parseArguments();
 
-    setStyleSheet(ui::theme::styleSheet());
+    setStyleSheet(ui::theme::styleSheet(language == QLatin1String("ja")));
 
     qCInfo(log::app) << "Application initialised";
     return true;

@@ -4,8 +4,6 @@ param(
     # "Windows Release Package" workflow artifact). Defaults to the build
     # output for the version in CMakeLists.txt.
     [string]$MsiPath,
-    # Shown in INSTALL.txt: the releases this one installs over in place.
-    [string]$UpgradesFrom = "0.6.0, 0.5.9, 0.5.8, 0.5.7, 0.5.6, 0.5.5, 0.5.4, 0.5.3, 0.5.2, 0.5.1, 0.5.0, 0.4.x or 0.3.0",
     # Optional GitHub release text with {{ZIP_SHA256}} and {{MSI_SHA256}}
     # placeholders; a filled copy is written beside the ZIP.
     [string]$ReleaseBodyTemplate,
@@ -52,7 +50,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination (Join-Path $
 Copy-Item -LiteralPath (Join-Path $repoRoot "packaging/windows/THIRD_PARTY_NOTICES.txt") `
     -Destination (Join-Path $staging "THIRD_PARTY_NOTICES.txt")
 
-$title = "ATK Player $version for Windows"
+$title = "ATK Player JP $version for Windows"
 $install = @"
 $title
 $('=' * $title.Length)
@@ -63,15 +61,14 @@ Install
 2. Open the extracted folder and double-click $msiName.
 3. Follow the setup wizard.
 
-Launch ATK Player from the Start Menu, or tick "Launch ATK Player" at the
-end of setup. Installing over $UpgradesFrom upgrades in place and keeps your
-preferences, projects and media.
+Launch ATK Player JP from the Start Menu or at the end of setup.
+The unofficial JP edition installs separately from ATK Player. Both editions
+use the same player preferences. Choose Open With to select a project handler.
 
 Windows warning
 ---------------
-This build is not code-signed yet. If Windows shows "Windows protected your
-PC", click More info > Run anyway. Or right-click the MSI > Properties >
-tick Unblock > OK, then run it.
+Check the publisher and SHA-256 against a trusted copy before running the
+installer. Follow your organization's policy for unsigned software.
 
 Requirements
 ------------
@@ -86,8 +83,9 @@ In PowerShell, in this folder:
 Expected:
   $msiHash
 
-Licences: LICENSE.txt (ATK Player, MIT) and THIRD_PARTY_NOTICES.txt.
-Source: https://github.com/dshepstone/ATK_Player
+Original ATK Player by David Shepstone, JP modifications by stechdrive.
+Licences: LICENSE.txt (MIT) and THIRD_PARTY_NOTICES.txt.
+Original project: https://github.com/dshepstone/ATK_Player
 "@
 # Byte for byte as in earlier releases (LF lines, a final CRLF from Windows'
 # Set-Content), whatever line endings this script was checked out with.

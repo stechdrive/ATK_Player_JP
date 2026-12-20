@@ -3,6 +3,7 @@
 #include <QRegularExpression>
 
 #include <cmath>
+#include <limits>
 
 namespace atk::timeline::timecode {
 namespace {
@@ -42,6 +43,22 @@ QString fromFrame(int64_t frame, media::FrameRate rate)
         .arg(minutes, 2, 10, QLatin1Char('0'))
         .arg(seconds, 2, 10, QLatin1Char('0'))
         .arg(frames,  2, 10, QLatin1Char('0'));
+}
+
+QString footage(int64_t frameIndex, media::FrameRate rate, bool oneBased, int offset)
+{
+    if (frameIndex < 0 || !rate.isValid()) return {};
+    const int fps = nominalFramesPerSecond(rate);
+    const int64_t shift = int64_t(offset) + (oneBased ? 1 : 0);
+    if (fps <= 0 || (shift > 0 && frameIndex > std::numeric_limits<int64_t>::max() - shift)) return {};
+    const int64_t count = frameIndex + shift;
+    const auto magnitude = count < 0 ? -count : count;
+    const auto sign = count < 0 ? QStringLiteral("-") : QString();
+    return QStringLiteral("%1%2 / %1%3+%4")
+        .arg(sign)
+        .arg(magnitude, 3, 10, QLatin1Char('0'))
+        .arg(magnitude / fps, 2, 10, QLatin1Char('0'))
+        .arg(magnitude % fps, 2, 10, QLatin1Char('0'));
 }
 
 int64_t toFrame(const QString& text, media::FrameRate rate)

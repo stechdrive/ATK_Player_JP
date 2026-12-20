@@ -81,11 +81,11 @@ public:
 public slots:
     /// `still` is the hold to synthesize when `filePath` is a still image.
     void openMedia(const QString& filePath, quint64 sourceGeneration,
-                   const atk::media::ImageSourceOptions& still = {});
+                   const atk::media::ImageSourceOptions& still = {}, bool preferHardware = false);
     void closeMedia();
 
     /// Decodes and emits exactly this frame. Used by stepping and seeking.
-    void requestFrame(qint64 frameIndex, quint64 requestGeneration);
+    void requestFrame(qint64 frameIndex, quint64 requestGeneration, bool keepHistory = false);
 
     /// Begins continuous decoding from `fromFrameIndex`.
     void startPlayback(qint64 fromFrameIndex, quint64 requestGeneration);
@@ -120,6 +120,9 @@ signals:
     /// A decoded, display-ready frame, tagged with the request it satisfies.
     /// The frame itself carries its source generation.
     void frameReady(const atk::media::VideoFrame& frame, quint64 requestGeneration);
+
+    /// Already decoded preroll for the controller's bounded LRU, never presentation.
+    void historyFrameReady(const atk::media::VideoFrame& frame, quint64 requestGeneration);
 
     /// The requested frame could not be produced.
     void frameFailed(qint64 frameIndex, const QString& message, quint64 requestGeneration);

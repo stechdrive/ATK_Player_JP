@@ -18,7 +18,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    atk::ui::MainWindow window;
+    atk::ui::MainWindow window(application.settingsIniPath());
     window.show();
 
     // Opened after show() so the window is already up and can display the
@@ -35,7 +35,7 @@ int main(int argc, char* argv[])
         window.showStartScreen();
     }
 
-    // First launch after an install or upgrade: say thank you once.
+    // Show the JP edition guide once per version.
     window.showWelcomeIfFirstRun();
 
     qCInfo(atk::log::app) << "Entering event loop";

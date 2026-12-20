@@ -5,11 +5,16 @@
 #include "core/Logging.h"
 #include "audio/ScrubAudioEngine.h"
 #include "media/DecoderWorker.h"
+#include "media/FrameAudioRange.h"
 #include "media/ScrubAudioWorker.h"
 #include "media/CompareAudioWorker.h"
 #include "media/WaveformWorker.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 #include "timeline/TimelineModel.h"
+
+extern "C" {
+#include <libavutil/avutil.h>
+}
 
 #include <QElapsedTimer>
 #include <QThread>
@@ -150,6 +155,12 @@ PlaybackController::PlaybackController(timeline::TimelineModel* timeline, QObjec
             this, &PlaybackController::onWorkerMediaOpened);
     connect(m_worker, &media::DecoderWorker::mediaOpenFailed,
             this, &PlaybackController::onWorkerMediaOpenFailed);
+    connect(m_worker, &media::DecoderWorker::historyFrameReady, this,
+            [this](const media::VideoFrame& frame, quint64 generation) {
+                if (m_generations->isCurrentRequest(generation)
+                    && m_generations->isCurrentSource(frame.sourceGeneration))
+                    m_cache.insert(frame);
+            });
     connect(m_worker, &media::DecoderWorker::frameReady,
             this, &PlaybackController::onWorkerFrameReady);
     connect(m_worker, &media::DecoderWorker::frameFailed,
@@ -248,6 +259,8 @@ PlaybackController::PlaybackController(timeline::TimelineModel* timeline, QObjec
 
     connect(this, &PlaybackController::requestScrubSource,
             m_scrubAudioWorker, &media::ScrubAudioWorker::openSource);
+    connect(this, &PlaybackController::requestStepSamples,
+            m_scrubAudioWorker, &media::ScrubAudioWorker::requestSamples);
     connect(this, &PlaybackController::requestScrubGrain,
             m_scrubAudioWorker, &media::ScrubAudioWorker::requestGrain);
     connect(m_scrubAudioWorker, &media::ScrubAudioWorker::grainReady,
@@ -372,6 +385,12 @@ PlaybackController::~PlaybackController()
 
 int64_t PlaybackController::mediaTimeForFrame(int64_t frame) const
 {
+    if (frame >= 0 && frame < m_metadata.presentationTicks.size()) {
+        const auto base = m_metadata.videoTimeBase;
+        return media::ffmpeg::ptsToMicroseconds(
+            m_metadata.presentationTicks.at(frame) - m_metadata.videoStartTime,
+            {base.numerator, base.denominator});
+    }
     // Both the video preview and the scrub audio go through here. Deriving
     // audio position from a nominal fps while video used the real rational rate
     // would put the sound a frame or two off the picture on 23.976 material --
@@ -406,6 +425,7 @@ void PlaybackController::cancelReviewAudio()
 {
     ++m_scrubAudioSequence; // invalidates any grain already crossing threads
     m_scrubAudioPlayedSequence = m_scrubAudioSequence;
+    if (m_scrubAudioWorker) m_scrubAudioWorker->supersedeBefore(m_scrubAudioSequence);
     if (m_scrubAudio) m_scrubAudio->flush();
 }
 
@@ -433,35 +453,52 @@ void PlaybackController::requestScrubAudioAt(int64_t frame)
     }
     m_lastScrubAudioFrame = frame;
 
-    requestReviewAudioAt(frame, m_scrubAudioReversed, true);
-}
-
-void PlaybackController::requestFrameStepAudioAt(int64_t frame, bool reversed)
-{
-    if (!m_frameStepAudioEnabled) return;
-    requestReviewAudioAt(frame, reversed, false);
-}
-
-void PlaybackController::requestReviewAudioAt(int64_t frame, bool reversed, bool timelineScrub)
-{
-    const bool selectedHasAudio = m_compareAudioOverride ? m_compareAudioAvailable : m_metadata.hasAudio;
-    if (!m_hasMedia || !selectedHasAudio || !m_scrubAudio
-        || m_scrubAudio->isMuted()) return;
-    m_reviewAudioForScrub = timelineScrub;
-    m_scrubAudioReversed = reversed;
-    m_scrubAudioRequestNs = monotonicNowNs();
     const int64_t sourceAUs = mediaTimeForFrame(frame);
     const int64_t mediaUs = m_compareAudioOverride
         ? comparisonProviderTimeUs(sourceAUs) : sourceAUs;
-    const quint64 sequence = ++m_scrubAudioSequence;
-    emit reviewAudioRequested(mediaUs, reversed, sequence);
-    // Headless/test machines may have no output device. The logical request is
-    // still observable above, but there is deliberately no decode work when
-    // no sink can consume it.
-    if (!m_scrubAudio->isOpen()) return;
-    emit requestScrubGrain(mediaUs,
-                           audio::ScrubAudioEngine::kGrainDurationUs,
+    const auto sequence = beginReviewAudio(mediaUs, m_scrubAudioReversed, true);
+    emit requestScrubGrain(mediaUs, audio::ScrubAudioEngine::kGrainDurationUs,
                            sequence, m_generations->currentSource());
+}
+
+void PlaybackController::requestFrameStepAudioAt(const media::VideoFrame& frame, bool backwards)
+{
+    const bool hasAudio = m_compareAudioOverride ? m_compareAudioAvailable : m_metadata.hasAudio;
+    if (!m_frameStepAudioEnabled || !m_hasMedia || !hasAudio || !m_scrubAudio
+        || m_scrubAudio->isMuted() || m_scrubbing || isPlaying()) return;
+
+    const auto base = m_metadata.videoTimeBase;
+    const int64_t offset = m_compareAudioOverride
+        ? m_compareAudioProviderOriginUs - m_compareAudioMasterOriginUs
+        : media::ffmpeg::ptsToMicroseconds(m_metadata.videoStartTime,
+              {base.numerator, base.denominator}) - m_metadata.audioStartTimeUs;
+    const auto sequence = beginReviewAudio(frame.ptsUs + offset,
+                                           backwards && m_reverseStepSound, false);
+    if (!m_scrubAudio->isOpen()) return;
+    const auto range = media::frameAudioRange(frame, m_metadata,
+                                               m_scrubAudio->format().sampleRate, offset);
+    if (range.end > range.first)
+        emit requestStepSamples(range.first, range.end, sequence, m_generations->currentSource());
+}
+
+quint64 PlaybackController::beginReviewAudio(qint64 mediaUs, bool reversed, bool timelineScrub)
+{
+    m_reviewAudioForScrub = timelineScrub;
+    m_scrubAudioReversed = reversed;
+    m_scrubAudioRequestNs = monotonicNowNs();
+    const quint64 sequence = ++m_scrubAudioSequence;
+    m_scrubAudioWorker->supersedeBefore(sequence);
+    emit reviewAudioRequested(mediaUs, reversed, sequence);
+    return sequence;
+}
+
+void PlaybackController::configureScrubOutput(const media::AudioFormat& format)
+{
+    if (!m_scrubAudio) return;
+    if (!m_scrubAudio->isOpen() || m_scrubAudio->format() != format)
+        m_scrubAudio->open(format);
+    m_scrubAudio->setVolume(m_audioOutput->volume());
+    m_scrubAudio->setMuted(m_audioOutput->isMuted());
 }
 
 void PlaybackController::onScrubGrain(const QByteArray& pcm, qint64 requestedUs,
@@ -629,6 +666,7 @@ void PlaybackController::openMedia(const QString& filePath,
 {
     emit authoritativeNavigationStarted();
     cancelNavigation();
+    cancelReviewAudio();
     qCInfo(log::playback).noquote() << "Opening media:" << filePath;
 
     // A new source invalidates every outstanding request and every cached
@@ -664,11 +702,12 @@ void PlaybackController::openMedia(const QString& filePath,
     // analyse, so it does not even start.
     startWaveformAnalysis(filePath, !media::isStillImagePath(filePath), 0, sourceGeneration);
 
-    emit requestOpen(filePath, sourceGeneration, still);
+    emit requestOpen(filePath, sourceGeneration, still, m_preferHardware);
 }
 
 void PlaybackController::closeMedia()
 {
+    cancelReviewAudio();
     emit authoritativeNavigationStarted();
     cancelNavigation();
     const quint64 sourceGeneration = m_generations->bumpSource();
@@ -762,12 +801,8 @@ void PlaybackController::onWorkerMediaOpened(const media::MediaMetadata& metadat
             ? m_audioOutput->actualFormat()
             : media::AudioFormat{ 48000, 2, 2 };
 
-        if (m_scrubAudio && !m_scrubAudio->isOpen()) {
-            m_scrubAudio->open(scrubFormat);
-        }
+        configureScrubOutput(scrubFormat);
         if (m_scrubAudio && m_scrubAudio->isOpen()) {
-            m_scrubAudio->setVolume(m_audioOutput->volume());
-            m_scrubAudio->setMuted(m_audioOutput->isMuted());
             emit requestScrubSource(metadata.filePath, scrubFormat.sampleRate,
                                     scrubFormat.channelCount, sourceGeneration);
         }
@@ -1149,7 +1184,17 @@ void PlaybackController::presentNextNavigationFrame()
 
     media::VideoFrame frame = std::move(m_navigationPresentationFrames.front());
     m_navigationPresentationFrames.pop_front();
+    const bool backwards = frame.frameIndex < m_currentFrame.frameIndex;
+    const bool moved = frame.frameIndex != m_currentFrame.frameIndex;
+    if (backwards && frame.frameIndex + 1 == m_currentFrame.frameIndex
+        && m_currentFrame.ptsTicks > frame.ptsTicks && frame.ptsTicks != AV_NOPTS_VALUE) {
+        frame.durationTicks = m_currentFrame.ptsTicks - frame.ptsTicks;
+        frame.hasNextTimestamp = true;
+    }
     presentFrame(frame);
+    // Coalesced key repeats must never play audio for a picture we skipped.
+    if (moved && frame.sourceGeneration == m_generations->currentSource())
+        requestFrameStepAudioAt(frame, backwards);
     qCDebug(log::playback) << "Navigation presented" << frame.frameIndex
                            << "logical target" << m_navigationFrame
                            << "queued" << m_navigationPresentationFrames.size();
@@ -1347,7 +1392,18 @@ void PlaybackController::onDisplayTick()
 
     const int64_t positionUs = masterPositionUs();
     const AVRational avRate{ rate.numerator, rate.denominator };
-    const int64_t targetFrame = media::ffmpeg::microsecondsToFrameIndex(positionUs, avRate);
+    int64_t targetFrame = media::ffmpeg::microsecondsToFrameIndex(positionUs, avRate);
+    const auto& ticks = m_metadata.presentationTicks;
+    if (m_metadata.variableTimingHint && !ticks.isEmpty()) {
+        const auto base = m_metadata.videoTimeBase;
+        const int64_t pts = m_metadata.videoStartTime + media::ffmpeg::microsecondsToPts(
+            positionUs, {base.numerator, base.denominator});
+        const auto after = std::upper_bound(ticks.cbegin(), ticks.cend(), pts);
+        targetFrame = std::max<int64_t>(0, (after - ticks.cbegin()) - 1);
+        if (after == ticks.cend() && m_metadata.durationUs > 0
+            && positionUs >= m_metadata.durationUs)
+            targetFrame = ticks.size();
+    }
 
     const int64_t start = m_timeline->effectiveStartFrame();
     const int64_t end = effectiveLastFrame();
@@ -1393,7 +1449,7 @@ void PlaybackController::onDisplayTick()
     // right trade during real-time playback -- but only during playback, never
     // while stepping, where the exact frame is the whole point.
     const int64_t lateBy =
-        positionUs - media::ffmpeg::frameIndexToMicroseconds(m_currentFrame.frameIndex, avRate);
+        positionUs - m_currentFrame.ptsUs;
     if (lateBy > kLateFrameToleranceUs) {
         ++m_droppedFrames;
     }
@@ -1427,18 +1483,17 @@ void PlaybackController::play()
         || (from == rangeEnd && rangeEnd > rangeStart)
         || (m_state == PlayerState::Ended && rangeEnd > rangeStart);
     if (!m_playbackReanchorInProgress
-        && (requiresRangeStart || m_playbackEpochDirty)) {
+        && (requiresRangeStart || m_playbackEpochDirty
+            || (!inPlaceholderMode() && !m_currentFrame.isValid()))) {
         const int64_t target = requiresRangeStart ? rangeStart : from;
         restartPlaybackAtFrame(target);
         return;
     }
 
-    const media::FrameRate rate = effectiveFrameRate();
-    const AVRational avRate{ rate.numerator, rate.denominator };
     m_playbackStartUs = (m_currentFrame.isValid() && m_currentFrame.frameIndex == from
                          && m_currentFrame.ptsUs >= 0)
         ? m_currentFrame.ptsUs
-        : media::ffmpeg::frameIndexToMicroseconds(from, avRate);
+        : mediaTimeForFrame(from);
     m_navigationFrame = from;
     m_monotonicStartNs = monotonicNowNs();
     m_decoderAtEnd = false;
@@ -1585,10 +1640,11 @@ void PlaybackController::seekAndShow(int64_t frame, bool keepPlaying)
 
 void PlaybackController::seekFrame(int64_t frame)
 {
+    cancelReviewAudio();
     emit authoritativeNavigationStarted();
     m_finishAfterSeek = false;
     cancelNavigation();
-    const bool wasPlaying = m_state == PlayerState::Playing;
+    const bool wasPlaying = isPlaying() || (m_state == PlayerState::Seeking && m_resumeAfterSeek);
 
     if (!wasPlaying && !inPlaceholderMode()) {
         // An exact review seek establishes the displayed frame, but it does not
@@ -1619,6 +1675,7 @@ void PlaybackController::seekFrame(int64_t frame)
 
 void PlaybackController::beginScrub()
 {
+    cancelReviewAudio();
     cancelNavigation();
     m_resumeAfterSeek = (m_state == PlayerState::Playing);
     haltPlaybackMachinery();
@@ -1777,7 +1834,7 @@ void PlaybackController::dispatchNavigationDecode()
         qCDebug(log::playback) << "Navigation decode target" << target
                                << "generation" << m_navigationRequestGeneration
                                << "outstanding" << m_navigationDecodeTargets.size() + 1;
-        emit requestFrame(target, m_navigationRequestGeneration);
+        emit requestFrame(target, m_navigationRequestGeneration, true);
         return;
     }
 
@@ -1850,8 +1907,7 @@ void PlaybackController::finishScrubIfReady()
 
 void PlaybackController::stepForward()
 {
-    // Stepping is a deliberate single-frame move, so it leaves play mode --
-    // and, per M1 scope, audio does not follow it.
+    // Stepping owns the review sink, independently of normal playback.
     if (m_state == PlayerState::Playing) {
         pause();
     }
@@ -1862,7 +1918,6 @@ void PlaybackController::stepForward()
     }
     emit authoritativeNavigationStarted();
     m_navigationFrame = target;
-    requestFrameStepAudioAt(target, false);
     qCDebug(log::playback) << "Step input ns" << monotonicNowNs()
                            << "forward displayed" << m_timeline->currentFrame()
                            << "logical target" << m_navigationFrame;
@@ -1881,7 +1936,6 @@ void PlaybackController::stepBackward()
     }
     emit authoritativeNavigationStarted();
     m_navigationFrame = target;
-    requestFrameStepAudioAt(target, true);
     qCDebug(log::playback) << "Step input ns" << monotonicNowNs()
                            << "backward displayed" << m_timeline->currentFrame()
                            << "logical target" << m_navigationFrame;
@@ -1895,7 +1949,8 @@ void PlaybackController::goToStart()
 
 void PlaybackController::goToEnd()
 {
-    const bool completePlayback = m_state == PlayerState::Playing;
+    // Play can still be preparing the first picture when End is pressed.
+    const bool completePlayback = isPlaying() || (m_state == PlayerState::Seeking && m_resumeAfterSeek);
     seekFrame(effectiveLastFrame());
     m_finishAfterSeek = completePlayback;
     if (completePlayback && inPlaceholderMode()) {
@@ -1973,6 +2028,7 @@ void PlaybackController::clearPlaybackRange()
 
 void PlaybackController::setMuted(bool muted)
 {
+    if (muted) cancelReviewAudio();
     m_audioOutput->setMuted(muted);
     if (m_scrubAudio) {
         m_scrubAudio->setMuted(muted);
@@ -2037,11 +2093,7 @@ void PlaybackController::setComparisonAudioSource(const QString& path, qint64 pr
     m_audioActive = m_audioOutput->open(48000, 2);
     const media::AudioFormat format = m_audioActive
         ? m_audioOutput->actualFormat() : media::AudioFormat{48000, 2, 2};
-    if (m_scrubAudio && !m_scrubAudio->isOpen()) m_scrubAudio->open(format);
-    if (m_scrubAudio) {
-        m_scrubAudio->setVolume(m_audioOutput->volume());
-        m_scrubAudio->setMuted(m_audioOutput->isMuted());
-    }
+    configureScrubOutput(format);
     emit requestCompareAudioOpen(sourceHasAudio ? path : QString(), format.sampleRate,
                                  format.channelCount, m_compareAudioGeneration);
     emit requestScrubSource(sourceHasAudio ? path : QString(), format.sampleRate,
@@ -2075,6 +2127,7 @@ void PlaybackController::clearComparisonAudioSource()
         m_audioActive = true;
         const auto format = m_audioOutput->actualFormat();
         emit requestConfigureAudio(format.sampleRate, format.channelCount);
+        configureScrubOutput(format);
         emit requestScrubSource(m_metadata.filePath, format.sampleRate, format.channelCount,
                                 m_generations->currentSource());
     }

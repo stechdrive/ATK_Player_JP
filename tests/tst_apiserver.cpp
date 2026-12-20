@@ -141,5 +141,5 @@ void TestApiServer::navigationResponsesExposeAcceptedTargets()
     QCOMPARE(fixture.timeline.currentFrame(), qint64(100));
 }
 
-QTEST_MAIN(TestApiServer)
+QTEST_GUILESS_MAIN(TestApiServer)
 #include "tst_apiserver.moc"

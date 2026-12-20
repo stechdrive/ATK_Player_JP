@@ -6,10 +6,16 @@ This Windows distribution includes the source and license materials locally unde
 URLs, versions, revisions and archive digests. Sources are not application plugins
 and their inclusion does not enable any additional codec or Qt module.
 
-## Qt 6.9.3
+The ATK Player JP portable set (`--runtime-only`) includes the Qt and FFmpeg
+materials, the build manifest `vcpkg.json` and the pinned vcpkg sources. It omits
+the installer components and the application's own source. Only the full installer
+mode (`--wix-version`) creates the WiX and application archives described below.
+The source lock lists both modes' inputs. See the checksum list for the actual set.
 
-`sources/qtbase-6.9.3-source.zip`, `qtmultimedia-6.9.3.tar.xz` and
-`qtsvg-6.9.3.tar.xz` contain the unmodified upstream source code, including embedded
+## Qt 6.12.1
+
+`sources/qtbase-6.12.1-source.zip`, `qtmultimedia-6.12.1.tar.xz` and
+`qtsvg-6.12.1.tar.xz` contain the unmodified upstream source code, including embedded
 third-party code and build scripts. Their `.tag` files identify the revisions.
 Installed-kit SPDX inventories and `config_qt*.opt` / `.summary` files accompany
 the sources. The notices retain upstream attribution records, linked license and
@@ -18,8 +24,9 @@ build tools, tests and unselected implementations are also described.
 
 ATK Player uses the LGPL v3 option for its deployed Qt libraries. LGPL v3 and the
 GPL v3 text it incorporates are supplied. Qt's static Windows entry-point code
-uses its BSD-3-Clause option; copyright and terms are retained in the qtbase
-notices and source. Third-party code retains its own terms, including FreeType's
+uses its BSD-3-Clause option. The embedded Japanese catalog `qtbase_ja.qm`
+uses the same option. See `../Qt-BSD-3-Clause.txt` and the qttranslations SPDX
+inventory for the notices and catalog identity. Third-party code retains its own terms, including FreeType's
 permissive FTL option. A GPL alternative in the reference corpus does not mean
 the corresponding GPL-only implementation is in the application.
 
@@ -29,14 +36,14 @@ the supplied configuration summaries/options, and the open-source LGPL selection
 Build/install qtbase first, then configure each extra module with the installed
 Qt's `qt-configure-module`. Replace the separate compatible Qt DLLs/plugins in a
 writable portable directory. The installer imposes no signature check on replaced
-libraries. For Qt's static entry point, rebuild/relink ATK Player from the included
-MIT application source against your rebuilt Qt; no proprietary object files are
-required. Use the same ABI/architecture and the appropriate Debug/Release kit.
+libraries. Replacing these DLLs does not require rebuilding the BSD-licensed
+entry point or the application. Use the same ABI/architecture and the appropriate
+Debug/Release kit.
 
-## FFmpeg 9.0.1, vcpkg port revision 1
+## FFmpeg 9.1, vcpkg port revision 3
 
-`sources/FFmpeg-9.0.1-patched-source.zip` contains upstream `n9.0.1` with the
-14 patches from the pinned vcpkg port applied in port order.
+`sources/FFmpeg-9.1-patched-source.zip` contains upstream `n9.1` with the
+12 patches from the pinned vcpkg port applied in port order.
 `sources/FFmpeg-vcpkg-port.zip` preserves that port and all its patches.
 `sources/vcpkg-build-source.zip` includes the pinned build system and helper ports.
 `FFmpeg-BUILD-CONFIGURATION.json` records the actual distributed five DLL hashes,
@@ -47,9 +54,9 @@ For the standard automated build, clone the public Microsoft vcpkg repository
 and check out the exact baseline recorded in DEPENDENCY-SOURCE-LOCK.json; manifest
 version resolution needs its Git history. The included source-only vcpkg archive
 preserves the corresponding build scripts/ports but is not a Git checkout.
-Rebuild using that baseline and ATK `vcpkg.json` with the dynamic
-`x64-windows` triplet in an x64 MSVC environment, then configure/build ATK using
-its supplied CMake presets. vcpkg bootstrapping may download host build tools.
+In a copy of this directory in an x64 MSVC environment run
+`vcpkg install --triplet x64-windows` against the supplied `vcpkg.json`.
+The built DLLs are in `vcpkg_installed/x64-windows/bin`. vcpkg bootstrapping may download host build tools.
 Alternatively build the supplied patched FFmpeg source using the recorded
 configure line, adjusting host paths and providing the MSVC/Windows SDK/MSYS
 build tools referenced by the port. The manifest's default features remain disabled and no GPL/nonfree/x264/x265/
@@ -58,7 +65,7 @@ FFmpeg DLLs in a writable portable directory or rebuild ATK against a changed AB
 Full upstream licenses and source-wide comment notices are retained; notices for
 unselected source files do not change the configured LGPL runtime's license.
 
-## WiX Toolset 4.0.6
+## WiX Toolset 4.0.6 (installer mode only)
 
 `sources/WiX-4.0.6-source.zip` contains the matching upstream source, build scripts,
 utility/UI custom actions, native helper libraries and UI resources. `WiX-MS-RL.txt`
@@ -83,7 +90,7 @@ examples when rebuilding these runtime libraries. This keeps unused proprietary
 or unresolved binary fixtures out of the new materials. Original archive hashes
 and source revisions remain recorded in the source lock.
 
-## ATK Player and release handling
+## ATK Player and release handling (installer mode only)
 
 `sources/ATK-Player-source.zip` snapshots the tracked current working source used
 by the packaging build, including any reviewed edits not yet committed. It is

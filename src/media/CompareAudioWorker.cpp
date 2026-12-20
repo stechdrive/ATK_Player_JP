@@ -1,4 +1,6 @@
 #include "media/CompareAudioWorker.h"
+
+#include <QCoreApplication>
 #include "audio/AudioRingBuffer.h"
 #include "media/AudioSourceReader.h"
 #include <QTimer>
@@ -18,7 +20,7 @@ void CompareAudioWorker::openSource(const QString& path, int rate, int channels,
     m_running = false; m_generation = generation; m_reader->close(); if (m_buffer) m_buffer->clear();
     m_format = {rate, channels, 2}; QString error;
     if (path.isEmpty() || !m_reader->open(path, m_format, &error)) {
-        emit sourceUnavailable(error.isEmpty() ? QStringLiteral("No comparison audio source.") : error, generation); return;
+        emit sourceUnavailable(error.isEmpty() ? QCoreApplication::translate("CompareAudioWorker", "No comparison audio source.") : error, generation); return;
     }
     emit sourceReady(m_reader->durationUs(), m_reader->startTimeUs(), generation);
 }

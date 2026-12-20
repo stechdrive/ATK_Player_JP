@@ -25,6 +25,7 @@ set(ATK_CORE_SOURCES
     media/AudioSourceReader.cpp
     media/WaveformData.cpp
     media/WaveformWorker.cpp
+    media/FrameAudioRange.cpp
     media/ScrubAudioWorker.cpp
     media/CompareAudioWorker.cpp
     audio/ScrubAudioEngine.cpp
@@ -86,6 +87,7 @@ set(ATK_CORE_SOURCES
 
 set(ATK_CORE_HEADERS
     core/Logging.h
+    core/PortablePaths.h
     core/commands/CommandId.h
     core/commands/CommandDefinitions.h
 
@@ -101,6 +103,7 @@ set(ATK_CORE_HEADERS
     media/AudioSourceReader.h
     media/WaveformData.h
     media/WaveformWorker.h
+    media/FrameAudioRange.h
     media/ScrubAudioWorker.h
     media/CompareAudioWorker.h
     audio/ScrubAudioEngine.h
@@ -162,12 +165,14 @@ set(ATK_CORE_HEADERS
     playback/CompareVideoLane.h
 
     platform/PlatformInfo.h
+    platform/VideoDevice.h
 )
 
 # Exactly one platform implementation is compiled. Adding a platform means
 # adding a file here and nothing else.
 if(WIN32)
-    list(APPEND ATK_CORE_SOURCES platform/windows/PlatformInfo_Windows.cpp)
+    list(APPEND ATK_CORE_SOURCES platform/windows/PlatformInfo_Windows.cpp
+                                 platform/windows/VideoDevice_Windows.cpp)
 elseif(APPLE)
     list(APPEND ATK_CORE_SOURCES platform/macos/PlatformInfo_Mac.cpp)
 elseif(UNIX)
@@ -197,10 +202,9 @@ target_link_libraries(atk_core
         ${FFMPEG_LIBRARIES}
 )
 
-# PRIVATE: FFmpeg headers are an implementation detail of the media layer. The
-# UI links atk_core but must not be able to include libav* -- that boundary is
-# what keeps decoding out of paint events.
-target_include_directories(atk_core PUBLIC ${FFMPEG_INCLUDE_DIRS})
+# Public media headers expose FFmpeg handles. Treat vendor headers as system
+# includes, keeping our full warning level on the code that uses them.
+target_include_directories(atk_core SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(atk_core PRIVATE ${FFMPEG_LIBRARY_DIRS})
 
 atk_set_compiler_warnings(atk_core)

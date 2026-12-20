@@ -1,4 +1,7 @@
 #include "review/ReviewLibrary.h"
+#include "core/PortablePaths.h"
+
+#include <QCoreApplication>
 
 #include <QDir>
 #include <QFile>
@@ -20,14 +23,14 @@ QString absolute(const QString& path)
     return path.isEmpty() ? QString() : QDir::cleanPath(QFileInfo(path).absoluteFilePath());
 }
 
-QJsonObject toJson(const ReviewInfo& r)
+QJsonObject toJson(const ReviewInfo& r, const QString& root)
 {
     QJsonArray previews;
-    for (const QString& clip : r.previewClips) previews.append(clip);
+    for (const QString& clip : r.previewClips) previews.append(portable::store(root, clip));
     return {{QStringLiteral("id"), r.id.toString(QUuid::WithoutBraces)},
             {QStringLiteral("name"), r.name},
-            {QStringLiteral("folder"), QDir::fromNativeSeparators(r.folder)},
-            {QStringLiteral("project"), QDir::fromNativeSeparators(r.projectPath)},
+            {QStringLiteral("folder"), QDir::fromNativeSeparators(portable::store(root, r.folder))},
+            {QStringLiteral("project"), QDir::fromNativeSeparators(portable::store(root, r.projectPath))},
             {QStringLiteral("includeSubfolders"), r.includeSubfolders},
             {QStringLiteral("starred"), r.starred},
             {QStringLiteral("archived"), r.archived},
@@ -37,12 +40,12 @@ QJsonObject toJson(const ReviewInfo& r)
             {QStringLiteral("previews"), previews}};
 }
 
-bool fromJson(const QJsonObject& o, ReviewInfo* r)
+bool fromJson(const QJsonObject& o, ReviewInfo* r, const QString& root)
 {
     r->id = QUuid::fromString(o.value(QStringLiteral("id")).toString());
     r->name = o.value(QStringLiteral("name")).toString();
-    r->folder = o.value(QStringLiteral("folder")).toString();
-    r->projectPath = o.value(QStringLiteral("project")).toString();
+    r->folder = portable::resolve(root, o.value(QStringLiteral("folder")).toString());
+    r->projectPath = portable::resolve(root, o.value(QStringLiteral("project")).toString());
     if (r->id.isNull() || r->projectPath.isEmpty()) return false;
     r->includeSubfolders = o.value(QStringLiteral("includeSubfolders")).toBool();
     r->starred = o.value(QStringLiteral("starred")).toBool();
@@ -51,13 +54,17 @@ bool fromJson(const QJsonObject& o, ReviewInfo* r)
     r->openedMsUtc = qint64(o.value(QStringLiteral("opened")).toDouble());
     r->clipCount = std::max(0, o.value(QStringLiteral("clipCount")).toInt());
     for (const QJsonValue& v : o.value(QStringLiteral("previews")).toArray())
-        if (v.isString()) r->previewClips.append(v.toString());
+        if (v.isString()) r->previewClips.append(portable::resolve(root, v.toString()));
     return true;
 }
 
 } // namespace
 
-ReviewLibrary::ReviewLibrary(QString filePath) : m_filePath(std::move(filePath)) {}
+ReviewLibrary::ReviewLibrary(QString filePath)
+    : m_filePath(std::move(filePath))
+    , m_portableRoot(portable::rootForDataFile(m_filePath))
+{
+}
 
 bool ReviewLibrary::load(QString* error)
 {
@@ -71,17 +78,17 @@ bool ReviewLibrary::load(QString* error)
     QJsonParseError parse;
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parse);
     if (parse.error != QJsonParseError::NoError || !document.isObject()) {
-        if (error) *error = QStringLiteral("The review library file is not valid JSON.");
+        if (error) *error = QCoreApplication::translate("ReviewLibrary", "The review library file is not valid JSON.");
         return false;
     }
     const QJsonObject root = document.object();
     if (root.value(QStringLiteral("version")).toInt() > kFormatVersion) {
-        if (error) *error = QStringLiteral("The review library was written by a newer version of ATK Player.");
+        if (error) *error = QCoreApplication::translate("ReviewLibrary", "The review library was written by a newer version of ATK Player.");
         return false;
     }
     for (const QJsonValue& value : root.value(QStringLiteral("reviews")).toArray()) {
         ReviewInfo review;
-        if (value.isObject() && fromJson(value.toObject(), &review)) m_reviews.append(review);
+        if (value.isObject() && fromJson(value.toObject(), &review, m_portableRoot)) m_reviews.append(review);
     }
     return true;
 }
@@ -89,7 +96,7 @@ bool ReviewLibrary::load(QString* error)
 bool ReviewLibrary::save(QString* error) const
 {
     QJsonArray reviews;
-    for (const ReviewInfo& review : m_reviews) reviews.append(toJson(review));
+    for (const ReviewInfo& review : m_reviews) reviews.append(toJson(review, m_portableRoot));
     const QJsonObject root{{QStringLiteral("format"), QStringLiteral("ATKReviewLibrary")},
                            {QStringLiteral("version"), kFormatVersion},
                            {QStringLiteral("reviews"), reviews}};

@@ -81,6 +81,9 @@ public:
     /// Releases every FFmpeg resource. Safe to call when already closed.
     void close();
 
+    /// Opt-in for playback only. Read on the next open on this decoder's thread.
+    void setHardwareDecodingEnabled(bool enabled) { m_preferHardware = enabled; }
+
     bool isOpen() const { return m_open; }
     const MediaMetadata& metadata() const { return m_metadata; }
 
@@ -106,7 +109,8 @@ public:
     /// requested presentation frame, so the frame returned is the one asked
     /// for -- never the nearest keyframe.
     bool frameAtIndex(int64_t index, VideoFrame& out, QString* error,
-                      const CancelPredicate& isCancelled = {});
+                      const CancelPredicate& isCancelled = {},
+                      std::vector<VideoFrame>* preceding = nullptr);
 
     /// The index the next call to nextVideoFrame() is expected to produce.
     int64_t nextFrameIndex() const { return m_nextVideoFrameIndex; }
@@ -141,11 +145,11 @@ public:
     bool seekToFrameIndex(int64_t index, QString* error);
 
     /// Counts the video frames by decoding the whole stream, then restores the
-    /// previous position. Only used for short media where the container gave no
-    /// trustworthy count -- see kMaxFramesToCount.
+    /// start position. Also builds a PTS index for short sources with variable
+    /// timing. Counting skips audio, hardware downloads and RGB conversion.
     ///
     /// Returns -1 when the count was abandoned as too expensive.
-    int64_t countFramesExactly(QString* error);
+    int64_t countFramesExactly(QString* error, const CancelPredicate& isCancelled = {});
 
     /// Upper bound on frames countFramesExactly() will decode before giving up.
     /// A full scan of a feature-length movie to fill in a status-bar number is
@@ -160,7 +164,8 @@ private:
     /// Drains frames already buffered inside the codecs at end of stream.
     DecodeStatus drain(QString* error);
 
-    bool openVideoStream(QString* error);
+    bool openVideoStream(QString* error, bool forceSoftware = false);
+    bool restartInSoftware(int64_t index, QString* error);
 
     enum class ImageMode { None, Still, Sequence };
     bool isImageSource() const { return m_imageMode != ImageMode::None; }
@@ -209,9 +214,13 @@ private:
 
     // --- FFmpeg objects, all RAII-owned -----------------------------------
     ffmpeg::FormatContextPtr m_format;
+    bool m_preferHardware = false;
     ffmpeg::CodecContextPtr m_videoCodec;
     ffmpeg::CodecContextPtr m_audioCodec;
     ffmpeg::SwsContextPtr m_scaler;
+    ffmpeg::SwsContextPtr m_unpacker;
+    ffmpeg::FramePtr m_planar;
+    const AVFrame* unpackDevicePixels(const AVFrame* downloaded, int width, int height);
     ffmpeg::SwrContextPtr m_resampler;
     ffmpeg::PacketPtr m_packet;
     ffmpeg::FramePtr m_frame;
@@ -225,6 +234,8 @@ private:
     std::deque<VideoFrame> m_pendingVideo;
     std::deque<AudioChunk> m_pendingAudio;
 
+    bool m_counting = false;
+    int64_t m_convertFrom = 0;
     int64_t m_nextVideoFrameIndex = 0;
     /// Keyframe spacing seen so far (frames): the longest run from one
     /// keyframe to the next, or since the last keyframe. A seek costs up to

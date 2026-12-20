@@ -93,6 +93,6 @@ inline constexpr int currentFrameFontPx = 30; // current-frame readout, about th
 } // namespace metrics
 
 /// Application-wide stylesheet built from the palette above.
-QString styleSheet();
+QString styleSheet(bool japanese = false);
 
 } // namespace atk::ui::theme

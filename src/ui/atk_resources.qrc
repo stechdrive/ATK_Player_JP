@@ -1,4 +1,17 @@
 <RCC>
+    <qresource prefix="/help">
+        <file alias="USER_GUIDE_JA.html">../../docs/USER_GUIDE_JA.html</file>
+    </qresource>
+    <qresource prefix="/licenses">
+        <file alias="ATK-Player-MIT.txt">../../LICENSE</file>
+        <file alias="THIRD_PARTY_NOTICES.txt">../../packaging/windows/THIRD_PARTY_NOTICES.txt</file>
+        <file alias="Qt-LGPL-3.0.txt">../../packaging/windows/licenses/Qt-LGPL-3.0.txt</file>
+        <file alias="GPL-3.0.txt">../../packaging/windows/licenses/GPL-3.0.txt</file>
+        <file alias="Qt-BSD-3-Clause.txt">../../packaging/windows/licenses/Qt-BSD-3-Clause.txt</file>
+        <file alias="FFmpeg-LGPL-2.1.txt">../../packaging/windows/licenses/FFmpeg-LGPL-2.1.txt</file>
+        <file alias="zlib.txt">../../packaging/windows/licenses/zlib.txt</file>
+        <file alias="Lucide-ISC.txt">../../assets/icons/lucide/LICENSE</file>
+    </qresource>
     <qresource prefix="/icons">
         <file alias="ATK_Player_Icon.png">../../assets/icons/ATK_Icon_Pack/png/ATK_Player_Icon_256x256.png</file>
     </qresource>

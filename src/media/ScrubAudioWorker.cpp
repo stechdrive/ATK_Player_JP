@@ -3,7 +3,11 @@
 #include "core/Logging.h"
 #include "media/AudioSourceReader.h"
 
+#include "media/ffmpeg/FFmpegUtil.h"
+
 #include <algorithm>
+#include <cstring>
+#include <limits>
 
 namespace atk::media {
 
@@ -22,9 +26,7 @@ void ScrubAudioWorker::shutdown()
 {
     m_shuttingDown = true;
     requestCancel();
-    m_cache.clear();
-    m_cacheOrder.clear();
-    m_reader->close();
+    closeSource();
 }
 
 void ScrubAudioWorker::openSource(const QString& filePath, int sampleRate,
@@ -55,6 +57,7 @@ void ScrubAudioWorker::openSource(const QString& filePath, int sampleRate,
 
 void ScrubAudioWorker::closeSource()
 {
+    m_stepWindow.clear();
     m_cache.clear();
     m_cacheOrder.clear();
     m_reader->close();
@@ -88,6 +91,81 @@ void ScrubAudioWorker::cacheGrain(int64_t alignedUs, const QByteArray& pcm)
     }
 }
 
+void ScrubAudioWorker::supersedeBefore(quint64 sequence)
+{
+    quint64 newest = m_newestSequence.load(std::memory_order_acquire);
+    while (sequence > newest
+           && !m_newestSequence.compare_exchange_weak(newest, sequence,
+                                                      std::memory_order_acq_rel)) {
+    }
+}
+
+bool ScrubAudioWorker::fillStepWindow(int64_t first, int64_t end, quint64 sequence)
+{
+    const int64_t rate = m_format.sampleRate;
+    const int64_t stride = m_format.bytesPerFrame();
+    const int64_t margin = rate / 2;
+    const int64_t start = first - margin;
+    const int64_t stop = end + margin;
+    // Keep silence before the track, in timestamp gaps, and beyond EOF.
+    QByteArray window((stop - start) * stride, '\0');
+    const AVRational samples{1, m_format.sampleRate};
+    if (stop > 0) {
+        QString error;
+        // Give codecs and sample rate converters a short warm-up after seeking.
+        // Choose a common input/output sample boundary for 32, 44.1 and 48 kHz.
+        const auto grid = std::max<int64_t>(1, rate / 10);
+        const int64_t seek = std::max<int64_t>(0, start - rate / 8) / grid * grid;
+        if (!m_reader->seekToMicroseconds(ffmpeg::ptsToMicroseconds(seek, samples), &error))
+            return false;
+
+        AudioChunk chunk;
+        while (m_reader->readChunk(chunk, &error)) {
+            if (m_cancelled.load(std::memory_order_acquire) || isSuperseded(sequence))
+                return false;
+            const int64_t position = ffmpeg::microsecondsToPts(chunk.ptsUs, samples);
+            if (position >= stop) break;
+            const auto cursor = position + chunk.pcm.size() / stride;
+            const auto left = std::max(start, position);
+            const auto right = std::min(stop, cursor);
+            if (right > left) {
+                std::memcpy(window.data() + (left - start) * stride,
+                            chunk.pcm.constData() + (left - position) * stride,
+                            static_cast<size_t>((right - left) * stride));
+            }
+            if (cursor >= stop) break;
+        }
+        if (!error.isEmpty()) return false;
+    }
+    m_windowStart = start;
+    m_stepWindow = std::move(window);
+    return true;
+}
+
+void ScrubAudioWorker::requestSamples(qint64 first, qint64 end, quint64 sequence,
+                                      quint64 sourceGeneration)
+{
+    if (m_shuttingDown || !m_reader->isOpen() || sourceGeneration != m_sourceGeneration)
+        return;
+    supersedeBefore(sequence);
+    // Reject impossible and unbounded allocations from corrupt timestamps.
+    const int64_t rate = m_format.sampleRate;
+    const int64_t stride = m_format.bytesPerFrame();
+    constexpr int64_t kMaxWindowBytes = 16 * 1024 * 1024;
+    if (isSuperseded(sequence) || first >= end || rate <= 0 || stride <= 0
+        || first < std::numeric_limits<int64_t>::min() / 2
+        || end > std::numeric_limits<int64_t>::max() / 2
+        || end - first > kMaxWindowBytes / stride - rate) return;
+    if (m_stepWindow.isEmpty() || first < m_windowStart
+        || end > m_windowStart + m_stepWindow.size() / stride) {
+        if (!fillStepWindow(first, end, sequence)) return;
+    }
+    if (isSuperseded(sequence)) return;
+    const auto pcm = m_stepWindow.mid((first - m_windowStart) * stride, (end - first) * stride);
+    const auto startUs = ffmpeg::ptsToMicroseconds(first, AVRational{1, m_format.sampleRate});
+    emit grainReady(pcm, startUs, startUs, sequence, sourceGeneration);
+}
+
 void ScrubAudioWorker::requestGrain(qint64 mediaUs, qint64 durationUs, quint64 sequence,
                                     quint64 sourceGeneration)
 {
@@ -95,18 +173,8 @@ void ScrubAudioWorker::requestGrain(qint64 mediaUs, qint64 durationUs, quint64 s
         return;
     }
 
-    // Remember the newest request even if this one is about to be dropped, so
-    // older queued requests behind it are recognised as superseded too.
-    quint64 newest = m_newestSequence.load(std::memory_order_acquire);
-    while (sequence > newest
-           && !m_newestSequence.compare_exchange_weak(newest, sequence,
-                                                      std::memory_order_acq_rel)) {
-        // retry with the updated value
-    }
-
-    if (sourceGeneration != m_sourceGeneration) {
-        return;
-    }
+    if (sourceGeneration != m_sourceGeneration) return;
+    supersedeBefore(sequence);
     if (isSuperseded(sequence)) {
         // The pointer has already moved on; decoding this would only produce
         // audio for a position the user has left.

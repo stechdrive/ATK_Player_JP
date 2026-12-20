@@ -1,5 +1,7 @@
 #include "audio/AudioOutput.h"
 
+#include <QCoreApplication>
+
 #include "audio/AudioRingBuffer.h"
 #include "core/Logging.h"
 
@@ -143,7 +145,7 @@ bool AudioOutput::open(int preferredSampleRate, int preferredChannelCount)
     connect(m_sink.get(), &QAudioSink::stateChanged, this, [this](QAudio::State state) {
         if (state == QAudio::StoppedState && m_sink && m_sink->error() != QAudio::NoError) {
             const QString message =
-                QStringLiteral("Audio device error (%1)").arg(static_cast<int>(m_sink->error()));
+                QCoreApplication::translate("AudioOutput", "Audio device error (%1)").arg(static_cast<int>(m_sink->error()));
             qCWarning(log::playback).noquote() << message;
             emit deviceError(message);
         }

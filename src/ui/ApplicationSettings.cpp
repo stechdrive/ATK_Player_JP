@@ -1,10 +1,12 @@
 #include "ui/ApplicationSettings.h"
 
+#include "core/PortablePaths.h"
 #include "core/Version.h"
 #include "core/commands/CommandDefinitions.h"
 
 #include <QKeySequence>
 #include <QSettings>
+#include <QTemporaryFile>
 #include <QFileInfo>
 #include <QDir>
 
@@ -33,7 +35,7 @@ constexpr auto kApiPort = "api/port";
 constexpr auto kStillHoldFrames = "media/stillImageHoldFrames";
 constexpr auto kSequenceFrameRate = "media/imageSequenceFrameRate";
 constexpr auto kShortcutGroup = "shortcuts";
-constexpr auto kWelcomeShownVersion = "ui/welcomeShownVersion";
+constexpr auto kWelcomeShownVersion = "ui/jpWelcomeShownVersion";
 constexpr auto kDrawTool = "draw/tool";
 constexpr auto kDrawColor = "draw/color";
 constexpr auto kDrawSize = "draw/sizePixels";
@@ -78,10 +80,29 @@ ApplicationSettings::ApplicationSettings()
 
 ApplicationSettings::ApplicationSettings(const QString& iniFilePath)
     : m_settings(std::make_unique<QSettings>(iniFilePath, QSettings::IniFormat))
+    , m_portableRoot(portable::rootForDataFile(iniFilePath))
 {
 }
 
 ApplicationSettings::~ApplicationSettings() = default;
+
+QString ApplicationSettings::portableIniPath(const QString& executableDirectory)
+{
+    if (!portable::enabled(executableDirectory)) return {};
+    return QDir(executableDirectory).absoluteFilePath(QStringLiteral("data/ATKPlayer.ini"));
+}
+
+bool ApplicationSettings::preparePortableStorage(const QString& iniFilePath)
+{
+    if (iniFilePath.isEmpty()) return false;
+    const QFileInfo ini(iniFilePath);
+    if (ini.exists() && (!ini.isFile() || !ini.isReadable() || !ini.isWritable())) return false;
+    const QDir data = ini.absoluteDir();
+    if (!data.mkpath(QStringLiteral("."))) return false;
+    // QSettings writes atomically and needs space to create a sibling file.
+    QTemporaryFile probe(data.filePath(QStringLiteral(".write-test-XXXXXX")));
+    return probe.open();
+}
 
 bool ApplicationSettings::readBool(const char* key, bool fallback) const
 {
@@ -91,6 +112,54 @@ bool ApplicationSettings::readBool(const char* key, bool fallback) const
     if (text == QStringLiteral("true") || text == QStringLiteral("1")) return true;
     if (text == QStringLiteral("false") || text == QStringLiteral("0")) return false;
     return fallback;
+}
+
+QString ApplicationSettings::language() const
+{
+    return m_settings->value(QStringLiteral("ui/language")).toString() == QLatin1String("en")
+        ? QStringLiteral("en") : QStringLiteral("ja");
+}
+
+void ApplicationSettings::setLanguage(const QString& code)
+{
+    m_settings->setValue(QStringLiteral("ui/language"), code);
+}
+
+FootageOverlay ApplicationSettings::footageOverlay() const
+{
+    FootageOverlay settings;
+    settings.visible = readBool("footage/visible", settings.visible);
+    settings.oneBased = readBool("footage/oneBased", settings.oneBased);
+    settings.offset = m_settings->value(QStringLiteral("footage/offset"), 0).toInt();
+    settings.left = readBool("footage/left", settings.left);
+    settings.fontSize = std::clamp(m_settings->value(QStringLiteral("footage/fontSize"),
+                                                      settings.fontSize).toInt(), 10, 72);
+    return settings;
+}
+
+void ApplicationSettings::setFootageOverlay(const FootageOverlay& options)
+{
+    m_settings->setValue(QStringLiteral("footage/visible"), options.visible);
+    m_settings->setValue(QStringLiteral("footage/oneBased"), options.oneBased);
+    m_settings->setValue(QStringLiteral("footage/offset"), options.offset);
+    m_settings->setValue(QStringLiteral("footage/left"), options.left);
+    m_settings->setValue(QStringLiteral("footage/fontSize"), options.fontSize);
+}
+
+bool ApplicationSettings::hardwareDecodingEnabled() const
+{
+    return readBool("playback/hardwareDecoding", false);
+}
+
+void ApplicationSettings::setHardwareDecodingEnabled(bool enabled)
+{
+    m_settings->setValue(QStringLiteral("playback/hardwareDecoding"), enabled);
+}
+
+bool ApplicationSettings::reverseStepSound() const { return readBool("review/reverseStepSound", false); }
+void ApplicationSettings::setReverseStepSound(bool enabled)
+{
+    m_settings->setValue(QStringLiteral("review/reverseStepSound"), enabled);
 }
 
 bool ApplicationSettings::restoreWindowLayout() const { return readBool(kRestoreLayout, defaultRestoreWindowLayout()); }
@@ -103,9 +172,20 @@ bool ApplicationSettings::showLibraryAtStartup() const
 {
     return readBool(kShowLibraryAtStartup, defaultShowLibraryAtStartup());
 }
-QStringList ApplicationSettings::recentProjects() const { return m_settings->value(QString::fromLatin1(kRecentProjects)).toStringList(); }
-QString ApplicationSettings::lastProjectPath() const { return m_settings->value(QString::fromLatin1(kLastProject)).toString(); }
-QString ApplicationSettings::lastRosterPath() const { return m_settings->value(QString::fromLatin1(kLastRoster)).toString(); }
+QStringList ApplicationSettings::recentProjects() const
+{
+    auto paths = m_settings->value(QString::fromLatin1(kRecentProjects)).toStringList();
+    for (auto& path : paths) path = portable::resolve(m_portableRoot, path);
+    return paths;
+}
+QString ApplicationSettings::lastProjectPath() const
+{
+    return portable::resolve(m_portableRoot, m_settings->value(QString::fromLatin1(kLastProject)).toString());
+}
+QString ApplicationSettings::lastRosterPath() const
+{
+    return portable::resolve(m_portableRoot, m_settings->value(QString::fromLatin1(kLastRoster)).toString());
+}
 QString ApplicationSettings::renameTemplate() const
 {
     return m_settings->value(QString::fromLatin1(kRenameTemplate), QStringLiteral("{last}_{first}")).toString();
@@ -172,17 +252,18 @@ void ApplicationSettings::addRecentProject(const QString& path)
     }
     recent.prepend(normalized);
     while (recent.size() > maximumRecentProjects()) recent.removeLast();
+    for (auto& entry : recent) entry = portable::store(m_portableRoot, entry);
     m_settings->setValue(QString::fromLatin1(kRecentProjects), recent);
     setLastProjectPath(normalized);
 }
 void ApplicationSettings::clearRecentProjects() { m_settings->remove(QString::fromLatin1(kRecentProjects)); }
-void ApplicationSettings::setLastProjectPath(const QString& path) { m_settings->setValue(QString::fromLatin1(kLastProject), path); }
+void ApplicationSettings::setLastProjectPath(const QString& path) { m_settings->setValue(QString::fromLatin1(kLastProject), portable::store(m_portableRoot, path)); }
 bool ApplicationSettings::stopAfterEachClip() const { return readBool(kStopAfterEachClip, false); }
 bool ApplicationSettings::loopWholePlaylist() const { return readBool(kLoopWholePlaylist, false); }
 void ApplicationSettings::setStopAfterEachClip(bool value) { m_settings->setValue(QString::fromLatin1(kStopAfterEachClip), value); }
 void ApplicationSettings::setLoopWholePlaylist(bool value) { m_settings->setValue(QString::fromLatin1(kLoopWholePlaylist), value); }
 
-void ApplicationSettings::setLastRosterPath(const QString& path) { m_settings->setValue(QString::fromLatin1(kLastRoster), path); }
+void ApplicationSettings::setLastRosterPath(const QString& path) { m_settings->setValue(QString::fromLatin1(kLastRoster), portable::store(m_portableRoot, path)); }
 void ApplicationSettings::setRenameTemplate(const QString& nameTemplate)
 {
     m_settings->setValue(QString::fromLatin1(kRenameTemplate), nameTemplate);

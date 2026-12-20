@@ -1,15 +1,21 @@
 #include "media/MediaDecoder.h"
 
+#include <QCoreApplication>
+
 #include "core/Logging.h"
+#include "platform/VideoDevice.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 
 #include <QFileInfo>
 #include <QPainter>
+#include <QScopedValueRollback>
+#include <QScopeGuard>
 
 extern "C" {
 #include <libavutil/dict.h>
 #include <libavutil/display.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 #include <libavutil/pixdesc.h>
 }
@@ -87,13 +93,13 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     const QFileInfo info(filePath);
     if (!info.exists()) {
         if (error) {
-            *error = QStringLiteral("File not found: %1").arg(filePath);
+            *error = QCoreApplication::translate("MediaDecoder", "File not found: %1").arg(filePath);
         }
         return false;
     }
     if (!info.isReadable()) {
         if (error) {
-            *error = QStringLiteral("File cannot be read (check permissions): %1").arg(filePath);
+            *error = QCoreApplication::translate("MediaDecoder", "File cannot be read (check permissions): %1").arg(filePath);
         }
         return false;
     }
@@ -106,7 +112,7 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     int result = avformat_open_input(&raw, filePath.toUtf8().constData(), nullptr, nullptr);
     if (result < 0) {
         if (error) {
-            *error = QStringLiteral("Could not open media: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Could not open media: %1")
                          .arg(ffmpeg::errorString(result));
         }
         qCWarning(log::media).noquote()
@@ -118,7 +124,7 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     result = avformat_find_stream_info(m_format.get(), nullptr);
     if (result < 0) {
         if (error) {
-            *error = QStringLiteral("Could not read stream information: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Could not read stream information: %1")
                          .arg(ffmpeg::errorString(result));
         }
         qCWarning(log::media).noquote()
@@ -145,7 +151,7 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
 
     if (m_metadata.videoStreamIndex < 0 && m_metadata.audioStreamIndex < 0) {
         if (error) {
-            *error = QStringLiteral("The file contains no playable video or audio stream.");
+            *error = QCoreApplication::translate("MediaDecoder", "The file contains no playable video or audio stream.");
         }
         close();
         return false;
@@ -167,7 +173,7 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
 
     if (!m_metadata.hasVideo) {
         if (error) {
-            *error = QStringLiteral("The file has no video stream ATK Player can decode.");
+            *error = QCoreApplication::translate("MediaDecoder", "The file has no video stream ATK Player can decode.");
         }
         close();
         return false;
@@ -179,7 +185,7 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     m_frame = makeFrame();
     if (!m_packet || !m_frame) {
         if (error) {
-            *error = QStringLiteral("Out of memory while preparing the decoder.");
+            *error = QCoreApplication::translate("MediaDecoder", "Out of memory while preparing the decoder.");
         }
         close();
         return false;
@@ -201,14 +207,14 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     return true;
 }
 
-bool MediaDecoder::openVideoStream(QString* error)
+bool MediaDecoder::openVideoStream(QString* error, bool forceSoftware)
 {
     AVStream* stream = m_format->streams[m_metadata.videoStreamIndex];
 
     const AVCodec* codec = avcodec_find_decoder(stream->codecpar->codec_id);
     if (codec == nullptr) {
         if (error) {
-            *error = QStringLiteral("No decoder available for this video codec.");
+            *error = QCoreApplication::translate("MediaDecoder", "No decoder available for this video codec.");
         }
         return false;
     }
@@ -216,7 +222,7 @@ bool MediaDecoder::openVideoStream(QString* error)
     m_videoCodec.reset(avcodec_alloc_context3(codec));
     if (!m_videoCodec) {
         if (error) {
-            *error = QStringLiteral("Out of memory allocating the video decoder.");
+            *error = QCoreApplication::translate("MediaDecoder", "Out of memory allocating the video decoder.");
         }
         return false;
     }
@@ -224,7 +230,7 @@ bool MediaDecoder::openVideoStream(QString* error)
     int result = avcodec_parameters_to_context(m_videoCodec.get(), stream->codecpar);
     if (result < 0) {
         if (error) {
-            *error = QStringLiteral("Could not configure the video decoder: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Could not configure the video decoder: %1")
                          .arg(ffmpeg::errorString(result));
         }
         return false;
@@ -232,14 +238,16 @@ bool MediaDecoder::openVideoStream(QString* error)
 
     // Let FFmpeg use the machine's cores for decoding; software decode of 1080p
     // on one thread does not keep up with real-time playback.
-    m_videoCodec->thread_count = 0;
+    const bool device = m_preferHardware && !forceSoftware
+                     && platform::attachVideoDevice(m_videoCodec.get(), codec);
+    m_videoCodec->thread_count = device ? 1 : 0;
     m_videoCodec->pkt_timebase = stream->time_base;
-
 
     result = avcodec_open2(m_videoCodec.get(), codec, nullptr);
     if (result < 0) {
+        if (device) return openVideoStream(error, true);
         if (error) {
-            *error = QStringLiteral("Could not open the video decoder: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Could not open the video decoder: %1")
                          .arg(ffmpeg::errorString(result));
         }
         return false;
@@ -260,7 +268,7 @@ bool MediaDecoder::openAudioStream(QString* error)
     const AVCodec* codec = avcodec_find_decoder(stream->codecpar->codec_id);
     if (codec == nullptr) {
         if (error) {
-            *error = QStringLiteral("No decoder available for this audio codec.");
+            *error = QCoreApplication::translate("MediaDecoder", "No decoder available for this audio codec.");
         }
         return false;
     }
@@ -316,6 +324,8 @@ void MediaDecoder::readMetadata()
         const AVRational guessed = av_guess_frame_rate(m_format.get(), stream, nullptr);
         if (ffmpeg::isValidRational(guessed)) {
             m_metadata.frameRate = { guessed.num, guessed.den };
+            m_metadata.variableTimingHint = ffmpeg::isValidRational(stream->avg_frame_rate)
+                && av_cmp_q(stream->avg_frame_rate, guessed) != 0;
         }
 
         // Display rotation, if the container carries one.
@@ -344,6 +354,8 @@ void MediaDecoder::readMetadata()
         m_metadata.audioSampleRate = m_audioCodec->sample_rate;
         m_metadata.audioChannelCount = m_audioCodec->ch_layout.nb_channels;
         m_metadata.audioTimeBase = { stream->time_base.num, stream->time_base.den };
+        m_metadata.audioStartTimeUs = stream->start_time == AV_NOPTS_VALUE
+            ? 0 : ffmpeg::ptsToMicroseconds(stream->start_time, stream->time_base);
 
         char layout[128] = {};
         if (av_channel_layout_describe(&m_audioCodec->ch_layout, layout, sizeof(layout)) > 0) {
@@ -429,7 +441,7 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     // a sequence pattern, so "shot_%03d.png" could open shot_001.png instead.
     const AVInputFormat* image2 = av_find_input_format("image2");
     if (image2 == nullptr) {
-        return fail(QStringLiteral("This FFmpeg build cannot read images."));
+        return fail(QCoreApplication::translate("MediaDecoder", "This FFmpeg build cannot read images."));
     }
     AVDictionary* options = nullptr;
     av_dict_set(&options, "pattern_type", "none", 0);
@@ -439,27 +451,27 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     if (result < 0) {
         qCWarning(log::media).noquote()
             << ffmpeg::errorString("avformat_open_input", result) << filePath;
-        return fail(QStringLiteral("Could not open image: %1").arg(ffmpeg::errorString(result)));
+        return fail(QCoreApplication::translate("MediaDecoder", "Could not open image: %1").arg(ffmpeg::errorString(result)));
     }
     FormatContextPtr format(raw);
 
     result = avformat_find_stream_info(format.get(), nullptr);
     if (result < 0) {
-        return fail(QStringLiteral("Could not read image information: %1")
+        return fail(QCoreApplication::translate("MediaDecoder", "Could not read image information: %1")
                         .arg(ffmpeg::errorString(result)));
     }
     const int streamIndex = av_find_best_stream(format.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (streamIndex < 0) {
-        return fail(QStringLiteral("The image contains no picture ATK Player can decode."));
+        return fail(QCoreApplication::translate("MediaDecoder", "The image contains no picture ATK Player can decode."));
     }
     AVStream* stream = format->streams[streamIndex];
     const AVCodec* decoder = avcodec_find_decoder(stream->codecpar->codec_id);
     if (decoder == nullptr) {
-        return fail(QStringLiteral("No decoder available for this image format."));
+        return fail(QCoreApplication::translate("MediaDecoder", "No decoder available for this image format."));
     }
     CodecContextPtr codec(avcodec_alloc_context3(decoder));
     if (!codec || avcodec_parameters_to_context(codec.get(), stream->codecpar) < 0) {
-        return fail(QStringLiteral("Could not configure the image decoder."));
+        return fail(QCoreApplication::translate("MediaDecoder", "Could not configure the image decoder."));
     }
     codec->thread_count = 0;
     codec->pkt_timebase = stream->time_base;
@@ -471,14 +483,14 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     }
     result = avcodec_open2(codec.get(), decoder, nullptr);
     if (result < 0) {
-        return fail(QStringLiteral("Could not open the image decoder: %1")
+        return fail(QCoreApplication::translate("MediaDecoder", "Could not open the image decoder: %1")
                         .arg(ffmpeg::errorString(result)));
     }
 
     PacketPtr packet = makePacket();
     FramePtr frame = makeFrame();
     if (!packet || !frame) {
-        return fail(QStringLiteral("Out of memory while preparing the decoder."));
+        return fail(QCoreApplication::translate("MediaDecoder", "Out of memory while preparing the decoder."));
     }
 
     // Feed packets until the decoder yields its picture. An image is normally
@@ -489,7 +501,7 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
         const int received = avcodec_receive_frame(codec.get(), frame.get());
         if (received == 0) break;
         if (received != AVERROR(EAGAIN) || flushed) {
-            return fail(QStringLiteral("Could not decode image: %1")
+            return fail(QCoreApplication::translate("MediaDecoder", "Could not decode image: %1")
                             .arg(ffmpeg::errorString(received == AVERROR(EAGAIN) ? AVERROR_EOF
                                                                                  : received)));
         }
@@ -500,19 +512,19 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
             continue;
         }
         if (read < 0) {
-            return fail(QStringLiteral("Error reading image: %1").arg(ffmpeg::errorString(read)));
+            return fail(QCoreApplication::translate("MediaDecoder", "Error reading image: %1").arg(ffmpeg::errorString(read)));
         }
         PacketUnrefGuard guard(packet.get());
         if (packet->stream_index != streamIndex) continue;
         const int sent = avcodec_send_packet(codec.get(), packet.get());
         if (sent < 0 && sent != AVERROR(EAGAIN)) {
-            return fail(QStringLiteral("Could not decode image: %1").arg(ffmpeg::errorString(sent)));
+            return fail(QCoreApplication::translate("MediaDecoder", "Could not decode image: %1").arg(ffmpeg::errorString(sent)));
         }
     }
 
     const AVFrame* picture = frame.get();
     if (picture->width <= 0 || picture->height <= 0) {
-        return fail(QStringLiteral("The image has no pixels."));
+        return fail(QCoreApplication::translate("MediaDecoder", "The image has no pixels."));
     }
     const auto pixelFormat = static_cast<AVPixelFormat>(picture->format);
     const AVPixFmtDescriptor* descriptor = av_pix_fmt_desc_get(pixelFormat);
@@ -527,13 +539,13 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     QImage converted(picture->width, picture->height,
                      hasAlpha ? QImage::Format_ARGB32 : QImage::Format_RGB32);
     if (!scaler || converted.isNull()) {
-        return fail(QStringLiteral("Out of memory converting the image."));
+        return fail(QCoreApplication::translate("MediaDecoder", "Out of memory converting the image."));
     }
     uint8_t* destinationData[4] = { converted.bits(), nullptr, nullptr, nullptr };
     int destinationStride[4] = { static_cast<int>(converted.bytesPerLine()), 0, 0, 0 };
     if (sws_scale(scaler.get(), picture->data, picture->linesize, 0, picture->height,
                   destinationData, destinationStride) <= 0) {
-        return fail(QStringLiteral("Pixel format conversion produced no output."));
+        return fail(QCoreApplication::translate("MediaDecoder", "Pixel format conversion produced no output."));
     }
 
     if (hasAlpha) {
@@ -632,7 +644,7 @@ bool MediaDecoder::openImageSequence(const QString& pattern, const ImageSourceOp
 {
     const ImageSourceOptions sequence = options.normalized();
     if (!sequence.isSequence()) {
-        if (error) *error = QStringLiteral("The image sequence frame range is invalid.");
+        if (error) *error = QCoreApplication::translate("MediaDecoder", "The image sequence frame range is invalid.");
         return false;
     }
     // One directory listing up front: playback then knows which numbers exist
@@ -641,7 +653,7 @@ bool MediaDecoder::openImageSequence(const QString& pattern, const ImageSourceOp
         presentSequenceFrames(pattern, sequence.sequenceFirst, sequence.sequenceLast);
     if (present.isEmpty()) {
         if (error) {
-            *error = QStringLiteral("No frames of the image sequence were found: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "No frames of the image sequence were found: %1")
                          .arg(sequenceDisplayName(pattern, sequence.sequenceFirst,
                                                   sequence.sequenceLast));
         }
@@ -744,6 +756,8 @@ void MediaDecoder::close()
     m_packet.reset();
     m_resampler.reset();
     m_scaler.reset();
+    m_unpacker.reset();
+    m_planar.reset();
     m_audioCodec.reset();
     m_videoCodec.reset();
     m_format.reset();
@@ -781,7 +795,7 @@ DecodeStatus MediaDecoder::pump(QString* error)
 {
     if (!m_open) {
         if (error) {
-            *error = QStringLiteral("No media is open.");
+            *error = QCoreApplication::translate("MediaDecoder", "No media is open.");
         }
         return DecodeStatus::Error;
     }
@@ -807,7 +821,7 @@ DecodeStatus MediaDecoder::pump(QString* error)
     }
     if (result < 0) {
         if (error) {
-            *error = QStringLiteral("Error reading media: %1").arg(ffmpeg::errorString(result));
+            *error = QCoreApplication::translate("MediaDecoder", "Error reading media: %1").arg(ffmpeg::errorString(result));
         }
         qCWarning(log::media).noquote() << ffmpeg::errorString("av_read_frame", result);
         return DecodeStatus::Error;
@@ -821,7 +835,7 @@ DecodeStatus MediaDecoder::pump(QString* error)
     if (m_videoCodec && m_packet->stream_index == m_metadata.videoStreamIndex) {
         target = m_videoCodec.get();
         isVideo = true;
-    } else if (m_audioCodec && m_packet->stream_index == m_metadata.audioStreamIndex) {
+    } else if (!m_counting && m_audioCodec && m_packet->stream_index == m_metadata.audioStreamIndex) {
         target = m_audioCodec.get();
     } else {
         // A stream we do not consume (subtitles, data). Skipping is normal.
@@ -844,7 +858,7 @@ DecodeStatus MediaDecoder::pump(QString* error)
         }
         if (receiveResult < 0) {
             if (error) {
-                *error = QStringLiteral("Decoding failed: %1")
+                *error = QCoreApplication::translate("MediaDecoder", "Decoding failed: %1")
                              .arg(ffmpeg::errorString(receiveResult));
             }
             return DecodeStatus::Error;
@@ -852,9 +866,11 @@ DecodeStatus MediaDecoder::pump(QString* error)
 
         if (isVideo) {
             VideoFrame frame;
-            if (convertVideoFrame(m_frame.get(), frame, error)) {
-                m_pendingVideo.push_back(std::move(frame));
+            if (!convertVideoFrame(m_frame.get(), frame, error)) {
+                av_frame_unref(m_frame.get());
+                return DecodeStatus::Error;
             }
+            m_pendingVideo.push_back(std::move(frame));
         } else {
             convertAudioFrame(m_frame.get(), error);
         }
@@ -900,16 +916,18 @@ DecodeStatus MediaDecoder::drain(QString* error)
             }
             if (result < 0) {
                 if (error) {
-                    *error = QStringLiteral("Decoding failed while draining: %1")
+                    *error = QCoreApplication::translate("MediaDecoder", "Decoding failed while draining: %1")
                                  .arg(ffmpeg::errorString(result));
                 }
                 return DecodeStatus::Error;
             }
             VideoFrame frame;
-            if (convertVideoFrame(m_frame.get(), frame, error)) {
-                m_pendingVideo.push_back(std::move(frame));
-                produced = true;
+            if (!convertVideoFrame(m_frame.get(), frame, error)) {
+                av_frame_unref(m_frame.get());
+                return DecodeStatus::Error;
             }
+            m_pendingVideo.push_back(std::move(frame));
+            produced = true;
             av_frame_unref(m_frame.get());
         }
     }
@@ -955,7 +973,41 @@ int64_t MediaDecoder::frameIndexForTimestamp(int64_t pts) const
     const AVRational rate{ m_metadata.frameRate.numerator, m_metadata.frameRate.denominator };
     const AVRational timeBase{ m_metadata.videoTimeBase.numerator,
                                m_metadata.videoTimeBase.denominator };
+    const auto& stamps = m_metadata.presentationTicks;
+    if (!stamps.isEmpty()) {
+        const auto found = std::lower_bound(stamps.cbegin(), stamps.cend(), pts);
+        if (found != stamps.cend() && *found == pts) return found - stamps.cbegin();
+    }
     return ffmpeg::ptsToFrameIndex(pts, rate, timeBase, m_metadata.videoStartTime);
+}
+
+const AVFrame* MediaDecoder::unpackDevicePixels(const AVFrame* downloaded, int width, int height)
+{
+    // D3D11 returns interleaved chroma. libswscale's direct NV12 -> RGB
+    // conversion rounds differently from the planar CPU path. Unpack without
+    // changing depth or range so both use the very same display conversion.
+    const auto input = static_cast<AVPixelFormat>(downloaded->format);
+    AVPixelFormat output = AV_PIX_FMT_NONE;
+    if (input == AV_PIX_FMT_NV12) output = AV_PIX_FMT_YUV420P;
+    else if (input == AV_PIX_FMT_P010LE) output = AV_PIX_FMT_YUV420P10LE;
+    else return downloaded;
+
+    m_unpacker.reset(sws_getCachedContext(m_unpacker.release(), width, height, input,
+                                          width, height, output, SWS_POINT, nullptr, nullptr, nullptr));
+    if (!m_unpacker) return nullptr;
+    if (!m_planar || m_planar->width != width || m_planar->height != height
+        || m_planar->format != output) {
+        auto frame = ffmpeg::makeFrame();
+        if (!frame) return nullptr;
+        frame->format = output;
+        frame->width = width;
+        frame->height = height;
+        if (av_frame_get_buffer(frame.get(), 32) < 0) return nullptr;
+        m_planar = std::move(frame);
+    }
+    const auto rows = sws_scale(m_unpacker.get(), downloaded->data, downloaded->linesize,
+                                0, height, m_planar->data, m_planar->linesize);
+    return rows == height ? m_planar.get() : nullptr;
 }
 
 bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QString* error)
@@ -963,41 +1015,6 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
     const int width = source->width;
     const int height = source->height;
     if (width <= 0 || height <= 0) {
-        return false;
-    }
-
-    // sws_getCachedContext reuses the existing scaler whenever the parameters
-    // are unchanged, which is every frame of a normal file.
-    m_scaler.reset(sws_getCachedContext(
-        m_scaler.release(),
-        width, height, static_cast<AVPixelFormat>(source->format),
-        width, height, kDisplayPixelFormat,
-        SWS_BILINEAR, nullptr, nullptr, nullptr));
-
-    if (!m_scaler) {
-        if (error) {
-            *error = QStringLiteral("Could not create the pixel format converter.");
-        }
-        return false;
-    }
-
-    QImage image(width, height, QImage::Format_RGB32);
-    if (image.isNull()) {
-        if (error) {
-            *error = QStringLiteral("Out of memory allocating a video frame.");
-        }
-        return false;
-    }
-
-    uint8_t* destinationData[4] = { image.bits(), nullptr, nullptr, nullptr };
-    int destinationStride[4] = { static_cast<int>(image.bytesPerLine()), 0, 0, 0 };
-
-    const int converted = sws_scale(m_scaler.get(), source->data, source->linesize,
-                                    0, height, destinationData, destinationStride);
-    if (converted <= 0) {
-        if (error) {
-            *error = QStringLiteral("Pixel format conversion produced no output.");
-        }
         return false;
     }
 
@@ -1012,10 +1029,10 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
     const AVRational timeBase{ m_metadata.videoTimeBase.numerator,
                                m_metadata.videoTimeBase.denominator };
 
-    out.image = std::move(image);
     out.width = width;
     out.height = height;
     out.ptsTicks = pts;
+    out.durationTicks = source->duration;
 
     if (pts == AV_NOPTS_VALUE) {
         // No usable timestamp: fall back to sequential numbering so the file
@@ -1039,6 +1056,73 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
         m_keyframeInterval = std::max(m_keyframeInterval, out.frameIndex - m_lastKeyframeIndex);
     if (keyframe) m_lastKeyframeIndex = out.frameIndex;
 
+    const auto& ticks = m_metadata.presentationTicks;
+    if (out.frameIndex >= 0 && out.frameIndex + 1 < ticks.size()
+        && ticks.at(out.frameIndex) == pts) {
+        out.durationTicks = ticks.at(out.frameIndex + 1) - pts;
+        out.hasNextTimestamp = true;
+    }
+    if (m_counting || (m_convertFrom > 0 && out.frameIndex < m_convertFrom)) {
+        m_nextVideoFrameIndex = out.frameIndex + 1;
+        return true;
+    }
+
+    // The widget always receives a normal display image. Keep the device and
+    // the download on the decoder thread and preserve the original timestamps.
+    auto downloaded = ffmpeg::FramePtr{};
+    const auto* pixels = source;
+    if (source->hw_frames_ctx) {
+        downloaded = ffmpeg::makeFrame();
+        if (!downloaded || av_hwframe_transfer_data(downloaded.get(), source, 0) < 0) {
+            if (error) *error = QCoreApplication::translate("MediaDecoder", "Could not transfer the decoded video frame.");
+            return false;
+        }
+        pixels = unpackDevicePixels(downloaded.get(), width, height);
+        if (!pixels) {
+            if (error) *error = QCoreApplication::translate("MediaDecoder", "Could not unpack the decoded video frame.");
+            return false;
+        }
+        const auto* frames = reinterpret_cast<const AVHWFramesContext*>(source->hw_frames_ctx->data);
+        out.hardwareDecoder = QString::fromLatin1(av_hwdevice_get_type_name(frames->device_ctx->type));
+    }
+
+    // sws_getCachedContext reuses the existing scaler whenever the parameters
+    // are unchanged, which is every frame of a normal file.
+    m_scaler.reset(sws_getCachedContext(
+        m_scaler.release(),
+        width, height, static_cast<AVPixelFormat>(pixels->format),
+        width, height, kDisplayPixelFormat,
+        SWS_BILINEAR, nullptr, nullptr, nullptr));
+
+    if (!m_scaler) {
+        if (error) {
+            *error = QCoreApplication::translate("MediaDecoder", "Could not create the pixel format converter.");
+        }
+        return false;
+    }
+
+    QImage image(width, height, QImage::Format_RGB32);
+    if (image.isNull()) {
+        if (error) {
+            *error = QCoreApplication::translate("MediaDecoder", "Out of memory allocating a video frame.");
+        }
+        return false;
+    }
+
+    uint8_t* destinationData[4] = { image.bits(), nullptr, nullptr, nullptr };
+    int destinationStride[4] = { static_cast<int>(image.bytesPerLine()), 0, 0, 0 };
+
+    const int converted = sws_scale(m_scaler.get(), pixels->data, pixels->linesize,
+                                    0, height, destinationData, destinationStride);
+    if (converted <= 0) {
+        if (error) {
+            *error = QCoreApplication::translate("MediaDecoder", "Pixel format conversion produced no output.");
+        }
+        return false;
+    }
+
+    out.image = std::move(image);
+    // A failed device download must retry this picture, including at EOF.
     m_nextVideoFrameIndex = out.frameIndex + 1;
     return true;
 }
@@ -1070,7 +1154,7 @@ bool MediaDecoder::convertAudioFrame(const AVFrame* source, QString* error)
                                      source->nb_samples);
     if (produced < 0) {
         if (error) {
-            *error = QStringLiteral("Audio resampling failed: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Audio resampling failed: %1")
                          .arg(ffmpeg::errorString(produced));
         }
         return false;
@@ -1113,7 +1197,7 @@ bool MediaDecoder::configureAudioOutput(const AudioFormat& format, QString* erro
     }
     if (!format.isValid()) {
         if (error) {
-            *error = QStringLiteral("Invalid audio output format requested.");
+            *error = QCoreApplication::translate("MediaDecoder", "Invalid audio output format requested.");
         }
         return false;
     }
@@ -1132,7 +1216,7 @@ bool MediaDecoder::configureAudioOutput(const AudioFormat& format, QString* erro
 
     if (result < 0 || raw == nullptr) {
         if (error) {
-            *error = QStringLiteral("Could not create the audio resampler: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Could not create the audio resampler: %1")
                          .arg(ffmpeg::errorString(result));
         }
         return false;
@@ -1142,7 +1226,7 @@ bool MediaDecoder::configureAudioOutput(const AudioFormat& format, QString* erro
     const int initResult = swr_init(m_resampler.get());
     if (initResult < 0) {
         if (error) {
-            *error = QStringLiteral("Could not initialise the audio resampler: %1")
+            *error = QCoreApplication::translate("MediaDecoder", "Could not initialise the audio resampler: %1")
                          .arg(ffmpeg::errorString(initResult));
         }
         m_resampler.reset();
@@ -1163,11 +1247,21 @@ bool MediaDecoder::configureAudioOutput(const AudioFormat& format, QString* erro
 // Frame access
 // ---------------------------------------------------------------------------
 
+bool MediaDecoder::restartInSoftware(int64_t index, QString* error)
+{
+    if (!m_videoCodec || !m_videoCodec->hw_device_ctx) return false;
+    qCWarning(log::media) << "Retrying video decode in software at frame" << index;
+    av_frame_unref(m_frame.get());
+    if (!openVideoStream(error, true) || !seekToFrameIndex(index, error)) return false;
+    if (error) error->clear();
+    return true;
+}
+
 DecodeStatus MediaDecoder::nextVideoFrame(VideoFrame& out, QString* error)
 {
     if (!m_open) {
         if (error) {
-            *error = QStringLiteral("No media is open.");
+            *error = QCoreApplication::translate("MediaDecoder", "No media is open.");
         }
         return DecodeStatus::Error;
     }
@@ -1184,20 +1278,26 @@ DecodeStatus MediaDecoder::nextVideoFrame(VideoFrame& out, QString* error)
     }
 
     int steps = 0;
+    int64_t recoveryIndex = -1;
     while (m_pendingVideo.empty()) {
         if (m_videoEof) {
             return DecodeStatus::EndOfFile;
         }
         if (++steps > kMaxDecodeStepsPerSeek) {
             if (error) {
-                *error = QStringLiteral("Decoder produced no video frame within the step limit.");
+                *error = QCoreApplication::translate("MediaDecoder", "Decoder produced no video frame within the step limit.");
             }
             return DecodeStatus::Error;
         }
         const DecodeStatus status = pump(error);
-        if (status == DecodeStatus::Error) {
-            return status;
+        if (status == DecodeStatus::Error
+            || (status == DecodeStatus::EndOfFile && m_pendingVideo.empty() && m_nextVideoFrameIndex == 0)) {
+            recoveryIndex = m_nextVideoFrameIndex;
+            if (!restartInSoftware(recoveryIndex, error)) return status;
+            continue;
         }
+        while (!m_pendingVideo.empty() && m_pendingVideo.front().frameIndex < recoveryIndex)
+            m_pendingVideo.pop_front();
         if (status == DecodeStatus::EndOfFile && m_pendingVideo.empty()) {
             return DecodeStatus::EndOfFile;
         }
@@ -1258,8 +1358,9 @@ bool MediaDecoder::seekToFrameIndex(int64_t index, QString* error)
     const AVRational timeBase{ m_metadata.videoTimeBase.numerator,
                                m_metadata.videoTimeBase.denominator };
 
-    const int64_t targetPts =
-        ffmpeg::frameIndexToPts(target, rate, timeBase, m_metadata.videoStartTime);
+    const int64_t targetPts = target < m_metadata.presentationTicks.size()
+        ? m_metadata.presentationTicks.at(target)
+        : ffmpeg::frameIndexToPts(target, rate, timeBase, m_metadata.videoStartTime);
 
     // AVSEEK_FLAG_BACKWARD asks for the keyframe at or before the target, which
     // is what allows decoding forward to land on the exact frame. Seeking
@@ -1268,7 +1369,7 @@ bool MediaDecoder::seekToFrameIndex(int64_t index, QString* error)
                                      targetPts, AVSEEK_FLAG_BACKWARD);
     if (result < 0) {
         if (error) {
-            *error = QStringLiteral("Seek failed: %1").arg(ffmpeg::errorString(result));
+            *error = QCoreApplication::translate("MediaDecoder", "Seek failed: %1").arg(ffmpeg::errorString(result));
         }
         qCWarning(log::media).noquote() << ffmpeg::errorString("av_seek_frame", result);
         return false;
@@ -1297,7 +1398,7 @@ bool MediaDecoder::seekToFrameIndex(int64_t index, QString* error)
     m_draining = false;
     m_nextVideoFrameIndex = target;
     m_lastKeyframeIndex = -1; // decoding restarts at a keyframe; the gap since the old one means nothing
-    m_nextAudioPtsUs = ffmpeg::frameIndexToMicroseconds(target, rate);
+    m_nextAudioPtsUs = ffmpeg::ptsToMicroseconds(targetPts - m_metadata.videoStartTime, timeBase);
 
     qCDebug(log::media) << "Seek to frame" << target << "pts" << targetPts;
     return true;
@@ -1309,11 +1410,12 @@ bool MediaDecoder::cancelled(const CancelPredicate& isCancelled)
 }
 
 bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
-                                const CancelPredicate& isCancelled)
+                                const CancelPredicate& isCancelled,
+                                std::vector<VideoFrame>* preceding)
 {
     if (!m_open || !m_metadata.hasVideo) {
         if (error) {
-            *error = QStringLiteral("No media is open.");
+            *error = QCoreApplication::translate("MediaDecoder", "No media is open.");
         }
         return false;
     }
@@ -1323,7 +1425,7 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
     if (isImageSource()) {
         if (cancelled(isCancelled)) {
             if (error) {
-                *error = QStringLiteral("Decode cancelled.");
+                *error = QCoreApplication::translate("MediaDecoder", "Decode cancelled.");
             }
             return false;
         }
@@ -1336,6 +1438,21 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
         m_nextVideoFrameIndex = clamped + 1;
         return true;
     }
+
+    // Avoid allocating RGB images for discarded keyframe preroll. When asked,
+    // retain a small tail for subsequent backward steps in the controller's LRU.
+    constexpr int64_t kHistoryBytes = 48LL * 1024 * 1024;
+    const auto size = m_metadata.resolution;
+    const int64_t bytes = 4LL * size.width() * size.height();
+    const int64_t history = preceding && bytes > 0 ? std::min<int64_t>(8, kHistoryBytes / bytes) : 0;
+    if (preceding) preceding->clear();
+    const int64_t convertFrom = m_metadata.hasExactFrameCount() && target < m_metadata.frameCount
+        ? std::max<int64_t>(0, target - history) : 0;
+    QScopedValueRollback<int64_t> conversion(m_convertFrom, convertFrom);
+    const auto discardSkipped = qScopeGuard([this] {
+        while (!m_pendingVideo.empty() && !m_pendingVideo.front().isValid())
+            m_pendingVideo.pop_front();
+    });
 
     // Timeline movement commonly advances several source frames between its
     // 30 Hz preview events. Keep nearby forward requests on the live decoder
@@ -1356,7 +1473,7 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
         for (int64_t taken = 0; taken <= sequentialWindow + 16; ++taken) {
             if (cancelled(isCancelled)) {
                 if (error) {
-                    *error = QStringLiteral("Decode cancelled.");
+                    *error = QCoreApplication::translate("MediaDecoder", "Decode cancelled.");
                 }
                 return false;
             }
@@ -1384,6 +1501,8 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
         }
 
         VideoFrame frame;
+        if (preceding) preceding->clear();
+        int64_t retainedBytes = 0;
         int steps = 0;
         bool overshot = false;
 
@@ -1391,7 +1510,7 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
             if (cancelled(isCancelled)) {
                 // Superseded by a newer request; the caller discards the result.
                 if (error) {
-                    *error = QStringLiteral("Decode cancelled.");
+                    *error = QCoreApplication::translate("MediaDecoder", "Decode cancelled.");
                 }
                 return false;
             }
@@ -1408,7 +1527,7 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
                     return true;
                 }
                 if (error) {
-                    *error = QStringLiteral("Frame %1 is past the end of the media.").arg(target);
+                    *error = QCoreApplication::translate("MediaDecoder", "Frame %1 is past the end of the media.").arg(target);
                 }
                 return false;
             }
@@ -1423,9 +1542,15 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
                 overshot = true;
                 break;
             }
+            if (preceding && history > 0 && frame.frameIndex >= target - history
+                && frame.isValid() && preceding->size() < static_cast<size_t>(history)
+                && frame.sizeInBytes() <= kHistoryBytes - retainedBytes) {
+                retainedBytes += frame.sizeInBytes();
+                preceding->push_back(frame);
+            }
             if (++steps > kMaxDecodeStepsPerSeek) {
                 if (error) {
-                    *error = QStringLiteral("Could not reach frame %1 within the step limit.")
+                    *error = QCoreApplication::translate("MediaDecoder", "Could not reach frame %1 within the step limit.")
                                  .arg(target);
                 }
                 return false;
@@ -1449,12 +1574,12 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
     }
 
     if (error && error->isEmpty()) {
-        *error = QStringLiteral("Could not decode frame %1.").arg(target);
+        *error = QCoreApplication::translate("MediaDecoder", "Could not decode frame %1.").arg(target);
     }
     return false;
 }
 
-int64_t MediaDecoder::countFramesExactly(QString* error)
+int64_t MediaDecoder::countFramesExactly(QString* error, const CancelPredicate& isCancelled)
 {
     if (!m_open || !m_metadata.hasVideo) {
         return -1;
@@ -1475,31 +1600,35 @@ int64_t MediaDecoder::countFramesExactly(QString* error)
         return -1;
     }
 
-    int64_t count = 0;
-    int64_t highestIndex = -1;
-    VideoFrame frame;
-
-    while (count <= kMaxFramesToCount) {
+    QScopedValueRollback<bool> counting(m_counting, true);
+    QList<int64_t> stamps;
+    bool monotonic = true;
+    bool variable = false;
+    const AVRational rate{m_metadata.frameRate.numerator, m_metadata.frameRate.denominator};
+    const AVRational base{m_metadata.videoTimeBase.numerator, m_metadata.videoTimeBase.denominator};
+    bool complete = false;
+    while (stamps.size() <= kMaxFramesToCount && !cancelled(isCancelled)) {
+        VideoFrame frame;
         const DecodeStatus status = nextVideoFrame(frame, error);
-        if (status == DecodeStatus::EndOfFile) {
+        if (status != DecodeStatus::Ok) {
+            complete = status == DecodeStatus::EndOfFile;
             break;
         }
-        if (status == DecodeStatus::Error) {
-            return -1;
-        }
-        highestIndex = std::max(highestIndex, frame.frameIndex);
-        ++count;
+        if (frame.ptsTicks == AV_NOPTS_VALUE
+            || (!stamps.isEmpty() && frame.ptsTicks <= stamps.constLast()))
+            monotonic = false;
+        if (frame.ptsTicks != ffmpeg::frameIndexToPts(stamps.size(), rate, base,
+                                                       m_metadata.videoStartTime))
+            variable = true;
+        stamps.append(frame.ptsTicks);
     }
 
-    seekToFrameIndex(0, nullptr);
-
-    if (count > kMaxFramesToCount) {
-        return -1;
-    }
-
-    // Trust whichever is larger: a stream whose indices are sparse still has
-    // that many distinct presentation positions.
-    return std::max(count, highestIndex + 1);
+    if (!seekToFrameIndex(0, nullptr) || !complete || stamps.isEmpty()) return -1;
+    m_metadata.frameCount = stamps.size();
+    m_metadata.frameCountSource = FrameCountSource::Counted;
+    m_metadata.variableTimingHint = monotonic && variable;
+    if (monotonic) m_metadata.presentationTicks = std::move(stamps);
+    return m_metadata.frameCount;
 }
 
 } // namespace atk::media

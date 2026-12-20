@@ -27,19 +27,19 @@ jobs:
       - name: Check out exact ref
         uses: actions/checkout@v4
 
-      - name: Install Qt 6.9.3
-        uses: jurplel/install-qt-action@v4
+      - name: Cache pinned Qt archives
+        uses: actions/cache@v4
         with:
-          version: '6.9.3'
-          host: windows
-          target: desktop
-          arch: win64_msvc2022_64
-          modules: qtmultimedia
-          cache: true
+          path: build/qt-archives
+          key: qt-msvc-x64-${{ hashFiles('packaging/windows/prepare-qt.ps1') }}
 
-      - name: Export Qt root
+      - name: Prepare Qt 6.12.1 for MSVC x64
         shell: pwsh
-        run: echo "QT_ROOT=$env:QT_ROOT_DIR" >> $env:GITHUB_ENV
+        run: |
+          $kit = Join-Path $env:RUNNER_TEMP 'atk-qt'
+          ./packaging/windows/prepare-qt.ps1 -Destination $kit
+          "QT_ROOT=$kit" >> $env:GITHUB_ENV
+          "$kit/bin" >> $env:GITHUB_PATH
 
       - name: Set up MSVC x64
         uses: ilammy/msvc-dev-cmd@v1

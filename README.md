@@ -1,4 +1,17 @@
-# ATK Player
+# ATK Player JP
+
+stechdrive による非公式の日本語改修版です。原作は David Shepstone の ATK Player 0.6.1。原作と改修分の両方に [MIT ライセンス](LICENSE) を適用します。
+
+Windows 版は ZIP をすべて展開し、フォルダー直下の `ATKPlayer.exe` から起動できます。設定と履歴は `data` に保存します。持ち出すときはフォルダー全体をコピーしてください。
+
+- [日本語操作マニュアル](docs/USER_GUIDE_JA.html) はプレイヤーの **F1** または「ヘルプ → 操作マニュアル」から別ウィンドウで開けます。
+- [ポータブル版の起動・移動・更新と再ビルド](docs/JP_DISTRIBUTION.md)
+- [日本語版の使い方と検証結果](docs/JA_REVIEW.md)
+- [ポータブル版のはじめに](packaging/windows/portable-ja.txt)
+
+以下は原版の説明です。ダウンロード先やサポート窓口は原版のもので、JP 版の公開先はありません。
+
+## ATK Player
 
 ATK Player is an open-source, frame-accurate video playback and animation review application designed for animators, students, educators, and production workflows.
 

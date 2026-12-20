@@ -1,5 +1,7 @@
 #include "media/DecoderWorker.h"
 
+#include <QCoreApplication>
+
 #include "audio/AudioRingBuffer.h"
 #include "core/Logging.h"
 #include "media/ffmpeg/FFmpegUtil.h"
@@ -72,7 +74,7 @@ void DecoderWorker::shutdown()
 // ---------------------------------------------------------------------------
 
 void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
-                              const ImageSourceOptions& still)
+                              const ImageSourceOptions& still, bool preferHardware)
 {
     if (m_shuttingDown) {
         return;
@@ -96,6 +98,7 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
     m_decoder->close();
 
     QString error;
+    m_decoder->setHardwareDecodingEnabled(preferHardware);
     if (!m_decoder->open(filePath, &error, still)) {
         m_decoder->close();
         emit mediaOpenFailed(error, sourceGeneration);
@@ -114,12 +117,13 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
     // A container frame count is often absent or wrong. For short clips the
     // truth is cheap to establish by decoding, and being exact matters: the
     // status bar, End, and the timeline extent all depend on it.
-    if (!metadata.hasExactFrameCount()) {
+    if (!metadata.hasExactFrameCount() || metadata.variableTimingHint) {
         QString countError;
-        const int64_t counted = m_decoder->countFramesExactly(&countError);
+        const int64_t counted = m_decoder->countFramesExactly(&countError, [this, sourceGeneration] {
+            return !m_generations->isCurrentSource(sourceGeneration);
+        });
         if (counted > 0) {
-            metadata.frameCount = counted;
-            metadata.frameCountSource = FrameCountSource::Counted;
+            metadata = m_decoder->metadata();
             qCInfo(log::media) << "Counted" << counted << "frames exactly";
         } else {
             qCInfo(log::media) << "Using estimated frame count" << metadata.frameCount;
@@ -207,11 +211,11 @@ void DecoderWorker::setAudioEnabled(bool enabled)
 // Frame requests
 // ---------------------------------------------------------------------------
 
-void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration)
+void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration, bool keepHistory)
 {
     if (m_shuttingDown || !m_decoder->isOpen()) {
         if (!m_shuttingDown) {
-            emit frameFailed(frameIndex, QStringLiteral("No media is open."), requestGeneration);
+            emit frameFailed(frameIndex, QCoreApplication::translate("DecoderWorker", "No media is open."), requestGeneration);
         }
         return;
     }
@@ -235,9 +239,11 @@ void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration)
 
     // Decoding forward from a keyframe can take a while; abandon it as soon as
     // a newer request arrives rather than finishing work nobody wants.
+    std::vector<VideoFrame> preceding;
     const bool decoded = m_decoder->frameAtIndex(
         frameIndex, frame, &error,
-        [this, requestGeneration] { return isStale(requestGeneration); });
+        [this, requestGeneration] { return isStale(requestGeneration); },
+        keepHistory ? &preceding : nullptr);
 
     if (isStale(requestGeneration)) {
         qCDebug(log::media) << "Discarding frame" << frameIndex << "- superseded during decode";
@@ -252,6 +258,10 @@ void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration)
     }
 
     frame.sourceGeneration = m_generations->currentSource();
+    for (auto& earlier : preceding) {
+        earlier.sourceGeneration = frame.sourceGeneration;
+        emit historyFrameReady(earlier, requestGeneration);
+    }
     m_positionedFrameIndex = frame.frameIndex;
     m_positionedFramePtsUs = frame.ptsUs;
     m_audioTrimBeforeUs = frame.ptsUs;
@@ -291,12 +301,16 @@ void DecoderWorker::startPlayback(qint64 fromFrameIndex, quint64 requestGenerati
         m_positionedFramePtsUs = -1;
     }
 
+    const auto& metadata = m_decoder->metadata();
+    const auto& ticks = metadata.presentationTicks;
+    const auto base = metadata.videoTimeBase;
     const int64_t playbackOriginUs = m_positionedFramePtsUs >= 0
         ? m_positionedFramePtsUs
-        : ffmpeg::frameIndexToMicroseconds(
-              fromFrameIndex,
-              AVRational{ m_decoder->metadata().frameRate.numerator,
-                          m_decoder->metadata().frameRate.denominator });
+        : (fromFrameIndex >= 0 && fromFrameIndex < ticks.size()
+           ? ffmpeg::ptsToMicroseconds(ticks.at(fromFrameIndex) - metadata.videoStartTime,
+                                       {base.numerator, base.denominator})
+           : ffmpeg::frameIndexToMicroseconds(fromFrameIndex,
+                 {metadata.frameRate.numerator, metadata.frameRate.denominator}));
 
     // Preroll, before the run starts and before the device is told to play.
     // Starting QAudioSink against an empty buffer means it immediately pulls

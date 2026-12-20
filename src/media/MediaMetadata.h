@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QSize>
+#include <QList>
 #include <QString>
 #include <QMetaType>
 
@@ -104,6 +105,10 @@ struct MediaMetadata {
     /// Not always zero -- some containers start elsewhere, and ignoring it puts
     /// every computed frame index off by a constant.
     int64_t videoStartTime = 0;
+    /// Presentation order for indexed clips. Implicit sharing keeps metadata
+    /// copies cheap when a VFR source is handed to the playback controller.
+    QList<int64_t> presentationTicks;
+    bool variableTimingHint = false;
 
     // --- Audio ------------------------------------------------------------
     bool hasAudio = false;
@@ -114,6 +119,7 @@ struct MediaMetadata {
     int audioChannelCount = 0;
     QString audioChannelLayout; ///< e.g. "stereo", "5.1"
     TimeBase audioTimeBase;
+    int64_t audioStartTimeUs = 0;
 
     // --- Extent -----------------------------------------------------------
     /// Duration in microseconds. -1 when unknown.

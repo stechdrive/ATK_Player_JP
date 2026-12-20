@@ -34,7 +34,7 @@ set_target_properties(ATKPlayer PROPERTIES
     # A GUI application on Windows, an app bundle on macOS.
     WIN32_EXECUTABLE $<NOT:$<BOOL:${ATK_CONSOLE_LOGGING}>>
     MACOSX_BUNDLE TRUE
-    MACOSX_BUNDLE_BUNDLE_NAME "ATK Player"
+    MACOSX_BUNDLE_BUNDLE_NAME "${ATK_DISPLAY_NAME}"
     MACOSX_BUNDLE_GUI_IDENTIFIER "local.atkplayer.ATKPlayer"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
 )
@@ -56,6 +56,8 @@ if(WIN32)
             COMMAND Qt6::windeployqt
                     --no-compiler-runtime
                     --no-translations
+                    --no-ffmpeg
+                    --exclude-plugins ffmpegmediaplugin
                     --no-system-d3d-compiler
                     "$<TARGET_FILE:ATKPlayer>"
             COMMENT "Deploying the Qt runtime next to ATKPlayer.exe"
@@ -111,10 +113,10 @@ if(WIN32)
         install(FILES ${_atk_ffmpeg_runtime_dll} DESTINATION ${CMAKE_INSTALL_BINDIR})
     endforeach()
 
-    # FFmpeg's zlib (PNG/EXR/deflate-TIFF stills). The pinned vcpkg zlib
-    # (1.3.2) names it z.dll, or zd.dll in the debug tree; older ports used
-    # zlib1.dll / zlibd1.dll, so either naming is accepted.
+    # vcpkg zlib 1.4 changed the MSVC runtime name to libz[d].dll.
+    # Accept earlier port names when reusing an older developer toolchain.
     file(GLOB _atk_zlib_runtime_dll
+        "${ATK_FFMPEG_RUNTIME_DIR}/libz.dll" "${ATK_FFMPEG_RUNTIME_DIR}/libzd.dll"
         "${ATK_FFMPEG_RUNTIME_DIR}/z.dll" "${ATK_FFMPEG_RUNTIME_DIR}/zd.dll"
         "${ATK_FFMPEG_RUNTIME_DIR}/zlib1.dll" "${ATK_FFMPEG_RUNTIME_DIR}/zlibd1.dll")
     list(LENGTH _atk_zlib_runtime_dll _atk_zlib_runtime_count)
@@ -129,8 +131,12 @@ if(WIN32)
         "${PROJECT_SOURCE_DIR}/LICENSE"
         DESTINATION licenses
         RENAME ATK-Player-MIT.txt)
+    install(FILES "${PROJECT_SOURCE_DIR}/assets/icons/lucide/LICENSE"
+        DESTINATION licenses RENAME Lucide-ISC.txt)
     install(FILES
         "${PROJECT_SOURCE_DIR}/packaging/windows/licenses/Qt-LGPL-3.0.txt"
+        "${PROJECT_SOURCE_DIR}/packaging/windows/licenses/GPL-3.0.txt"
+        "${PROJECT_SOURCE_DIR}/packaging/windows/licenses/Qt-BSD-3-Clause.txt"
         "${PROJECT_SOURCE_DIR}/packaging/windows/licenses/FFmpeg-LGPL-2.1.txt"
         "${PROJECT_SOURCE_DIR}/packaging/windows/licenses/zlib.txt"
         "${PROJECT_SOURCE_DIR}/packaging/windows/THIRD_PARTY_NOTICES.txt"
@@ -157,6 +163,7 @@ if(WIN32)
             --no-system-d3d-compiler
             --no-system-dxc-compiler
             --no-opengl-sw
+            --no-ffmpeg
             --exclude-plugins ffmpegmediaplugin)
 endif()
 

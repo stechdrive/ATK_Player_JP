@@ -50,8 +50,9 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(ATK_BUILD_TESTS "Build ATK Player unit tests" ON)
 
-set(ATK_RELEASE_PUBLISHER "David Shepstone" CACHE STRING
-    "Publisher displayed in Windows executable and installer metadata.")
+# Keep display metadata independent of the upstream settings and project IDs.
+set(ATK_DISPLAY_NAME "ATK Player JP")
+set(ATK_RELEASE_PUBLISHER "stechdrive")
 
 include(ATKCompilerWarnings)
 
@@ -75,7 +76,7 @@ include(ATKCompilerWarnings)
 #
 # Nothing is appended when none is set, so option 3 keeps working.
 # ---------------------------------------------------------------------------
-set(ATK_QT_ROOT "" CACHE PATH "Qt 6 installation prefix, e.g. C:/Qt/6.9.3/msvc2022_64")
+set(ATK_QT_ROOT "" CACHE PATH "Qt 6 installation prefix, e.g. C:/Qt/6.12.1/msvc2022_64")
 
 if(ATK_QT_ROOT)
     list(APPEND CMAKE_PREFIX_PATH "${ATK_QT_ROOT}")
@@ -101,7 +102,7 @@ message(STATUS "Qt ${Qt6_VERSION} found at ${Qt6_DIR}")
 # the feature set. The vcpkg port ships a FindFFMPEG module, so the usual
 # find_package works and no path into vcpkg_installed is hard-coded here.
 # ---------------------------------------------------------------------------
-# Qt 6.9 ships its own lib/cmake/Qt6/FindFFmpeg.cmake for its multimedia
+# Qt 6 ships its own lib/cmake/Qt6/FindFFmpeg.cmake for its multimedia
 # backend. Windows filesystems are case-insensitive, so that file satisfies a
 # find_package(FFMPEG) lookup and shadows vcpkg's FindFFMPEG.cmake -- and Qt's
 # module reports "not found" without failing the configure, which would then

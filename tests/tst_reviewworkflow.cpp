@@ -67,7 +67,10 @@ ClassReview makeClassReview(QTemporaryDir& directory, ui::MainWindow& window)
     QFile::copy(fixture("atk_review_10s.mkv"), r.folder + QStringLiteral("/1004219_final.mkv"));
     r.rosterPath = directory.filePath(QStringLiteral("class.csv"));
     QFile roster(r.rosterPath);
-    roster.open(QIODevice::WriteOnly);
+    if (!roster.open(QIODevice::WriteOnly)) {
+        QTest::qFail("Could not write the test roster", __FILE__, __LINE__);
+        return {};
+    }
     roster.write("Student ID,Last Name,First Name\r\n1004219,Adams,Kim\r\n1004218,Logel,Jordan\r\n"
                  "1004217,Smith,Jane\r\n1004220,Zhou,Wei\r\n");
     roster.close();
@@ -218,7 +221,7 @@ void TestReviewWorkflow::newReviewDialogScansChoosesAndOrders()
     name->setText(QStringLiteral("week:13"));
     emit name->textEdited(name->text());
     QVERIFY(!create->isEnabled());
-    QFile(QDir(folder).filePath(QStringLiteral("Taken.atkproj"))).open(QIODevice::WriteOnly);
+    QVERIFY(QFile(QDir(folder).filePath(QStringLiteral("Taken.atkproj"))).open(QIODevice::WriteOnly));
     name->setText(QStringLiteral("Taken"));
     emit name->textEdited(name->text());
     QVERIFY(!create->isEnabled());

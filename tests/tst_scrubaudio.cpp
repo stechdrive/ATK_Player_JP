@@ -2,6 +2,13 @@
 
 #include "audio/ScrubAudioEngine.h"
 #include "media/AudioBuffer.h"
+#include "media/AudioSourceReader.h"
+#include "media/FrameAudioRange.h"
+#include "media/MediaMetadata.h"
+#include "media/VideoFrame.h"
+
+#include <QDataStream>
+#include <QTemporaryDir>
 
 #include <QDir>
 #include <QFileInfo>
@@ -53,6 +60,10 @@ class TestScrubAudio : public QObject {
 private slots:
     void initTestCase();
 
+    void coversEachSampleExactlyOnce();
+    void usesRealPresentationBoundaries();
+    void frameStepsNeverIncludeAdjacentSamples();
+    void resampledStepsMatchContinuousPcmThroughEof();
     void deliversGrainForRequestedPosition();
     void grainContentMatchesThePosition();
     void grainIsRoughlyTheRequestedLength();
@@ -75,6 +86,150 @@ void TestScrubAudio::initTestCase()
         QSKIP("Review fixture not found; build the atk_test_media target first.");
     }
     qRegisterMetaType<quint64>("quint64");
+}
+
+void TestScrubAudio::coversEachSampleExactlyOnce()
+{
+    using namespace atk::media;
+    for (const FrameRate rate : {FrameRate{24, 1}, FrameRate{24000, 1001},
+                                 FrameRate{30000, 1001}, FrameRate{60000, 1001}}) {
+        MediaMetadata metadata;
+        metadata.frameRate = rate;
+        metadata.videoTimeBase = {1, 1000}; // deliberately coarse container ticks
+        metadata.videoStartTime = 1234;
+        for (const int hz : {44100, 48000}) {
+            int64_t previousEnd = 0;
+            const auto pts = [rate](int64_t i) {
+                return (i * rate.denominator * 1000 + rate.numerator / 2) / rate.numerator;
+            };
+            for (int i = 0; i < 10000; ++i) {
+                VideoFrame frame;
+                frame.frameIndex = i;
+                frame.ptsTicks = metadata.videoStartTime + pts(i);
+                frame.durationTicks = pts(i + 1) - pts(i);
+                frame.hasNextTimestamp = true;
+                const auto range = frameAudioRange(frame, metadata, hz, 0);
+                QCOMPARE(range.first, previousEnd);
+                QCOMPARE(range.end, ((i + 1LL) * hz * rate.denominator + rate.numerator / 2)
+                                    / rate.numerator);
+                if (hz == 48000 && rate.numerator == 24) QCOMPARE(range.count(), 2000);
+                if (hz == 48000 && rate.numerator == 24000) QCOMPARE(range.count(), 2002);
+                previousEnd = range.end;
+            }
+        }
+    }
+}
+
+void TestScrubAudio::usesRealPresentationBoundaries()
+{
+    using namespace atk::media;
+    MediaMetadata metadata;
+    metadata.frameRate = {24, 1};
+    metadata.videoTimeBase = {1, 1000};
+    metadata.videoStartTime = 501;
+    VideoFrame frame;
+    frame.frameIndex = 1;
+    frame.ptsTicks = 551;
+    frame.durationTicks = 75;
+    frame.hasNextTimestamp = true;
+    const auto range = frameAudioRange(frame, metadata, 48000, -10000);
+    QCOMPARE(range.first, 1920);
+    QCOMPARE(range.end, 5520);
+    frame.ptsTicks = 543;
+    QCOMPARE(frameAudioRange(frame, metadata, 48000, 250000).count(), 3600);
+    QCOMPARE(frameAudioRange(frame, metadata, 0, 0).count(), 0);
+    frame.frameIndex = 0;
+    frame.ptsTicks = 501;
+    frame.durationTicks = 41;
+    frame.hasNextTimestamp = false;
+    QCOMPARE(frameAudioRange(frame, metadata, 48000, 0).count(), 2000);
+    metadata.variableTimingHint = true;
+    frame.durationTicks = 42;
+    frame.hasNextTimestamp = true;
+    const auto before = frameAudioRange(frame, metadata, 48000, 0);
+    frame.frameIndex = 1;
+    frame.ptsTicks = 543;
+    frame.durationTicks = 75;
+    const auto after = frameAudioRange(frame, metadata, 48000, 0);
+    QCOMPARE(before.end, 2016);
+    QCOMPARE(before.end, after.first);
+}
+
+void TestScrubAudio::frameStepsNeverIncludeAdjacentSamples()
+{
+    // A deterministic PCM ramp makes even a one-sample leak observable.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr int count = 4 * kSampleRate;
+    const auto sample = [](int i) { return qint16((i % 30000) + 1); };
+    ScrubAudioWorker worker;
+    QSignalSpy spy(&worker, &ScrubAudioWorker::grainReady);
+    quint64 sequence = 0;
+    for (int sign : {1, -1}) {
+        const quint64 generation = sign == 1 ? 1 : 2;
+        QFile wav(dir.filePath(QString::number(generation) + QStringLiteral(".wav")));
+        QVERIFY(wav.open(QIODevice::WriteOnly));
+        QDataStream stream(&wav);
+        stream.setByteOrder(QDataStream::LittleEndian);
+        stream.writeRawData("RIFF", 4);
+        stream << quint32(36 + count * 2);
+        stream.writeRawData("WAVEfmt ", 8);
+        stream << quint32(16) << quint16(1) << quint16(1) << quint32(kSampleRate)
+               << quint32(kSampleRate * 2) << quint16(2) << quint16(16);
+        stream.writeRawData("data", 4);
+        stream << quint32(count * 2);
+        for (int i = 0; i < count; ++i) stream << qint16(sign * sample(i));
+        wav.close();
+
+        worker.openSource(wav.fileName(), kSampleRate, 1, generation);
+        worker.supersedeBefore(sequence + 2);
+        worker.requestSamples(0, 2000, ++sequence, generation);
+        QVERIFY(spy.isEmpty());
+        for (int first : {2000, 0, 4000, 2000, -400, 100123, count - 1000, 2000}) {
+            worker.requestSamples(first, first + 2000, ++sequence, generation);
+            QCOMPARE(spy.size(), 1);
+            const QByteArray pcm = spy.takeFirst().at(0).toByteArray();
+            QCOMPARE(pcm.size(), 4000);
+            const auto* samples = reinterpret_cast<const qint16*>(pcm.constData());
+            for (int i = 0; i < 2000; ++i) {
+                const int n = first + i;
+                QCOMPARE(samples[i], n < 0 || n >= count ? 0 : sign * sample(n));
+            }
+        }
+    }
+}
+
+void TestScrubAudio::resampledStepsMatchContinuousPcmThroughEof()
+{
+    using namespace atk::media;
+    const QString path = QDir(QString::fromUtf8(ATK_TEST_MEDIA_DIR))
+                             .filePath(QStringLiteral("atk_external_32k.wav"));
+    AudioSourceReader continuous;
+    AudioFormat format;
+    format.sampleRate = kSampleRate;
+    format.channelCount = 1;
+    format.bytesPerSample = 2;
+    QString error;
+    QVERIFY2(continuous.open(path, format, &error), qPrintable(error));
+    AudioChunk chunk;
+    QByteArray reference;
+    while (continuous.readChunk(chunk, &error)) {
+        const auto first = (chunk.ptsUs * kSampleRate + 500000) / 1000000;
+        QCOMPARE(first, reference.size() / 2);
+        reference.append(chunk.pcm);
+    }
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(reference.size(), 3 * kSampleRate * 2);
+    ScrubAudioWorker worker;
+    worker.openSource(path, kSampleRate, 1, 7);
+    QSignalSpy spy(&worker, &ScrubAudioWorker::grainReady);
+    quint64 sequence = 0;
+    for (const int first : {0, 74201, 142000, 140000, 2000}) {
+        worker.requestSamples(first, first + 2000, ++sequence, 7);
+        QCOMPARE(spy.size(), 1);
+        const auto step = spy.takeFirst().at(0).toByteArray();
+        QCOMPARE(step, reference.mid(first * 2, 4000));
+    }
 }
 
 void TestScrubAudio::deliversGrainForRequestedPosition()

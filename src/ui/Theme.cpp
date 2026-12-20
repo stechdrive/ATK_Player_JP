@@ -1,5 +1,7 @@
 #include "ui/Theme.h"
 
+#include <QFontDatabase>
+
 namespace atk::ui::theme {
 namespace {
 
@@ -31,7 +33,7 @@ QString expand(QString sheet)
 
 } // namespace
 
-QString styleSheet()
+QString styleSheet(bool japanese)
 {
     static const QString sheet = expand(QStringLiteral(R"CSS(
 QWidget {
@@ -289,6 +291,13 @@ QToolTip {
 }
 
 )CSS"));
+    if (japanese) {
+        for (const auto& family : {QStringLiteral("Yu Gothic UI"), QStringLiteral("Meiryo UI"),
+                                   QStringLiteral("Noto Sans JP"), QStringLiteral("Noto Sans CJK JP")}) {
+            if (QFontDatabase::hasFamily(family))
+                return QStringLiteral("QWidget { font-family: \"%1\"; }\n").arg(family) + sheet;
+        }
+    }
     return sheet;
 }
 

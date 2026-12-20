@@ -1,5 +1,14 @@
 # Third-Party Licenses
 
+**ATK Player JP** is an unofficial local adaptation of ATK Player 0.6.1.
+The [MIT license](../LICENSE) covers the original work by David Shepstone and the JP changes by stechdrive.
+The Windows entry point and embedded Qt Japanese catalog use the
+[BSD-3-Clause license](../packaging/windows/licenses/Qt-BSD-3-Clause.txt).
+The JP portable build ships Qt 6.12.1, FFmpeg 9.1, zlib 1.4 and five app-local Microsoft Visual C++ x64 runtime DLLs.
+The [JP distribution notes](JP_DISTRIBUTION.md) describe the local portable build,
+which omits WiX and the application's own source archive. Release and installer
+statements below describe the original project.
+
 This document records the major third-party components that ATK Player links, bundles, or distributes.
 
 It is maintained alongside the source code so dependency versions, linkage choices, licence information, and distribution requirements remain documented as the project evolves.

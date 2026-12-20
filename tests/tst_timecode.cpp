@@ -9,6 +9,7 @@ class TestTimecode : public QObject {
     Q_OBJECT
 
 private slots:
+    void footageUsesTheSameSignedCountOnBothSides();
     void formatsWholeRates_data();
     void formatsWholeRates();
 
@@ -22,6 +23,29 @@ private slots:
     void rejectsMalformedInput_data();
     void rejectsMalformedInput();
 };
+
+void TestTimecode::footageUsesTheSameSignedCountOnBothSides()
+{
+    const FrameRate fps{24, 1};
+    QCOMPARE(tc::footage(0, fps), QStringLiteral("001 / 00+01"));
+    QCOMPARE(tc::footage(22, fps), QStringLiteral("023 / 00+23"));
+    QCOMPARE(tc::footage(23, fps), QStringLiteral("024 / 01+00"));
+    QCOMPARE(tc::footage(24, fps), QStringLiteral("025 / 01+01"));
+    QCOMPARE(tc::footage(52, fps), QStringLiteral("053 / 02+05"));
+    QCOMPARE(tc::footage(115, fps), QStringLiteral("116 / 04+20"));
+    QCOMPARE(tc::footage(1439, fps), QStringLiteral("1440 / 60+00"));
+    QCOMPARE(tc::footage(0, fps, false), QStringLiteral("000 / 00+00"));
+    QCOMPARE(tc::footage(24, fps, false), QStringLiteral("024 / 01+00"));
+    QCOMPARE(tc::footage(0, fps, true, 52), QStringLiteral("053 / 02+05"));
+    QCOMPARE(tc::footage(10, fps, true, -11), QStringLiteral("000 / 00+00"));
+    QCOMPARE(tc::footage(0, fps, false, -25), QStringLiteral("-025 / -01+01"));
+    QCOMPARE(tc::footage(23, {24000, 1001}), QStringLiteral("024 / 01+00"));
+    QCOMPARE(tc::footage(29, {30000, 1001}), QStringLiteral("030 / 01+00"));
+    QCOMPARE(tc::footage(60, {60000, 1001}), QStringLiteral("061 / 01+01"));
+    QCOMPARE(tc::footage(119, {120, 1}), QStringLiteral("120 / 01+00"));
+    QVERIFY(tc::footage(-1, fps).isEmpty());
+    QVERIFY(tc::footage(0, {}).isEmpty());
+}
 
 void TestTimecode::formatsWholeRates_data()
 {

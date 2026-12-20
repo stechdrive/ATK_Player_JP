@@ -73,6 +73,7 @@ class TimelineRangeSlider;
 class TransportControls;
 class ViewerWidget;
 class VideoFullscreenWindow;
+class UserGuideWindow;
 
 /// The application window.
 ///
@@ -88,7 +89,7 @@ class MainWindow : public QMainWindow {
 
 public:
     explicit MainWindow(QWidget* parent = nullptr);
-    /// Isolated settings backend for deterministic UI tests.
+    /// A portable or test INI keeps settings, brushes, reviews and cache together.
     explicit MainWindow(const QString& settingsIniPath, QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -234,6 +235,7 @@ private:
 
     void updateWindowTitle();
     void activateBookmark(quint64 id);
+    void refreshFootageCounter();
     void openPreferences();
     void openMediaInformation();
     void refreshMediaInformation();
@@ -388,6 +390,7 @@ private:
     annotation::FrameAnnotation m_annotationClipboard;
 
     CommandRegistry* m_commands = nullptr;
+    std::unique_ptr<UserGuideWindow> m_userGuide;
     BookmarkPanel* m_bookmarks = nullptr;
     AnnotationToolbar* m_annotationToolbar = nullptr;
     /// Size and opacity, floating at the viewer's left edge while drawing.
@@ -476,7 +479,6 @@ private:
     bool m_skipLayoutSaveOnce = false;
     bool m_restoringSourceState = false;
     bool m_playAfterSourceOpen = false;
-    bool m_playlistPlaybackActive = false;
     PlaylistMode m_playlistMode = PlaylistMode::PlayThrough;
     bool m_stopAfterEachClip = false; // the choice for when loop is off
     bool m_loopWholePlaylist = false; // the choice for when loop is on

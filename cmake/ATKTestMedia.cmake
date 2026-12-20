@@ -221,7 +221,22 @@ function(atk_add_test_media)
         VERBATIM
     )
 
-    add_custom_target(atk_test_media DEPENDS "${lossless}" "${lossy}" "${sync}" "${review}" "${compare30}" "${compare60}" "${external32}" "${export120}" "${export23976}" "${longgop}" ${still_outputs})
+    # Alternating 50 and 100 ms presentation intervals. The stream's nominal
+    # rate and even the packet duration cannot predict the next picture.
+    set(variable "${ATK_TEST_MEDIA_DIR}/atk_variable_12f.mkv")
+    add_custom_command(
+        OUTPUT "${variable}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${ATK_TEST_MEDIA_DIR}"
+        COMMAND "${ATK_FFMPEG_EXECUTABLE}" -hide_banner -loglevel error -y
+                -f lavfi -i "testsrc2=size=160x90:rate=20"
+                -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=0.85"
+                -vf "setpts=N+floor(N/2)" -frames:v 12 -fps_mode vfr
+                -c:v ffv1 -pix_fmt yuv420p -c:a pcm_s16le "${variable}"
+        COMMENT "Generating variable-rate test clip"
+        VERBATIM
+    )
+
+    add_custom_target(atk_test_media DEPENDS "${variable}" "${lossless}" "${lossy}" "${sync}" "${review}" "${compare30}" "${compare60}" "${external32}" "${export120}" "${export23976}" "${longgop}" ${still_outputs})
     set_target_properties(atk_test_media PROPERTIES FOLDER "Tests")
 
     # Validate what was produced rather than trusting the recipe. If a future

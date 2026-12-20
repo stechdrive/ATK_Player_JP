@@ -1,4 +1,6 @@
 #include "ui/ExportDialog.h"
+
+#include <QCoreApplication>
 #include "ui/BurnInOptionsWidget.h"
 #include "ui/ExportUi.h"
 #include "export/FFmpegExporter.h"
@@ -17,11 +19,11 @@ namespace {
 QString modeName(playback::CompareLayout mode)
 {
     switch (mode) {
-    case playback::CompareLayout::SideBySide: return QStringLiteral("Side by Side");
-    case playback::CompareLayout::Stacked: return QStringLiteral("Stacked");
-    case playback::CompareLayout::Wipe: return QStringLiteral("Wipe");
-    case playback::CompareLayout::Blend: return QStringLiteral("Blend");
-    case playback::CompareLayout::Difference: return QStringLiteral("Difference");
+    case playback::CompareLayout::SideBySide: return QCoreApplication::translate("ExportDialog", "Side by Side");
+    case playback::CompareLayout::Stacked: return QCoreApplication::translate("ExportDialog", "Stacked");
+    case playback::CompareLayout::Wipe: return QCoreApplication::translate("ExportDialog", "Wipe");
+    case playback::CompareLayout::Blend: return QCoreApplication::translate("ExportDialog", "Blend");
+    case playback::CompareLayout::Difference: return QCoreApplication::translate("ExportDialog", "Difference");
     }
     return {};
 }

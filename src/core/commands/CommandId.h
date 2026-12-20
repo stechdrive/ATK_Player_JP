@@ -106,6 +106,7 @@ enum class CommandId {
     ZoomFit,
     ZoomActualSize,
     FlipHorizontal,
+    ToggleFootageCounter,
     MediaInformation,
     ToggleFullScreen,
     ToggleVideoFullScreen,
@@ -129,6 +130,7 @@ enum class CommandId {
     // Help
     ShowWelcome,
     About,
+    UserGuide,
 };
 
 } // namespace atk::commands

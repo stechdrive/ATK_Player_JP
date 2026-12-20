@@ -6,6 +6,7 @@
 #include "annotation/AnnotationTypes.h"
 #include "media/VideoFrame.h"
 #include "ui/ViewerTransform.h"
+#include "ui/FootageOverlay.h"
 
 #include <QBasicTimer>
 #include <QElapsedTimer>
@@ -89,6 +90,12 @@ public:
 
     const ViewerTransform& transform() const { return m_transform; }
     void restoreTransform(const ViewerTransform& transform);
+    void setFootageOverlay(FootageOverlay options, media::FrameRate rate)
+    {
+        m_footage = options;
+        m_footageRate = rate;
+        update();
+    }
     void setVideoOnlyPresentation(bool enabled);
     bool videoOnlyPresentation() const { return m_videoOnlyPresentation; }
 
@@ -309,6 +316,8 @@ private:
     QString m_errorMessage;
     double m_sourceAspectRatio = 0.0;
     ViewerTransform m_transform;
+    FootageOverlay m_footage;
+    media::FrameRate m_footageRate;
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;
     bool m_middlePanning = false;

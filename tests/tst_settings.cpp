@@ -1,4 +1,6 @@
 #include "core/commands/CommandDefinitions.h"
+#include "core/Version.h"
+#include "review/ReviewLibrary.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/PreferencesDialog.h"
 #include "ui/MainWindow.h"
@@ -41,6 +43,8 @@ class TestSettings : public QObject {
     Q_OBJECT
 private slots:
     void defaultsValidationAndPersistence();
+    void portableSettingsFollowTheExecutable();
+    void portableSettingsRejectAnUnwritableLocation();
     void shortcutOverridesDistinguishClearAndDefault();
     void registryUpdatesActionsAtRuntime();
     void conflictDetectionIdentifiesStableCommand();
@@ -62,6 +66,78 @@ private slots:
     void stillImageHoldPreference();
     void imageSequenceRatePreference();
 };
+
+void TestSettings::portableSettingsFollowTheExecutable()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    QDir base(temp.path());
+    const QString first = base.filePath(QStringLiteral("ATK JP 日本語"));
+    const QString second = base.filePath(QStringLiteral("移動先"));
+    QVERIFY(base.mkpath(first));
+    QVERIFY(ApplicationSettings::portableIniPath(first).isEmpty());
+    QVERIFY(!QFileInfo::exists(QDir(first).filePath(QStringLiteral("data"))));
+    QFile marker(QDir(first).filePath(QStringLiteral("portable.flag")));
+    QVERIFY(marker.open(QIODevice::WriteOnly));
+    marker.close();
+    const auto ini = ApplicationSettings::portableIniPath(first);
+    const QString external = base.filePath(QStringLiteral("外部/clip.mov"));
+    const QString project = QStringLiteral("素材/カット 12.atkproj");
+    QCOMPARE(ini, QDir(first).filePath(QStringLiteral("data/ATKPlayer.ini")));
+    QVERIFY(ApplicationSettings::preparePortableStorage(ini));
+    {
+        ApplicationSettings prefs(ini);
+        QCOMPARE(prefs.language(), QStringLiteral("ja"));
+        QVERIFY(!prefs.apiEnabled());
+        prefs.setLanguage(QStringLiteral("en"));
+        auto options = prefs.footageOverlay();
+        options.offset = -17;
+        prefs.setFootageOverlay(options);
+        prefs.addRecentProject(QDir(first).filePath(project));
+        prefs.setLastRosterPath(external);
+        prefs.sync();
+        atk::review::ReviewLibrary library(QDir(first).filePath(QStringLiteral("data/reviews.json")));
+        atk::review::ReviewInfo review;
+        review.folder = QDir(first).filePath(QStringLiteral("素材"));
+        review.projectPath = QDir(first).filePath(project);
+        review.previewClips = {QDir(first).filePath(QStringLiteral("素材/clip.mov")), external};
+        library.add(review);
+        QVERIFY(library.save());
+    }
+    QVERIFY(base.rename(first, second));
+    const auto moved = ApplicationSettings::portableIniPath(second);
+    QVERIFY(moved.startsWith(second));
+    QVERIFY(ApplicationSettings::preparePortableStorage(moved));
+    ApplicationSettings prefs(moved);
+    QCOMPARE(prefs.language(), QStringLiteral("en"));
+    QCOMPARE(prefs.footageOverlay().offset, -17);
+    QCOMPARE(prefs.lastProjectPath(), QDir(second).filePath(project));
+    QCOMPARE(prefs.recentProjects(), QStringList{QDir(second).filePath(project)});
+    QCOMPARE(prefs.lastRosterPath(), external);
+    atk::review::ReviewLibrary library(QDir(second).filePath(QStringLiteral("data/reviews.json")));
+    QVERIFY(library.load());
+    const auto* review = library.findByProject(prefs.lastProjectPath());
+    QVERIFY(review);
+    QCOMPARE(review->folder, QDir(second).filePath(QStringLiteral("素材")));
+    QCOMPARE(review->previewClips.value(0), QDir(second).filePath(QStringLiteral("素材/clip.mov")));
+    QCOMPARE(review->previewClips.value(1), external);
+    QVERIFY(!QFileInfo::exists(ini));
+    QVERIFY(ApplicationSettings::portableIniPath(temp.path()).isEmpty());
+}
+
+void TestSettings::portableSettingsRejectAnUnwritableLocation()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QDir base(temp.path());
+    QFile dataFile(base.filePath(QStringLiteral("data")));
+    QVERIFY(dataFile.open(QIODevice::WriteOnly));
+    dataFile.close();
+    QVERIFY(!ApplicationSettings::preparePortableStorage(base.filePath(QStringLiteral("data/ATKPlayer.ini"))));
+    QVERIFY(base.mkpath(QStringLiteral("config/ATKPlayer.ini")));
+    QVERIFY(!ApplicationSettings::preparePortableStorage(base.filePath(QStringLiteral("config/ATKPlayer.ini"))));
+    QVERIFY(dataFile.exists());
+}
 
 void TestSettings::apiProjectSaveAsRoundTripPersistsFilenameName()
 {
@@ -148,14 +224,14 @@ void TestSettings::defaultsValidationAndPersistence()
     ApplicationSettings settings(file);
     QVERIFY(settings.restoreWindowLayout());
     QVERIFY(settings.audioScrubEnabled());
-    QVERIFY(!settings.frameStepAudioEnabled());
+    QVERIFY(settings.frameStepAudioEnabled());
     QVERIFY(settings.bookmarkSnapEnabled());
     QCOMPARE(settings.volume(), 1.0);
     QVERIFY(!settings.muted());
     QVERIFY(!settings.apiEnabled());
     QCOMPARE(settings.apiPort(), 45571);
     settings.setAudioScrubEnabled(false);
-    settings.setFrameStepAudioEnabled(true);
+    settings.setFrameStepAudioEnabled(false);
     settings.setBookmarkSnapEnabled(false);
     settings.setRestoreWindowLayout(false);
     settings.setVolume(0.35);
@@ -169,7 +245,7 @@ void TestSettings::defaultsValidationAndPersistence()
     ApplicationSettings reopened(file);
     QVERIFY(!reopened.restoreWindowLayout());
     QVERIFY(!reopened.audioScrubEnabled());
-    QVERIFY(reopened.frameStepAudioEnabled());
+    QVERIFY(!reopened.frameStepAudioEnabled());
     QVERIFY(!reopened.bookmarkSnapEnabled());
     QCOMPARE(reopened.volume(), 0.35);
     QVERIFY(reopened.muted());
@@ -188,7 +264,7 @@ void TestSettings::defaultsValidationAndPersistence()
     invalid.resetAll();
     QVERIFY(invalid.restoreWindowLayout());
     QVERIFY(invalid.audioScrubEnabled());
-    QVERIFY(!invalid.frameStepAudioEnabled());
+    QVERIFY(invalid.frameStepAudioEnabled());
     QVERIFY(invalid.bookmarkSnapEnabled());
 }
 
@@ -443,6 +519,10 @@ void TestSettings::welcomeShownOncePerVersion()
 {
     QTemporaryDir directory;
     const QString file = directory.filePath(QStringLiteral("settings.ini"));
+    // A first launch of the JP edition is independent of the upstream welcome.
+    QSettings original(file, QSettings::IniFormat);
+    original.setValue(QStringLiteral("ui/welcomeShownVersion"), QString::fromLatin1(atk::version::kString));
+    original.sync();
     const auto welcomeCount = [](const atk::ui::MainWindow& window) {
         return window.findChildren<QDialog*>(QStringLiteral("WelcomeDialog")).size();
     };
@@ -452,8 +532,17 @@ void TestSettings::welcomeShownOncePerVersion()
         window.showWelcomeIfFirstRun();
         QTRY_COMPARE(welcomeCount(window), 1);
         auto* dialog = window.findChild<QDialog*>(QStringLiteral("WelcomeDialog"));
-        QVERIFY(dialog->findChild<QLabel*>(QStringLiteral("WelcomeMessage"))->text()
-                    .contains(QStringLiteral("shepstone.ca")));
+        auto* credits = dialog->findChild<QLabel*>(QStringLiteral("WelcomeCredits"));
+        QVERIFY(credits);
+        QVERIFY(credits->text().contains(QStringLiteral("David Shepstone")));
+        QVERIFY(credits->text().contains(QStringLiteral("stechdrive")));
+        QVERIFY(credits->text().contains(QStringLiteral("MIT")));
+        for (const auto* label : dialog->findChildren<QLabel*>()) {
+            QVERIFY(!label->openExternalLinks());
+            QVERIFY(!label->text().contains(QStringLiteral("href=")));
+        }
+        QCOMPARE(original.value(QStringLiteral("ui/welcomeShownVersion")).toString(),
+                 QString::fromLatin1(atk::version::kString));
         dialog->accept();
     }
     {
@@ -461,9 +550,16 @@ void TestSettings::welcomeShownOncePerVersion()
         window.showWelcomeIfFirstRun();
         QCoreApplication::processEvents();
         QCOMPARE(welcomeCount(window), 0);
-        // Still reachable from the Help menu.
+        // Still reachable from the Help menu, reflecting edited shortcuts.
+        window.findChild<QAction*>(QStringLiteral("view.footageCounter"))
+            ->setShortcut(QKeySequence(QStringLiteral("Ctrl+F7")));
         window.findChild<QAction*>(QStringLiteral("help.welcome"))->trigger();
         QCOMPARE(welcomeCount(window), 1);
+        auto* dialog = window.findChild<QDialog*>(QStringLiteral("WelcomeDialog"));
+        bool foundShortcut = false;
+        for (const auto* label : dialog->findChildren<QLabel*>())
+            foundShortcut |= label->text() == QKeySequence(QStringLiteral("Ctrl+F7")).toString(QKeySequence::NativeText);
+        QVERIFY(foundShortcut);
     }
     ApplicationSettings settings(file);
     settings.resetAll();

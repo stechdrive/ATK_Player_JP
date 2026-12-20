@@ -1,5 +1,7 @@
 #include "review/BatchRename.h"
 
+#include <QCoreApplication>
+
 #include "review/RosterMatcher.h"
 
 #include <QDateTime>
@@ -105,7 +107,7 @@ bool runSteps(const QVector<Step>& steps, QString* error)
     QVector<int> parked;
     for (int i = 0; i < steps.size(); ++i) {
         if (QFileInfo::exists(steps[i].temp) || !moveFile(steps[i].from, steps[i].temp)) {
-            *error = QStringLiteral("Could not rename %1 (is it open in another program?).")
+            *error = QCoreApplication::translate("BatchRename", "Could not rename %1 (is it open in another program?).")
                          .arg(QDir::toNativeSeparators(steps[i].from));
             for (auto it = parked.crbegin(); it != parked.crend(); ++it) moveFile(steps[*it].temp, steps[*it].from);
             return false;
@@ -115,7 +117,7 @@ bool runSteps(const QVector<Step>& steps, QString* error)
     QVector<int> placed;
     for (int i = 0; i < steps.size(); ++i) {
         if (QFileInfo::exists(steps[i].to) || !moveFile(steps[i].temp, steps[i].to)) {
-            *error = QStringLiteral("Could not rename to %1.").arg(QDir::toNativeSeparators(steps[i].to));
+            *error = QCoreApplication::translate("BatchRename", "Could not rename to %1.").arg(QDir::toNativeSeparators(steps[i].to));
             for (auto it = placed.crbegin(); it != placed.crend(); ++it) moveFile(steps[*it].to, steps[*it].temp);
             for (auto it = parked.crbegin(); it != parked.crend(); ++it) moveFile(steps[*it].temp, steps[*it].from);
             return false;
@@ -141,13 +143,13 @@ QString renameProblemText(RenameProblem problem)
 {
     switch (problem) {
     case RenameProblem::None: return {};
-    case RenameProblem::Unchanged: return QStringLiteral("Already has this name");
-    case RenameProblem::SourceMissing: return QStringLiteral("The file is missing");
-    case RenameProblem::EmptyName: return QStringLiteral("The new name is empty");
-    case RenameProblem::IllegalName: return QStringLiteral("Not allowed as a file name on every system");
-    case RenameProblem::PathTooLong: return QStringLiteral("The new name is too long");
-    case RenameProblem::DuplicateTarget: return QStringLiteral("Another clip would get the same name");
-    case RenameProblem::TargetExists: return QStringLiteral("A file with this name already exists");
+    case RenameProblem::Unchanged: return QCoreApplication::translate("BatchRename", "Already has this name");
+    case RenameProblem::SourceMissing: return QCoreApplication::translate("BatchRename", "The file is missing");
+    case RenameProblem::EmptyName: return QCoreApplication::translate("BatchRename", "The new name is empty");
+    case RenameProblem::IllegalName: return QCoreApplication::translate("BatchRename", "Not allowed as a file name on every system");
+    case RenameProblem::PathTooLong: return QCoreApplication::translate("BatchRename", "The new name is too long");
+    case RenameProblem::DuplicateTarget: return QCoreApplication::translate("BatchRename", "Another clip would get the same name");
+    case RenameProblem::TargetExists: return QCoreApplication::translate("BatchRename", "A file with this name already exists");
     }
     return {};
 }
@@ -193,7 +195,7 @@ RenameResult executeRenames(const RenamePlan& plan)
 {
     RenameResult result;
     if (!plan.ok()) {
-        result.error = QStringLiteral("The plan has problems; nothing was renamed.");
+        result.error = QCoreApplication::translate("BatchRename", "The plan has problems; nothing was renamed.");
         return result;
     }
     QVector<Step> steps;
@@ -210,7 +212,7 @@ RenameResult executeRenames(const RenamePlan& plan)
         + QStringLiteral(".json"));
     // The journal comes first: if the power goes, the next launch can undo.
     if (!writeJournal(result.journalPath, QStringLiteral("started"), steps, created)) {
-        result.error = QStringLiteral("Could not write the rename journal in %1; nothing was renamed.")
+        result.error = QCoreApplication::translate("BatchRename", "Could not write the rename journal in %1; nothing was renamed.")
                            .arg(QDir::toNativeSeparators(folder));
         return result;
     }
@@ -242,7 +244,7 @@ RenameResult undoRenames(const QString& journalPath)
     QVector<Step> steps;
     qint64 created = 0;
     if (!readJournal(journalPath, &state, &steps, &created) || state != QLatin1String("done")) {
-        result.error = QStringLiteral("There is no finished rename to undo.");
+        result.error = QCoreApplication::translate("BatchRename", "There is no finished rename to undo.");
         return result;
     }
     // An original name may be in use only by another file of this same
@@ -253,7 +255,7 @@ RenameResult undoRenames(const QString& journalPath)
     for (int i = 0; i < steps.size(); ++i) {
         const bool originalTaken = QFileInfo::exists(steps[i].from) && !renamedTo.contains(folded(steps[i].from, true));
         if (!QFileInfo::exists(steps[i].to) || originalTaken) {
-            result.error = QStringLiteral("The files have changed since the rename (%1), so it cannot be undone safely.")
+            result.error = QCoreApplication::translate("BatchRename", "The files have changed since the rename (%1), so it cannot be undone safely.")
                                .arg(QDir::toNativeSeparators(QFileInfo(steps[i].to).fileName()));
             return result;
         }
@@ -298,7 +300,7 @@ RenameResult recoverInterrupted(const QString& journalPath)
     QVector<Step> steps;
     qint64 created = 0;
     if (!readJournal(journalPath, &state, &steps, &created) || state != QLatin1String("started")) {
-        result.error = QStringLiteral("Nothing to recover.");
+        result.error = QCoreApplication::translate("BatchRename", "Nothing to recover.");
         return result;
     }
     QStringList stuck;
@@ -309,7 +311,7 @@ RenameResult recoverInterrupted(const QString& journalPath)
         stuck << QFileInfo(s.from).fileName();
     }
     if (!stuck.isEmpty()) {
-        result.error = QStringLiteral("These could not be restored: %1").arg(stuck.join(QStringLiteral(", ")));
+        result.error = QCoreApplication::translate("BatchRename", "These could not be restored: %1").arg(stuck.join(QStringLiteral(", ")));
         return result;
     }
     writeJournal(journalPath, QStringLiteral("rolledBack"), steps, created);

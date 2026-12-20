@@ -20,6 +20,10 @@ namespace timecode {
 /// is unknown, so the status bar has a defined empty state.
 QString fromFrame(int64_t frame, media::FrameRate rate);
 
+/// Animation footage counter. Count once, then express the *same* number
+/// as seconds + frames at the nominal rate (no rollover at one minute).
+QString footage(int64_t frameIndex, media::FrameRate rate, bool oneBased = true, int offset = 0);
+
 /// Parses "HH:MM:SS:FF". Returns -1 when the string or rate is invalid.
 int64_t toFrame(const QString& text, media::FrameRate rate);
 

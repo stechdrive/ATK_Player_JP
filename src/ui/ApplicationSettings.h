@@ -4,6 +4,7 @@
 #include "annotation/AnnotationHold.h"
 #include "annotation/AnnotationToolSettings.h"
 #include "media/ImageSource.h"
+#include "ui/FootageOverlay.h"
 
 #include <QByteArray>
 #include <QHash>
@@ -16,17 +17,21 @@ class QSettings;
 
 namespace atk::ui {
 
-/// Single owner of machine-local application preferences. Media/session state
-/// deliberately does not belong here; M3 project serialization owns that.
+/// Owns native or portable application preferences. Project serialization owns media state.
 class ApplicationSettings {
 public:
     ApplicationSettings();
     explicit ApplicationSettings(const QString& iniFilePath);
     ~ApplicationSettings();
 
+    /// Only a marker next to the executable opts into folder-local storage.
+    /// An empty result keeps the normal settings and data locations.
+    static QString portableIniPath(const QString& executableDirectory);
+    static bool preparePortableStorage(const QString& iniFilePath);
+
     static constexpr bool defaultRestoreWindowLayout() { return true; }
     static constexpr bool defaultAudioScrubEnabled() { return true; }
-    static constexpr bool defaultFrameStepAudioEnabled() { return false; }
+    static constexpr bool defaultFrameStepAudioEnabled() { return true; }
     static constexpr bool defaultBookmarkSnapEnabled() { return true; }
     static constexpr double defaultVolume() { return 1.0; }
     static constexpr bool defaultMuted() { return false; }
@@ -50,6 +55,14 @@ public:
         return static_cast<int>(media::ImageSourceOptions::kMaximumHoldFrames);
     }
 
+    QString language() const;
+    void setLanguage(const QString& code);
+    FootageOverlay footageOverlay() const;
+    void setFootageOverlay(const FootageOverlay& options);
+    bool hardwareDecodingEnabled() const;
+    void setHardwareDecodingEnabled(bool enabled);
+    bool reverseStepSound() const;
+    void setReverseStepSound(bool enabled);
     bool restoreWindowLayout() const;
     bool audioScrubEnabled() const;
     bool frameStepAudioEnabled() const;
@@ -149,6 +162,7 @@ public:
 private:
     bool readBool(const char* key, bool fallback) const;
     std::unique_ptr<QSettings> m_settings;
+    QString m_portableRoot;
 };
 
 } // namespace atk::ui

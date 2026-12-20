@@ -92,8 +92,7 @@ public:
 private:
     bool openStream(QString* error);
     bool configureResampler(QString* error);
-    /// Pulls one packet and decodes it, appending PCM to `out` when produced.
-    bool decodeNext(AudioChunk& out, bool& produced, bool& endOfStream, QString* error);
+    bool convertAudio(const AVFrame* frame, AudioChunk& out, QString* error);
 
     ffmpeg::FormatContextPtr m_format_ctx;
     ffmpeg::CodecContextPtr m_codec;
@@ -105,6 +104,7 @@ private:
     int m_streamIndex = -1;
     int64_t m_durationUs = -1;
     int64_t m_startTimeUs = 0;
+    int64_t m_nextSample = AV_NOPTS_VALUE;
     bool m_open = false;
     bool m_endOfStream = false;
 };

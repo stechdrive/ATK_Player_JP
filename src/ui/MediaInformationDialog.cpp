@@ -115,6 +115,7 @@ MediaInformationDialog::MediaInformationDialog(QWidget* parent)
     addField(QStringLiteral("Frames"), tr("Frames:"));
     addField(QStringLiteral("FrameRate"), tr("Frame Rate:"));
     addField(QStringLiteral("PixelFormat"), tr("Pixel Format:"));
+    addField(QStringLiteral("Decoder"), tr("Decoder:"));
 
     addSection(tr("AUDIO"));
     addField(QStringLiteral("AudioCodec"), tr("Codec:"));
@@ -199,12 +200,20 @@ void MediaInformationDialog::setMediaInformation(const media::MediaMetadata& met
         ? QString::number(authoritativeFrameCount) : kUnavailable);
     setValue(QStringLiteral("FrameRate"), frameRateText(metadata.frameRate));
     setValue(QStringLiteral("PixelFormat"), metadata.pixelFormatName);
+    setValue(QStringLiteral("Decoder"), kUnavailable);
     setValue(QStringLiteral("AudioCodec"), metadata.hasAudio
         ? codecText(metadata.audioCodecName, metadata.audioCodecLongName) : tr("None"));
     setValue(QStringLiteral("Channels"), metadata.hasAudio ? channelsText(metadata) : kUnavailable);
     setValue(QStringLiteral("SampleRate"), metadata.hasAudio && metadata.audioSampleRate > 0
         ? tr("%1 Hz").arg(metadata.audioSampleRate) : kUnavailable);
     adjustSize();
+}
+
+void MediaInformationDialog::setDecoder(const QString& hardware)
+{
+    const QString label = hardware.isEmpty() ? QStringLiteral("CPU") : hardware.toUpper();
+    if (m_values.value(QStringLiteral("Decoder"))->text() != label)
+        setValue(QStringLiteral("Decoder"), label);
 }
 
 void MediaInformationDialog::clearMediaInformation()
@@ -217,13 +226,13 @@ void MediaInformationDialog::clearMediaInformation()
 QString MediaInformationDialog::copyText() const
 {
     const auto value = [this](const char* key) { return m_values.value(QString::fromLatin1(key))->text(); };
-    return tr("ATK Player Media Information\n\n"
+    return tr("ATK Player JP Media Information\n\n"
               "Source: %1\nType: %2\nDuration: %3\nNormal Size: %4\nCurrent Size: %5\n\n"
-              "Video\nCodec: %6\nFrames: %7\nFrame Rate: %8\nPixel Format: %9\n\n"
+              "Video\nCodec: %6\nFrames: %7\nFrame Rate: %8\nPixel Format: %9\nDecoder: %13\n\n"
               "Audio\nCodec: %10\nChannels: %11\nSample Rate: %12")
         .arg(value("Source"), value("Type"), value("Duration"), value("NormalSize"),
              value("CurrentSize"), value("VideoCodec"), value("Frames"), value("FrameRate"),
-             value("PixelFormat"), value("AudioCodec"), value("Channels"), value("SampleRate"));
+             value("PixelFormat"), value("AudioCodec"), value("Channels"), value("SampleRate"), value("Decoder"));
 }
 
 void MediaInformationDialog::copyInformation() const

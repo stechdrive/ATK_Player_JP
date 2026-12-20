@@ -1,25 +1,25 @@
 {
-  "qt_version": "6.9.3",
+  "qt_version": "6.12.1",
   "wix_version": "4.0.6",
-  "vcpkg_baseline": "45f9f39362a4c52e2b1fbe57b7e649db7f3d96d4",
+  "vcpkg_baseline": "8d16c216d5f23070cd9c384273e9d917e35d1835",
   "archives": [
     {
-      "name": "qtbase-6.9.3.tar.xz",
-      "url": "https://download.qt.io/archive/qt/6.9/6.9.3/submodules/qtbase-everywhere-src-6.9.3.tar.xz",
-      "sha256": "c5a1a2f660356ec081febfa782998ae5ddbc5925117e64f50e4be9cd45b8dc6e",
-      "revision": "be09b211db70e1b0155d05c18668ad76e7e3df51"
+      "name": "qtbase-6.12.1.tar.xz",
+      "url": "https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz",
+      "sha256": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
+      "revision": "5af1a37e31a869cd6eb8a73d82e2c71a450e6634"
     },
     {
-      "name": "qtmultimedia-6.9.3.tar.xz",
-      "url": "https://download.qt.io/archive/qt/6.9/6.9.3/submodules/qtmultimedia-everywhere-src-6.9.3.tar.xz",
-      "sha256": "a275bee7ea60c91851236acdf99d76b891da90f428b68f51fe332354f19b86f5",
-      "revision": "0bbd3bc533aae9079e94d9c903a509239514aea7"
+      "name": "qtmultimedia-6.12.1.tar.xz",
+      "url": "https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtmultimedia-everywhere-src-6.12.1.tar.xz",
+      "sha256": "5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3",
+      "revision": "1469cb18a238c2f3c442cc1a66e75a1dbf55e717"
     },
     {
-      "name": "qtsvg-6.9.3.tar.xz",
-      "url": "https://download.qt.io/archive/qt/6.9/6.9.3/submodules/qtsvg-everywhere-src-6.9.3.tar.xz",
-      "sha256": "db76aa3358cbbe6fce7da576ff4669cb9801920188c750d3b12783bbe97026e2",
-      "revision": "84a5bad7715ac1a05043014a0f81f636117290da"
+      "name": "qtsvg-6.12.1.tar.xz",
+      "url": "https://download.qt.io/archive/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz",
+      "sha256": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
+      "revision": "ce2d9787bf7c6e4d9ab79b33b99ebbcfec7aef00"
     },
     {
       "name": "wix-4.0.6.zip",
@@ -28,14 +28,17 @@
     },
     {
       "name": "vcpkg-source.zip",
-      "url": "https://codeload.github.com/microsoft/vcpkg/zip/45f9f39362a4c52e2b1fbe57b7e649db7f3d96d4",
-      "sha256": "c5746f7d1f88e1725a4d8abe97c132ddf251b9446728298952e46a451e08d664"
+      "url": "https://codeload.github.com/microsoft/vcpkg/zip/8d16c216d5f23070cd9c384273e9d917e35d1835",
+      "sha256": "e1e3a047167792ba8b30d77505ac7c8390a9cabd026da9a0ffa9bc3d146a4c17"
     },
     {
-      "name": "ffmpeg-9.0.1.tar.gz",
-      "url": "https://codeload.github.com/ffmpeg/ffmpeg/tar.gz/refs/tags/n9.0.1",
-      "sha256": "195d54bebe1a27f84d77f4b989d193466f305b355da92292766a69f16880b18a",
-      "sha512": "41aa687cec4e93d0ffde21ea96faa48e4344fda0e9d2c9c71adfb68fedadf03beb274ec712eb1e082bf64fdcee87c55a47bb5c78d5193934be3f3f06e5e792b2"
+      "name": "ffmpeg-9.1.tar.gz",
+      "url": "https://codeload.github.com/ffmpeg/ffmpeg/tar.gz/refs/tags/n9.1",
+      "sha256": "0ac7c9b9806b58eda00a528dcba316a2f33d291d949438900efa811d04b051bd",
+      "sha512": "07f011a15b40b3620dddd438be595952858c10868c799a50fda2adc14dbf605a47fe2819db387d9bf6fbf960b7182b6f1648bd933b5bf62f6f6db7153a0fe822"
     }
-  ]
+  ],
+  "ffmpeg_version": "9.1",
+  "ffmpeg_port_revision": 3,
+  "zlib_version": "1.4"
 }

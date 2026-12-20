@@ -328,8 +328,8 @@ void SourcesPanel::setCategoryFilter(const QString& category)
     m_categoryFilter = category;
     if (m_filterBox) {
         for (int i = 0; i < m_filterBox->count(); ++i) {
-            const QVariant data = m_filterBox->itemData(i);
-            if (data.toString() == category && data.toString().isNull() == category.isNull()) {
+            const QString itemCategory = m_filterBox->itemData(i).toString();
+            if (itemCategory == category && itemCategory.isNull() == category.isNull()) {
                 m_filterBox->setCurrentIndex(i);
                 break;
             }

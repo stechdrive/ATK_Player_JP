@@ -306,6 +306,9 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
         break;
     }
 
+    if (m_state == State::Loaded && m_frame.isValid())
+        m_footage.paint(painter, m_transform.imageRect(), m_frame.frameIndex, m_footageRate);
+
     if (!m_videoOnlyPresentation && !m_cornerLabel.isEmpty()) {
         painter.setPen(theme::textSecondary());
         QFont font = painter.font();

@@ -82,6 +82,7 @@ private slots:
     void explicitSeekResetsLogicalTarget();
     void realTimePlaybackCrossesLoopBoundary();
     void frameStepAudioUsesExactTargetAndDirection();
+    void variableRateStepsFollowDecodedPictures();
     void automaticRangeStartMatchesManualSeekEpoch();
     void stoppedRangeMutationReanchorsAtCurrentFrame();
     void ordinaryPauseResumeKeepsEpochClean();
@@ -173,33 +174,74 @@ void TestPlaybackInteraction::frameStepAudioUsesExactTargetAndDirection()
     QSignalSpy requests(&fixture.playback, &PlaybackController::reviewAudioRequested);
 
     fixture.playback.stepForward();
-    QCOMPARE(requests.count(), 0); // independently off by default
+    QTRY_COMPARE(fixture.playback.currentVideoFrame().frameIndex, qint64(1));
+    QCOMPARE(requests.count(), 0); // independently off until the UI applies its preference
 
     fixture.playback.setFrameStepAudioEnabled(true);
     fixture.playback.stepForward();
-    QCOMPARE(requests.count(), 1);
-    const auto rate = fixture.playback.metadata().frameRate;
-    const qint64 expectedUs = atk::media::ffmpeg::frameIndexToMicroseconds(
-        2, AVRational{rate.numerator, rate.denominator});
-    QCOMPARE(requests.at(0).at(0).toLongLong(), expectedUs);
+    QTRY_COMPARE(requests.count(), 1);
+    QCOMPARE(fixture.playback.currentVideoFrame().frameIndex, qint64(2));
+    QCOMPARE(requests.at(0).at(0).toLongLong(), fixture.playback.currentVideoFrame().ptsUs);
     QCOMPARE(requests.at(0).at(1).toBool(), false);
 
     fixture.playback.stepBackward();
-    QCOMPARE(requests.count(), 2);
-    QCOMPARE(requests.at(1).at(1).toBool(), true);
+    QTRY_COMPARE(requests.count(), 2);
+    QCOMPARE(requests.at(1).at(1).toBool(), false);
+    QCOMPARE(requests.at(1).at(0).toLongLong(), fixture.playback.currentVideoFrame().ptsUs);
 
     fixture.playback.setMuted(true);
     fixture.playback.stepForward();
+    QTRY_COMPARE(fixture.playback.currentVideoFrame().frameIndex, qint64(2));
     QCOMPARE(requests.count(), 2);
 
     fixture.playback.setMuted(false);
-    for (int i = 0; i < 10; ++i) fixture.playback.stepForward();
+    fixture.playback.setReverseStepSound(true);
+    fixture.playback.stepBackward();
+    QTRY_COMPARE(requests.count(), 3);
+    QCOMPARE(requests.last().at(1).toBool(), true);
+
+    QSignalSpy shown(&fixture.playback, &PlaybackController::frameChanged);
+    requests.clear();
+    for (int i = 0; i < 11; ++i) fixture.playback.stepForward();
     QCOMPARE(fixture.playback.navigationFrame(), qint64(12));
-    QCOMPARE(requests.count(), 12);
+    QTRY_COMPARE(fixture.playback.currentVideoFrame().frameIndex, qint64(12));
+    QCOMPARE(requests.count(), shown.count());
+    QVERIFY(!requests.isEmpty());
+    for (qsizetype i = 0; i < requests.size(); ++i) {
+        QCOMPARE(requests.at(i).at(0).toLongLong(),
+                 qvariant_cast<atk::media::VideoFrame>(shown.at(i).at(0)).ptsUs);
+        QCOMPARE(requests.at(i).at(1).toBool(), false);
+    }
 
     fixture.playback.play(); // must invalidate and flush pending review PCM
     QCOMPARE(fixture.playback.state(), PlayerState::Playing);
     fixture.playback.pause();
+}
+
+void TestPlaybackInteraction::variableRateStepsFollowDecodedPictures()
+{
+    Fixture fixture;
+    QVERIFY(fixture.open(QDir(QString::fromUtf8(ATK_TEST_MEDIA_DIR))
+                             .filePath(QStringLiteral("atk_variable_12f.mkv"))));
+    auto& playback = fixture.playback;
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 0);
+    QCOMPARE(playback.metadata().presentationTicks.size(), 12);
+    QCOMPARE(fixture.timeline.frameCount(), 12);
+    playback.setFrameStepAudioEnabled(true);
+    QSignalSpy requests(&playback, &PlaybackController::reviewAudioRequested);
+    for (int i : {1, 2, 3, 4, 3, 2, 1, 0}) {
+        if (i > playback.currentVideoFrame().frameIndex) playback.stepForward();
+        else playback.stepBackward();
+        QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, i, 3000);
+        const auto& picture = playback.currentVideoFrame();
+        QCOMPARE(picture.ptsUs, 50000 * (i + i / 2));
+        QCOMPARE(picture.durationTicks, i % 2 ? 100 : 50);
+        QCOMPARE(requests.count(), 1);
+        QCOMPARE(requests.takeFirst().at(0).toLongLong(), picture.ptsUs);
+    }
+    playback.stepBackward();
+    QCOMPARE(playback.navigationFrame(), 0);
+    QVERIFY(requests.isEmpty());
 }
 
 void TestPlaybackInteraction::automaticRangeStartMatchesManualSeekEpoch()

@@ -37,7 +37,7 @@ void initialize()
 #endif
 
     qCInfo(app).noquote() << "----------------------------------------------";
-    qCInfo(app).noquote() << QString::fromLatin1(version::kApplicationName)
+    qCInfo(app).noquote() << QString::fromLatin1(version::kDisplayName)
                           << QString::fromLatin1(version::kString)
                           << QStringLiteral("(%1 build)").arg(buildType);
     qCInfo(app).noquote() << "Qt runtime  :" << QLibraryInfo::version().toString();

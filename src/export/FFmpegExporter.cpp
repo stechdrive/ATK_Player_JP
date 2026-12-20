@@ -1,4 +1,6 @@
 #include "export/FFmpegExporter.h"
+
+#include <QCoreApplication>
 #include "core/Logging.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 #include <QFile>
@@ -35,14 +37,14 @@ bool FFmpegExporter::open(const ExportSpec& spec, bool includeAudio, QString* er
         + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".mp4");
     AVFormatContext* raw = nullptr;
     int rc = avformat_alloc_output_context2(&raw, nullptr, "mp4", m_temporaryPath.toUtf8().constData());
-    if (rc < 0 || !raw) { if (error) *error = QStringLiteral("Unable to create MP4 output."); return false; }
+    if (rc < 0 || !raw) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to create MP4 output."); return false; }
     m_format.reset(raw);
     const QByteArray videoName = spec.videoEncoder.toLatin1();
     const AVCodec* video = avcodec_find_encoder_by_name(videoName.constData());
-    if (!video || video->id != AV_CODEC_ID_H264) { if (error) *error = QStringLiteral("No compatible H.264 encoder is available."); return false; }
+    if (!video || video->id != AV_CODEC_ID_H264) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "No compatible H.264 encoder is available."); return false; }
     m_videoStream = avformat_new_stream(m_format.get(), nullptr);
     m_videoCodec.reset(avcodec_alloc_context3(video));
-    if (!m_videoStream || !m_videoCodec) { if (error) *error = QStringLiteral("Unable to allocate the video encoder."); return false; }
+    if (!m_videoStream || !m_videoCodec) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to allocate the video encoder."); return false; }
     const QSize size = spec.outputSize();
     m_videoCodec->width = size.width(); m_videoCodec->height = size.height();
     m_videoCodec->pix_fmt = AV_PIX_FMT_YUV420P;
@@ -62,7 +64,7 @@ bool FFmpegExporter::open(const ExportSpec& spec, bool includeAudio, QString* er
     av_opt_set(m_videoCodec->priv_data, "rate_control", "quality", 0);
     av_opt_set_int(m_videoCodec->priv_data, "quality", 75, 0);
     rc = avcodec_open2(m_videoCodec.get(), video, nullptr);
-    if (rc < 0) { if (error) *error = QStringLiteral("Unable to open H.264 encoder: %1").arg(errorString(rc)); return false; }
+    if (rc < 0) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to open H.264 encoder: %1").arg(errorString(rc)); return false; }
     qCDebug(log::exporting) << "H.264 negotiated" << videoName
         << "time_base" << m_videoCodec->time_base.num << '/' << m_videoCodec->time_base.den
         << "framerate" << m_videoCodec->framerate.num << '/' << m_videoCodec->framerate.den
@@ -74,20 +76,20 @@ bool FFmpegExporter::open(const ExportSpec& spec, bool includeAudio, QString* er
         const AVCodec* audio = avcodec_find_encoder_by_name("aac");
         m_audioStream = avformat_new_stream(m_format.get(), nullptr);
         m_audioCodec.reset(avcodec_alloc_context3(audio));
-        if (!m_audioStream || !m_audioCodec) { if (error) *error = QStringLiteral("Unable to allocate the AAC encoder."); return false; }
+        if (!m_audioStream || !m_audioCodec) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to allocate the AAC encoder."); return false; }
         m_audioCodec->sample_rate = spec.audioSampleRate; m_audioCodec->sample_fmt = AV_SAMPLE_FMT_FLTP;
         av_channel_layout_default(&m_audioCodec->ch_layout, spec.audioChannels);
         m_audioCodec->time_base = {1, spec.audioSampleRate}; m_audioCodec->bit_rate = 192'000;
         if (m_format->oformat->flags & AVFMT_GLOBALHEADER) m_audioCodec->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
         rc = avcodec_open2(m_audioCodec.get(), audio, nullptr);
-        if (rc < 0) { if (error) *error = QStringLiteral("Unable to open AAC encoder: %1").arg(errorString(rc)); return false; }
+        if (rc < 0) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to open AAC encoder: %1").arg(errorString(rc)); return false; }
         m_audioStream->time_base = m_audioCodec->time_base;
         avcodec_parameters_from_context(m_audioStream->codecpar, m_audioCodec.get());
     }
     rc = avio_open(&m_format->pb, m_temporaryPath.toUtf8().constData(), AVIO_FLAG_WRITE);
-    if (rc < 0) { if (error) *error = QStringLiteral("Unable to create the temporary output file."); return false; }
+    if (rc < 0) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to create the temporary output file."); return false; }
     rc = avformat_write_header(m_format.get(), nullptr);
-    if (rc < 0) { if (error) *error = QStringLiteral("Unable to write the MP4 header: %1").arg(errorString(rc)); return false; }
+    if (rc < 0) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to write the MP4 header: %1").arg(errorString(rc)); return false; }
     qCDebug(log::exporting) << "MP4 video stream time_base after header"
         << m_videoStream->time_base.num << '/' << m_videoStream->time_base.den;
     return true;
@@ -105,7 +107,7 @@ bool FFmpegExporter::writePacket(AVPacket* packet, AVCodecContext* codec, AVStre
         << "duration" << packet->duration;
     const int rc = av_interleaved_write_frame(m_format.get(), packet);
     if (rc >= 0 && stream == m_videoStream) ++m_videoPacketsWritten;
-    if (rc < 0 && error) *error = QStringLiteral("Unable to mux MP4 packet: %1").arg(errorString(rc));
+    if (rc < 0 && error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to mux MP4 packet: %1").arg(errorString(rc));
     return rc >= 0;
 }
 
@@ -132,7 +134,7 @@ bool FFmpegExporter::encodeVideo(const QImage& source, qint64 outputFrameIndex, 
     const uint8_t* src[] = {image.constBits(), nullptr, nullptr, nullptr};
     const int strides[] = {static_cast<int>(image.bytesPerLine()), 0, 0, 0};
     if (!m_scaler || sws_scale(m_scaler.get(), src, strides, 0, image.height(), frame->data, frame->linesize) <= 0) {
-        if (error) *error = QStringLiteral("Unable to convert an export frame to yuv420p."); return false;
+        if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to convert an export frame to yuv420p."); return false;
     }
     ++m_videoFramesSubmitted;
     return drainVideo(frame.get(), error);
@@ -180,7 +182,7 @@ bool FFmpegExporter::finish(QString* error)
     qCDebug(log::exporting) << "video frames submitted" << m_videoFramesSubmitted
         << "packets emitted" << m_videoPacketsWritten;
     const int rc = av_write_trailer(m_format.get());
-    if (rc < 0) { if (error) *error = QStringLiteral("Unable to finalize MP4: %1").arg(errorString(rc)); return false; }
+    if (rc < 0) { if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to finalize MP4: %1").arg(errorString(rc)); return false; }
     if (m_format->pb) avio_closep(&m_format->pb);
     m_finished = true; return true;
 }

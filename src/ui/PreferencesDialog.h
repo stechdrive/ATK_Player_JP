@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/MediaMetadata.h"
+#include "ui/FootageOverlay.h"
 
 #include <QDialog>
 #include <QHash>
@@ -14,7 +15,11 @@ class QTableWidget;
 class QSpinBox;
 class QLabel;
 
+namespace atk::media { struct VideoFrame; }
+
 namespace atk::ui {
+
+class FootagePreview;
 
 class ApplicationSettings;
 class CommandRegistry;
@@ -28,6 +33,11 @@ public:
                       const CommandRegistry& commands,
                       QWidget* parent = nullptr);
 
+    QString language() const;
+    bool hardwareDecodingEnabled() const;
+    FootageOverlay footageOverlay() const;
+    void setFootagePreview(const media::VideoFrame& frame, media::FrameRate rate);
+    bool reverseStepSound() const;
     bool restoreWindowLayout() const;
     bool audioScrubEnabled() const;
     bool frameStepAudioEnabled() const;
@@ -56,6 +66,17 @@ private:
     void resetPreferencesDraft();
     void updateShortcutRow(const QString& commandKey);
 
+    void loadFootage(const FootageOverlay& settings);
+    QComboBox* m_language = nullptr;
+    QCheckBox* m_hardware = nullptr;
+    QCheckBox* m_footageVisible = nullptr;
+    QComboBox* m_footageBase = nullptr;
+    QSpinBox* m_footageOffset = nullptr;
+    QComboBox* m_footageCorner = nullptr;
+    QSpinBox* m_footageSize = nullptr;
+    FootagePreview* m_footagePreview = nullptr;
+    QLabel* m_previewTitle = nullptr;
+    QCheckBox* m_reverseStepSound = nullptr;
     QCheckBox* m_restoreLayout = nullptr;
     QCheckBox* m_reopenLast = nullptr;
     QCheckBox* m_showLibrary = nullptr;

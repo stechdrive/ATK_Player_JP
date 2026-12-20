@@ -1,48 +1,60 @@
-ATK PLAYER THIRD-PARTY NOTICES
-================================
+ATK PLAYER JP THIRD-PARTY NOTICES
+=================================
 
-This file accompanies the ATK Player Windows binary distribution. Project MIT,
-Qt LGPL v3 and FFmpeg LGPL v2.1 texts are installed beside it. Additional license
-texts, component notices, build records and matching source are installed in
-licenses/dependencies. See dependencies/SOURCE_MATERIALS.md and SHA256SUMS.txt.
+ATK Player JP is an unofficial Japanese adaptation. The MIT license covers the
+original application and the JP modifications. Each dependency retains its own
+license. See the accompanying texts and the in-app About dialog.
 
-ATK Player 0.6.1
-----------------
-Copyright (c) 2026 David Shepstone.
-Licensed under the MIT License.
-Project and source: https://github.com/dshepstone/ATK_Player
+Source-bearing builds include licenses/dependencies/SOURCE_MATERIALS.md,
+SHA256SUMS.txt, component notices, build records and corresponding sources.
+Development builds without this folder are for local testing. Prepare matching
+dependency materials before redistribution.
 
-Qt 6.9.3
+ATK Player JP (based on ATK Player 0.6.1)
+------------------------------------------
+Copyright (c) 2026 David Shepstone
+Copyright (c) 2026 stechdrive (ATK Player JP modifications)
+License: MIT. See ATK-Player-MIT.txt.
+Original project: https://github.com/dshepstone/ATK_Player
+This reference identifies the original work. Direct JP-specific issues to the
+provider of this build.
+
+Qt 6.12.1
 --------
-ATK Player dynamically links unmodified Qt runtime libraries distributed
+ATK Player JP dynamically links unmodified Qt runtime libraries distributed
 under the GNU Lesser General Public License, version 3. The Qt DLLs remain
 separate and replaceable files.
 Project and source: https://www.qt.io/ and https://code.qt.io/
-License text: Qt-LGPL-3.0.txt and dependencies/GPL-3.0.txt.
+License text: Qt-LGPL-3.0.txt and GPL-3.0.txt.
 Component notices: dependencies/Qt-qtbase-NOTICES.txt,
 Qt-qtmultimedia-NOTICES.txt and Qt-qtsvg-NOTICES.txt.
-Qt's static entry-point code uses the BSD-3-Clause option, with notices retained.
+The Windows entry point and the embedded Japanese translation (qtbase_ja.qm)
+use BSD-3-Clause. See Qt-BSD-3-Clause.txt.
 This software is based in part on the work of the Independent JPEG Group.
 Portions of this software are copyright (C) The FreeType Project
 (www.freetype.org). All rights reserved.
 
-FFmpeg 9.0.1 (vcpkg port revision 1)
+FFmpeg 9.1 (vcpkg port revision 3)
 ------------------------------------
-ATK Player dynamically links FFmpeg libraries built by vcpkg under the GNU
+ATK Player JP dynamically links FFmpeg libraries built by vcpkg under the GNU
 Lesser General Public License, version 2.1 or later. This build disables GPL
-and nonfree components and does not enable x264, x265, or fdk-aac. The MSI
+and nonfree components and does not enable x264, x265, or fdk-aac. The player
 does not distribute ffmpeg.exe or ffprobe.exe.
 Project and source: https://ffmpeg.org/ and https://ffmpeg.org/download.html
-Build source: https://github.com/microsoft/vcpkg/tree/45f9f39362a4c52e2b1fbe57b7e649db7f3d96d4/ports/ffmpeg
+Build source: https://github.com/microsoft/vcpkg/tree/8d16c216d5f23070cd9c384273e9d917e35d1835/ports/ffmpeg
 LGPL license text: FFmpeg-LGPL-2.1.txt
 Component notices and configuration: dependencies/FFmpeg-NOTICES.txt and
 dependencies/FFmpeg-BUILD-CONFIGURATION.json. Corresponding patched source and
-the complete pinned vcpkg port/build source are included in dependencies/sources.
+the pinned vcpkg port/build source are in dependencies/sources in source-bearing builds.
 
-zlib 1.3.2 (vcpkg port revision 2)
+You may replace the separately distributed Qt and FFmpeg libraries with compatible
+versions. Reverse engineering for debugging modifications to the LGPL libraries
+is permitted.
+
+zlib 1.4 (vcpkg)
 ----------------------------------
 FFmpeg is built with zlib so it can decode PNG, EXR and deflate-compressed TIFF
-still images. z.dll is the unmodified vcpkg zlib runtime, dynamically linked.
+still images. libz.dll is the unmodified vcpkg zlib runtime, dynamically linked.
 Copyright (C) 1995-2026 Jean-loup Gailly and Mark Adler.
 License: zlib license (permissive). License text: zlib.txt
 Project and source: https://zlib.net/
@@ -77,8 +89,8 @@ Copyright (c) .NET Foundation and contributors.
 License: Microsoft Reciprocal License (MS-RL).
 Source and license: https://github.com/wixtoolset/wix/tree/v4.0.6
 The MS-RL text, contributor notices and corresponding source are included under
-dependencies. The portable distribution includes those source/notice materials
-for consistency, but does not embed or execute MSI custom actions.
+dependencies in MSI packages. Portable runtime-only builds contain no WiX
+custom actions, installer code or WiX source.
 
 Source archives and notice scope
 -------------------------------
@@ -90,9 +102,12 @@ those components or change the configured Qt/FFmpeg runtime licenses.
 
 Microsoft Visual C++ Runtime
 ----------------------------
-The Microsoft Visual C++ 2015-2022 x64 Redistributable is a prerequisite and
-is not embedded in this MSI. It is distributed separately by Microsoft:
+The JP portable build includes the required Microsoft Visual C++ v14 x64
+runtime DLLs from the Visual Studio redistributable directory. Other builds
+may require the Microsoft Visual C++ Redistributable installed separately.
+Copyright (c) Microsoft Corporation. All rights reserved.
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
 https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist
 
 Windows system libraries are supplied by Microsoft as part of Windows and are
-not redistributed in the ATK Player MSI.
+not redistributed in ATK Player JP.

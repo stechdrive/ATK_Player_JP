@@ -1,5 +1,7 @@
 #include "export/ReviewNotesPdf.h"
 
+#include <QCoreApplication>
+
 #include "export/ExportRenderer.h"
 #include "platform/PlatformInfo.h"
 #include "timeline/Timecode.h"
@@ -329,11 +331,11 @@ bool renderPdf(const ReviewNotesDocument& doc, bool rasterPages, QByteArray* out
         writer.setPageSize(doc.pageSize);
         writer.setPageMargins(QMarginsF(0, 0, 0, 0));
         writer.setResolution(kResolution);
-        writer.setTitle(QStringLiteral("Review Notes - %1").arg(doc.clipName));
+        writer.setTitle(QCoreApplication::translate("ReviewNotesPdf", "Review Notes - %1").arg(doc.clipName));
         writer.setCreator(doc.footerLeft);
         QPainter p;
         if (!p.begin(&writer)) {
-            if (error) *error = QStringLiteral("The PDF could not be started.");
+            if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be started.");
             return false;
         }
         const qreal scale = writer.resolution() / 72.0;
@@ -366,7 +368,7 @@ bool renderPdf(const ReviewNotesDocument& doc, bool rasterPages, QByteArray* out
     } // the writer finishes the file when it goes away
     buffer.close();
     if (!ok) {
-        if (error) *error = QStringLiteral("The PDF could not be finished.");
+        if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be finished.");
         return false;
     }
     if (pages) *pages = pageCount;
@@ -400,7 +402,7 @@ bool ReviewNotesPdfWriter::write(const ReviewNotesDocument& doc, const QString& 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit()) {
         if (error)
-            *error = QStringLiteral("Could not save %1 (%2).").arg(QDir::toNativeSeparators(path), file.errorString());
+            *error = QCoreApplication::translate("ReviewNotesPdf", "Could not save %1 (%2).").arg(QDir::toNativeSeparators(path), file.errorString());
         return false;
     }
     return true;
@@ -410,7 +412,7 @@ bool ReviewNotesPdfWriter::verify(const QString& path, QString* error)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
-        if (error) *error = QStringLiteral("The PDF did not come out right (it could not be read back).");
+        if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF did not come out right (it could not be read back).");
         return false;
     }
     return verifyBytes(file.readAll(), error);
@@ -419,44 +421,44 @@ bool ReviewNotesPdfWriter::verify(const QString& path, QString* error)
 bool ReviewNotesPdfWriter::verifyBytes(const QByteArray& data, QString* error)
 {
     auto fail = [&](const QString& why) {
-        if (error) *error = QStringLiteral("The PDF did not come out right (%1).").arg(why);
+        if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF did not come out right (%1).").arg(why);
         return false;
     };
-    if (!data.startsWith("%PDF-")) return fail(QStringLiteral("no PDF header"));
-    if (!data.right(1024).contains("%%EOF")) return fail(QStringLiteral("it is incomplete"));
+    if (!data.startsWith("%PDF-")) return fail(QCoreApplication::translate("ReviewNotesPdf", "no PDF header"));
+    if (!data.right(1024).contains("%%EOF")) return fail(QCoreApplication::translate("ReviewNotesPdf", "it is incomplete"));
     // The cross-reference table must be where the trailer says, and every
     // object it lists must start at its recorded offset.
     const qsizetype start = data.lastIndexOf("startxref");
-    if (start < 0) return fail(QStringLiteral("no cross-reference"));
+    if (start < 0) return fail(QCoreApplication::translate("ReviewNotesPdf", "no cross-reference"));
     bool ok = false;
     const qsizetype xref = data.mid(start + 9, 24).trimmed().split('\n').value(0).trimmed().toLongLong(&ok);
     if (!ok || xref < 0 || xref >= data.size() || !data.mid(xref, 4).startsWith("xref"))
-        return fail(QStringLiteral("the cross-reference is misplaced"));
+        return fail(QCoreApplication::translate("ReviewNotesPdf", "the cross-reference is misplaced"));
     qsizetype at = data.indexOf('\n', xref) + 1;
     int checked = 0;
     while (at > 0 && at < data.size() && !data.mid(at, 7).startsWith("trailer")) {
         const qsizetype lineEnd = data.indexOf('\n', at);
-        if (lineEnd < 0) return fail(QStringLiteral("the cross-reference is cut short"));
+        if (lineEnd < 0) return fail(QCoreApplication::translate("ReviewNotesPdf", "the cross-reference is cut short"));
         const QList<QByteArray> head = data.mid(at, lineEnd - at).trimmed().split(' ');
-        if (head.size() != 2) return fail(QStringLiteral("the cross-reference is malformed"));
+        if (head.size() != 2) return fail(QCoreApplication::translate("ReviewNotesPdf", "the cross-reference is malformed"));
         const qint64 first = head[0].toLongLong(&ok);
-        if (!ok) return fail(QStringLiteral("the cross-reference is malformed"));
+        if (!ok) return fail(QCoreApplication::translate("ReviewNotesPdf", "the cross-reference is malformed"));
         const qint64 count = head[1].toLongLong(&ok);
-        if (!ok || count < 0 || count > 10000000) return fail(QStringLiteral("the cross-reference is malformed"));
+        if (!ok || count < 0 || count > 10000000) return fail(QCoreApplication::translate("ReviewNotesPdf", "the cross-reference is malformed"));
         at = lineEnd + 1;
         for (qint64 i = 0; i < count; ++i, at += 20) {
             const QByteArray entry = data.mid(at, 20);
-            if (entry.size() < 18) return fail(QStringLiteral("the cross-reference is cut short"));
+            if (entry.size() < 18) return fail(QCoreApplication::translate("ReviewNotesPdf", "the cross-reference is cut short"));
             if (entry.at(17) != 'n') continue; // free entry
             const qint64 offset = entry.left(10).toLongLong(&ok);
-            if (!ok || offset <= 0 || offset >= data.size()) return fail(QStringLiteral("an object is missing"));
+            if (!ok || offset <= 0 || offset >= data.size()) return fail(QCoreApplication::translate("ReviewNotesPdf", "an object is missing"));
             const QByteArray expected = QByteArray::number(first + i) + ' ';
             if (!data.mid(offset, expected.size()).startsWith(expected) || !data.mid(offset, 32).contains(" obj"))
-                return fail(QStringLiteral("an object is out of place"));
+                return fail(QCoreApplication::translate("ReviewNotesPdf", "an object is out of place"));
             ++checked;
         }
     }
-    if (checked == 0) return fail(QStringLiteral("it has no content"));
+    if (checked == 0) return fail(QCoreApplication::translate("ReviewNotesPdf", "it has no content"));
     return true;
 }
 
@@ -598,7 +600,7 @@ void ReviewNotesJob::writeDocument(const ReviewNotesDocument& doc)
         const QString sibling = QFileInfo::exists(saved) ? numberedSibling(saved) : QString();
         QString siblingError;
         if (sibling.isEmpty() || !ReviewNotesPdfWriter::write(doc, sibling, &siblingError, &pageCount)) {
-            emit failed(error + QStringLiteral(" Nothing was saved."));
+            emit failed(error + QCoreApplication::translate("ReviewNotesPdf", " Nothing was saved."));
             return;
         }
         saved = sibling;

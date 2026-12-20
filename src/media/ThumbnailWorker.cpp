@@ -1,5 +1,7 @@
 #include "media/ThumbnailWorker.h"
 
+#include <QCoreApplication>
+
 #include "media/MediaDecoder.h"
 #include "media/VideoFrame.h"
 
@@ -54,7 +56,7 @@ void ThumbnailWorker::render(const QUuid& sourceId, const QString& path, quint64
     }
 
     if (!imageSourceExists(path, still)) {
-        emit thumbnailReady(sourceId, token, {}, QStringLiteral("Media file is missing."), false);
+        emit thumbnailReady(sourceId, token, {}, QCoreApplication::translate("ThumbnailWorker", "Media file is missing."), false);
         return;
     }
     MediaDecoder decoder;
@@ -68,7 +70,7 @@ void ThumbnailWorker::render(const QUuid& sourceId, const QString& path, quint64
     if (!decoder.frameAtIndex(index, frame, &error) || frame.image.isNull()) {
         // Some streams cannot seek precisely; their first frame is better than nothing.
         if (index == 0 || !decoder.frameAtIndex(0, frame, &error) || frame.image.isNull()) {
-            emit thumbnailReady(sourceId, token, {}, error.isEmpty() ? QStringLiteral("No picture.") : error, false);
+            emit thumbnailReady(sourceId, token, {}, error.isEmpty() ? QCoreApplication::translate("ThumbnailWorker", "No picture.") : error, false);
             return;
         }
     }

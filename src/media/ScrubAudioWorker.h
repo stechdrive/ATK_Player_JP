@@ -61,6 +61,9 @@ public:
     /// so the alignment is never audible as a timing error.
     static constexpr int64_t kGrainAlignUs = 20'000;
 
+    /// The controller publishes the newest sequence before posting the
+    /// queued request. This is the only cross-thread state besides cancellation.
+    void supersedeBefore(quint64 sequence);
     void requestCancel() { m_cancelled.store(true, std::memory_order_release); }
 
 public slots:
@@ -82,6 +85,9 @@ public slots:
     /// dropped.
     void requestGrain(qint64 mediaUs, qint64 durationUs, quint64 sequence,
                       quint64 sourceGeneration);
+
+    /// Half-open sample interval, independent of the drag grain grid.
+    void requestSamples(qint64 first, qint64 end, quint64 sequence, quint64 sourceGeneration);
 
     /// Releases the reader on the owning thread, before the thread is joined.
     void shutdown();
@@ -108,6 +114,10 @@ private:
     /// Looks up a cached grain, promoting it to most recently used.
     bool cachedGrain(int64_t alignedUs, QByteArray& pcm) const;
     void cacheGrain(int64_t alignedUs, const QByteArray& pcm);
+
+    bool fillStepWindow(int64_t first, int64_t end, quint64 sequence);
+    QByteArray m_stepWindow;
+    int64_t m_windowStart = 0;
 
     std::unique_ptr<AudioSourceReader> m_reader;
     AudioFormat m_format;

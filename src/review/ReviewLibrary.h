@@ -58,6 +58,7 @@ public:
 
 private:
     QString m_filePath;
+    QString m_portableRoot;
     QVector<ReviewInfo> m_reviews;
 };
 

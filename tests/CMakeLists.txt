@@ -55,6 +55,7 @@ set(ATK_FFMPEG_TEST_SOURCES
 
 set(ATK_UI_TEST_SOURCES
     tst_settings.cpp
+    tst_reviewui.cpp
     tst_bookmarkeditor.cpp
     tst_timelinewidgets.cpp
     tst_viewertransform.cpp
@@ -118,7 +119,7 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
         FOLDER "Tests"
     )
 
-    if(test_name STREQUAL "tst_playbackinteraction" OR test_name STREQUAL "tst_bookmarkeditor"
+    if(test_name STREQUAL "tst_reviewui" OR test_name STREQUAL "tst_playbackinteraction" OR test_name STREQUAL "tst_bookmarkeditor"
        OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
        OR test_name STREQUAL "tst_comparison" OR test_name STREQUAL "tst_mediainformation"
        OR test_name STREQUAL "tst_export" OR test_name STREQUAL "tst_annotationproject"
@@ -133,7 +134,7 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
         add_test(NAME ${test_name} COMMAND ${test_name})
     endif()
 
-    if(test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
+    if(test_name STREQUAL "tst_reviewui" OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
        OR test_name STREQUAL "tst_comparison" OR test_name STREQUAL "tst_mediainformation"
        OR test_name STREQUAL "tst_annotationworkflow" OR test_name STREQUAL "tst_playlistpanel"
        OR test_name STREQUAL "tst_reviewworkflow")
@@ -150,6 +151,12 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
     if(WIN32)
         set(test_path_entries
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        # windeployqt places only qwindows beside the executable. Also expose
+        # Qt's test platforms for callers setting QT_QPA_PLATFORM=offscreen.
+        if(TARGET Qt6::QOffscreenIntegrationPlugin)
+            list(APPEND test_path_entries
+                "QT_QPA_PLATFORM_PLUGIN_PATH=set:$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>")
+        endif()
         if(ATK_FFMPEG_RUNTIME_DIR)
             list(APPEND test_path_entries
                 "PATH=path_list_prepend:${ATK_FFMPEG_RUNTIME_DIR}")

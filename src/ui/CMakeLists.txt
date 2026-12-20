@@ -18,9 +18,11 @@ set(ATK_UI_SOURCES
     ComparisonCompositeWidget.cpp
     ExportDialog.cpp
     ExportUi.cpp
+    FootageOverlay.cpp
     FrameFieldStyle.cpp
     FrameNumberInput.cpp
     IconProvider.cpp
+    Language.cpp
     MainWindow.cpp
     MediaInformationDialog.cpp
     NewReviewDialog.cpp
@@ -41,6 +43,7 @@ set(ATK_UI_SOURCES
     ViewerTransform.cpp
     ViewerWidget.cpp
     VideoFullscreenWindow.cpp
+    UserGuideWindow.cpp
     WelcomeDialog.cpp
     commands/CommandRegistry.cpp
     atk_resources.qrc
@@ -58,9 +61,11 @@ set(ATK_UI_HEADERS
     ComparisonCompositeWidget.h
     ExportDialog.h
     ExportUi.h
+    FootageOverlay.h
     FrameFieldStyle.h
     FrameNumberInput.h
     IconProvider.h
+    Language.h
     MainWindow.h
     MediaInformationDialog.h
     NewReviewDialog.h
@@ -81,6 +86,7 @@ set(ATK_UI_HEADERS
     ViewerTransform.h
     ViewerWidget.h
     VideoFullscreenWindow.h
+    UserGuideWindow.h
     WelcomeDialog.h
     commands/CommandRegistry.h
 )
@@ -93,6 +99,24 @@ target_link_libraries(atk_ui
         ATK::core
         Qt6::Widgets
 )
+
+# The Windows installer and build tree deliberately skip translation
+# deployment. Keep the Japanese UI (including standard dialogs) in resources.
+find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
+set(atk_ts "${PROJECT_SOURCE_DIR}/translations/atk_ja.ts")
+set(atk_qm "${CMAKE_CURRENT_BINARY_DIR}/atk_ja.qm")
+add_custom_command(OUTPUT "${atk_qm}"
+    COMMAND Qt6::lrelease -nounfinished "${atk_ts}" -qm "${atk_qm}"
+    DEPENDS "${atk_ts}" Qt6::lrelease
+    VERBATIM)
+set_source_files_properties("${atk_qm}" PROPERTIES QT_RESOURCE_ALIAS "atk_ja.qm")
+set(atk_catalogs "${atk_qm}")
+set(qt_ja "${Qt6Core_DIR}/../../../translations/qtbase_ja.qm")
+if(EXISTS "${qt_ja}")
+    set_source_files_properties("${qt_ja}" PROPERTIES QT_RESOURCE_ALIAS "qtbase_ja.qm")
+    list(APPEND atk_catalogs "${qt_ja}")
+endif()
+qt_add_resources(atk_ui atk_catalogs PREFIX "/i18n" FILES ${atk_catalogs})
 
 atk_set_compiler_warnings(atk_ui)
 

@@ -37,9 +37,9 @@ public:
     qint64 cacheBudgetBytes() const { return m_cache.budgetBytes(); }
 signals:
     void requestOpen(const QString& path, quint64 sourceGeneration,
-                     const atk::media::ImageSourceOptions& still);
+                     const atk::media::ImageSourceOptions& still, bool preferHardware);
     void requestClose();
-    void requestFrame(qint64 frameIndex, quint64 requestGeneration);
+    void requestFrame(qint64 frameIndex, quint64 requestGeneration, bool keepHistory = false);
     void loadingChanged(bool loading);
     void readyChanged(bool ready);
     void frameChanged(const atk::media::VideoFrame& frame);

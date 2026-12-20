@@ -1,5 +1,7 @@
 #include "review/Roster.h"
 
+#include <QCoreApplication>
+
 #include "review/CompoundFile.h"
 #include "review/RosterMatcher.h"
 #include "review/ZipArchive.h"
@@ -44,7 +46,7 @@ RosterResult finish(QVector<QStringList> table, bool firstRowIsHeader)
                                                       [](const QString& c) { return c.isEmpty(); });
                                }),
                 table.end());
-    if (table.isEmpty()) return failure(QStringLiteral("The list is empty."));
+    if (table.isEmpty()) return failure(QCoreApplication::translate("Roster", "The list is empty."));
 
     if (firstRowIsHeader) {
         const auto namesPeople = [](const RosterColumns& c) { return c.full >= 0 || (c.first >= 0 && c.last >= 0); };
@@ -86,9 +88,9 @@ RosterResult finish(QVector<QStringList> table, bool firstRowIsHeader)
         result.roster.headers = table.takeFirst();
         for (int i = 0; i < result.roster.headers.size(); ++i)
             if (result.roster.headers[i].isEmpty())
-                result.roster.headers[i] = QStringLiteral("Column %1").arg(columnLetters(kept[i]));
+                result.roster.headers[i] = QCoreApplication::translate("Roster", "Column %1").arg(columnLetters(kept[i]));
     } else {
-        for (const int c : kept) result.roster.headers << QStringLiteral("Column %1").arg(columnLetters(c));
+        for (const int c : kept) result.roster.headers << QCoreApplication::translate("Roster", "Column %1").arg(columnLetters(c));
     }
     result.roster.rows = std::move(table);
     return result;
@@ -206,7 +208,7 @@ RosterResult parseCsv(const QByteArray& bytes, bool firstRowIsHeader)
 RosterResult parseXlsx(const QByteArray& bytes, bool firstRowIsHeader)
 {
     ZipArchive zip;
-    if (!zip.open(bytes)) return failure(QStringLiteral("This is not a readable Excel (.xlsx) file."));
+    if (!zip.open(bytes)) return failure(QCoreApplication::translate("Roster", "This is not a readable Excel (.xlsx) file."));
 
     // The first sheet, through the workbook's relationships.
     QString sheetPath = QStringLiteral("xl/worksheets/sheet1.xml");
@@ -251,7 +253,7 @@ RosterResult parseXlsx(const QByteArray& bytes, bool firstRowIsHeader)
     }
 
     const auto sheet = zip.read(sheetPath);
-    if (!sheet) return failure(QStringLiteral("The workbook has no readable first sheet."));
+    if (!sheet) return failure(QCoreApplication::translate("Roster", "The workbook has no readable first sheet."));
     QVector<QStringList> table;
     QXmlStreamReader xml(*sheet);
     QStringList row;
@@ -299,7 +301,7 @@ RosterResult parseXlsx(const QByteArray& bytes, bool firstRowIsHeader)
             }
         }
     }
-    if (xml.hasError()) return failure(QStringLiteral("The sheet could not be read: %1").arg(xml.errorString()));
+    if (xml.hasError()) return failure(QCoreApplication::translate("Roster", "The sheet could not be read: %1").arg(xml.errorString()));
     return finish(std::move(table), firstRowIsHeader);
 }
 
@@ -442,17 +444,17 @@ double rkNumber(quint32 rk)
 RosterResult parseXls(const QByteArray& bytes, bool firstRowIsHeader)
 {
     CompoundFile file;
-    if (!file.open(bytes)) return failure(QStringLiteral("This is not a readable Excel (.xls) file."));
+    if (!file.open(bytes)) return failure(QCoreApplication::translate("Roster", "This is not a readable Excel (.xls) file."));
     auto stream = file.read(QStringLiteral("Workbook"));
     if (!stream) stream = file.read(QStringLiteral("Book")); // Excel 5/95
-    if (!stream) return failure(QStringLiteral("This file has no Excel workbook in it."));
+    if (!stream) return failure(QCoreApplication::translate("Roster", "This file has no Excel workbook in it."));
 
     // The workbook globals: the shared strings and where each sheet starts.
     const QVector<BiffRecord> globals = biffRecords(*stream, 0);
     if (globals.isEmpty() || globals.first().type != 0x0809 || globals.first().data.size() < 2)
-        return failure(QStringLiteral("This is not a readable Excel (.xls) file."));
+        return failure(QCoreApplication::translate("Roster", "This is not a readable Excel (.xls) file."));
     if (qFromLittleEndian<quint16>(globals.first().data.constData()) != 0x0600)
-        return failure(QStringLiteral("This workbook is from Excel 95 or earlier. In Excel, use File > Save As and "
+        return failure(QCoreApplication::translate("Roster", "This workbook is from Excel 95 or earlier. In Excel, use File > Save As and "
                                       "choose Excel Workbook (.xlsx)."));
     QStringList shared;
     qint64 sheetAt = -1;
@@ -460,7 +462,7 @@ RosterResult parseXls(const QByteArray& bytes, bool firstRowIsHeader)
     for (qsizetype i = 0; i < globals.size(); ++i) {
         const BiffRecord& record = globals[i];
         if (record.type == 0x002F)
-            return failure(QStringLiteral("This workbook is password protected. Remove the password in Excel and "
+            return failure(QCoreApplication::translate("Roster", "This workbook is password protected. Remove the password in Excel and "
                                           "save it again."));
         if (record.type == 0x0085 && record.data.size() >= 6) { // BOUNDSHEET
             const qint64 at = qFromLittleEndian<quint32>(record.data.constData());
@@ -481,11 +483,11 @@ RosterResult parseXls(const QByteArray& bytes, bool firstRowIsHeader)
         }
     }
     if (sheetAt < 0) sheetAt = hiddenSheetAt;
-    if (sheetAt < 0 || sheetAt >= stream->size()) return failure(QStringLiteral("The workbook has no readable first sheet."));
+    if (sheetAt < 0 || sheetAt >= stream->size()) return failure(QCoreApplication::translate("Roster", "The workbook has no readable first sheet."));
 
     const QVector<BiffRecord> sheet = biffRecords(*stream, sheetAt);
     if (sheet.isEmpty() || sheet.first().type != 0x0809)
-        return failure(QStringLiteral("The workbook has no readable first sheet."));
+        return failure(QCoreApplication::translate("Roster", "The workbook has no readable first sheet."));
     QVector<QStringList> table;
     const auto put = [&](quint16 row, quint16 column, const QString& text) {
         if (column >= 256) return;
@@ -572,7 +574,7 @@ RosterResult readRosterFile(const QString& path, bool firstRowIsHeader)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return failure(file.errorString());
-    if (file.size() > 32 * 1024 * 1024) return failure(QStringLiteral("The file is too large to be a team list."));
+    if (file.size() > 32 * 1024 * 1024) return failure(QCoreApplication::translate("Roster", "The file is too large to be a team list."));
     const QByteArray bytes = file.readAll();
     // The contents decide: school and HR systems often save an .xlsx or a
     // CSV under an .xls name.
@@ -582,7 +584,7 @@ RosterResult readRosterFile(const QString& path, bool firstRowIsHeader)
     if (suffix == QLatin1String("xlsx") || suffix == QLatin1String("xlsm") || suffix == QLatin1String("xls")) {
         const QByteArray start = bytes.left(512).trimmed().toLower();
         if (start.startsWith("<") || start.startsWith("\xef\xbb\xbf<"))
-            return failure(QStringLiteral("This file is a web page saved with an Excel name. Open it in Excel and use "
+            return failure(QCoreApplication::translate("Roster", "This file is a web page saved with an Excel name. Open it in Excel and use "
                                           "File > Save As to save it as Excel Workbook (.xlsx) or CSV."));
         if (suffix != QLatin1String("xls")) return parseXlsx(bytes, firstRowIsHeader);
     }

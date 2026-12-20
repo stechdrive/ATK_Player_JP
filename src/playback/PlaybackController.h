@@ -88,6 +88,8 @@ public:
 
     /// Opens a file asynchronously. State becomes Loading, then Ready or Error.
     /// `still` is the hold to use when `filePath` is a still image.
+    void setHardwareDecodingEnabled(bool enabled) { m_preferHardware = enabled; }
+    bool hardwareDecodingEnabled() const { return m_preferHardware; }
     void openMedia(const QString& filePath, const media::ImageSourceOptions& still = {});
 
     /// Unloads the current media and returns to the placeholder empty state.
@@ -120,6 +122,8 @@ public:
     /// Whether deliberate frame steps produce a short grain. Independent of
     /// timeline dragging and off by default.
     void setFrameStepAudioEnabled(bool enabled);
+    void setReverseStepSound(bool enabled) { m_reverseStepSound = enabled; }
+    bool reverseStepSound() const { return m_reverseStepSound; }
     bool isFrameStepAudioEnabled() const { return m_frameStepAudioEnabled; }
 
     /// Waveform peaks for the open media. Empty until analysis produces some.
@@ -263,9 +267,9 @@ signals:
     // Requests to the decode thread. Connected to DecoderWorker slots as queued
     // connections, so nothing on the UI thread ever touches an FFmpeg context.
     void requestOpen(const QString& filePath, quint64 sourceGeneration,
-                     const atk::media::ImageSourceOptions& still);
+                     const atk::media::ImageSourceOptions& still, bool preferHardware);
     void requestClose();
-    void requestFrame(qint64 frameIndex, quint64 requestGeneration);
+    void requestFrame(qint64 frameIndex, quint64 requestGeneration, bool keepHistory = false);
     void requestStartPlayback(qint64 fromFrameIndex, quint64 requestGeneration);
     void requestStopPlayback();
     void requestPlayheadFrame(qint64 frameIndex);
@@ -279,6 +283,7 @@ signals:
     // To the scrub-audio thread.
     void requestScrubSource(const QString& filePath, int sampleRate, int channelCount,
                             quint64 sourceGeneration);
+    void requestStepSamples(qint64 first, qint64 end, quint64 sequence, quint64 sourceGeneration);
     void requestScrubGrain(qint64 mediaUs, qint64 durationUs, quint64 sequence,
                            quint64 sourceGeneration);
     void requestCompareAudioOpen(const QString& path, int sampleRate, int channelCount,
@@ -340,8 +345,9 @@ private:
 
     /// Asks for a grain at the given scrub position, if audio scrub is on.
     void requestScrubAudioAt(int64_t frame);
-    void requestFrameStepAudioAt(int64_t frame, bool reversed);
-    void requestReviewAudioAt(int64_t frame, bool reversed, bool timelineScrub);
+    void requestFrameStepAudioAt(const media::VideoFrame& frame, bool backwards);
+    quint64 beginReviewAudio(qint64 mediaUs, bool reversed, bool timelineScrub);
+    void configureScrubOutput(const media::AudioFormat& format);
     void cancelReviewAudio();
     qint64 comparisonProviderTimeUs(qint64 sourceATimeUs) const;
     void restartSelectedAudioAt(qint64 sourceATimeUs);
@@ -443,6 +449,8 @@ private:
 
     bool m_audioScrubEnabled = true;
     bool m_frameStepAudioEnabled = false;
+    bool m_reverseStepSound = false;
+    bool m_preferHardware = false;
     bool m_reviewAudioForScrub = false;
     /// Increments per scrub-audio request so the worker can drop stale ones.
     quint64 m_scrubAudioSequence = 0;

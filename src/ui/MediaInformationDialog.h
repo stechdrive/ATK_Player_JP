@@ -19,6 +19,7 @@ public:
 
     void setMediaInformation(const media::MediaMetadata& metadata,
                              qint64 authoritativeFrameCount);
+    void setDecoder(const QString& hardware);
     void clearMediaInformation();
     QString copyText() const;
 

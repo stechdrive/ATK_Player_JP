@@ -1,5 +1,7 @@
 #include "annotation/BrushLibrary.h"
 
+#include <QCoreApplication>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -63,7 +65,7 @@ bool BrushLibrary::addSet(const BrushSet& set, QString* error)
     QDir dir(folder);
     if (dir.exists()) dir.removeRecursively();
     if (!QDir().mkpath(folder)) {
-        if (error) *error = QStringLiteral("Could not create %1.").arg(folder);
+        if (error) *error = QCoreApplication::translate("BrushLibrary", "Could not create %1.").arg(folder);
         return false;
     }
     QJsonArray tips;

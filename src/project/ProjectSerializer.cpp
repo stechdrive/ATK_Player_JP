@@ -351,7 +351,7 @@ QString ProjectSerializer::fileDialogFilter()
 static SerializerResult saveWithName(const Project& project, const QString& filePath,
                                      const QString& projectName)
 {
-    if (filePath.isEmpty()) return SerializerResult::failure(QStringLiteral("No project path was provided."));
+    if (filePath.isEmpty()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "No project path was provided."));
     QJsonArray sources;
     for (const SourceEntry& entry : project.entries()) {
         if (!entry.source) continue;
@@ -458,19 +458,19 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     QJsonParseError parseError;
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject())
-        return SerializerResult::failure(QStringLiteral("Invalid project JSON: %1").arg(parseError.errorString()));
+        return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "Invalid project JSON: %1").arg(parseError.errorString()));
     const QJsonObject root = document.object();
     if (root.value(QStringLiteral("format")).toString() != QStringLiteral("ATKProject"))
-        return SerializerResult::failure(QStringLiteral("This is not an ATK Player project."));
+        return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "This is not an ATK Player project."));
     if (!root.value(QStringLiteral("version")).isDouble())
-        return SerializerResult::failure(QStringLiteral("The project version is missing."));
+        return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
     if (version < kVersion || version > kRotatedShapeVersion)
         return SerializerResult::failure(version > kRotatedShapeVersion
-            ? QStringLiteral("This project was created by a newer version of ATK Player.")
-            : QStringLiteral("This project version is not supported."));
+            ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
+            : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())
-        return SerializerResult::failure(QStringLiteral("The project source list is invalid."));
+        return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project source list is invalid."));
 
     // Embedded brush tips. A bad tip is skipped (its strokes fall back to a
     // round brush) rather than rejecting the whole project.
@@ -491,12 +491,12 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     QVector<SourceEntry> entries;
     const QDir base(QFileInfo(filePath).absolutePath());
     for (const QJsonValue& value : root.value(QStringLiteral("sources")).toArray()) {
-        if (!value.isObject()) return SerializerResult::failure(QStringLiteral("A project source is invalid."));
+        if (!value.isObject()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A project source is invalid."));
         const QJsonObject object = value.toObject();
         const QUuid id(object.value(QStringLiteral("id")).toString());
         const QString storedPath = object.value(QStringLiteral("path")).toString();
         if (id.isNull() || storedPath.isEmpty())
-            return SerializerResult::failure(QStringLiteral("A project source has no valid ID or path."));
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A project source has no valid ID or path."));
         const QString resolved = QDir::isAbsolutePath(storedPath)
             ? QDir::cleanPath(storedPath) : QDir::cleanPath(base.absoluteFilePath(storedPath));
         SourceEntry entry;
@@ -507,13 +507,13 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
             media::ImageSourceOptions sequence;
             if (!media::isStillImagePath(resolved)
                 || !readSequence(object.value(QStringLiteral("sequence")), &sequence))
-                return SerializerResult::failure(QStringLiteral("An image sequence source has an invalid frame range or rate."));
+                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "An image sequence source has an invalid frame range or rate."));
             entry.source->setImageOptions(sequence);
         } else if (entry.source->isStillImage()) {
             media::ImageSourceOptions still = defaultStill.normalized();
             if (object.contains(QStringLiteral("still"))
                 && !readStill(object.value(QStringLiteral("still")), &still))
-                return SerializerResult::failure(QStringLiteral("A still image source has an invalid hold."));
+                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A still image source has an invalid hold."));
             entry.source->setImageOptions(still);
         }
         entry.missing = !entry.source->exists();
@@ -531,7 +531,7 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
             bool idOk = false; const quint64 bookmarkId = b.value(QStringLiteral("id")).toString().toULongLong(&idOk);
             if (!idOk || !integer(b.value(QStringLiteral("startFrame")), &frame)
                 || !integer(b.value(QStringLiteral("endFrame")), &endFrame) || frame < 0 || endFrame < frame)
-                return SerializerResult::failure(QStringLiteral("A bookmark has invalid frame data."));
+                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A bookmark has invalid frame data."));
             integer(b.value(QStringLiteral("mediaTimeUs")), &mediaTime);
             timeline::Bookmark bookmark; bookmark.id = bookmarkId; bookmark.frame = frame; bookmark.endFrame = endFrame;
             bookmark.type = b.value(QStringLiteral("type")).toString() == QStringLiteral("range")
@@ -544,7 +544,7 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
         entry.status = clipStatusFromKey(review.value(QStringLiteral("status")).toString());
         entry.category = review.value(QStringLiteral("category")).toString().trimmed().left(200);
         if (!readAnnotations(review.value(QStringLiteral("annotations")), &entry.annotations))
-            return SerializerResult::failure(QStringLiteral("A source has invalid annotation data."));
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid annotation data."));
         entries.append(std::move(entry));
     }
     for (const annotation::BrushTip& tip : embeddedTips) {

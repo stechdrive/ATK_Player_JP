@@ -19,7 +19,7 @@
     {
       "name": "qt",
       "hidden": true,
-      "description": "Locates Qt and vcpkg without putting machine-specific paths in this tracked file. Set QT_ROOT to your Qt prefix (e.g. C:/Qt/6.9.3/msvc2022_64) and VCPKG_ROOT to your vcpkg checkout (e.g. C:/dev/vcpkg). A CMakeUserPresets.json can override either.",
+      "description": "Locates Qt and vcpkg without putting machine-specific paths in this tracked file. Set QT_ROOT to your Qt prefix (e.g. C:/Qt/6.12.1/msvc2022_64) and VCPKG_ROOT to your vcpkg checkout (e.g. C:/dev/vcpkg). A CMakeUserPresets.json can override either.",
       "environment": {
         "QT_ROOT": "$penv{QT_ROOT}",
         "VCPKG_ROOT": "$penv{VCPKG_ROOT}"

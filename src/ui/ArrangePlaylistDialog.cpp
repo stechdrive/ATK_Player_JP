@@ -102,7 +102,7 @@ public:
         if (index.column() != OrderColumn) return nullptr;
         auto* spin = new QSpinBox(parent);
         spin->setObjectName(QStringLiteral("ArrangePositionEditor"));
-        spin->setAccessibleName(tr("Move to position"));
+        spin->setAccessibleName(ArrangePlaylistDialog::tr("Move to position"));
         spin->setRange(1, std::max(1, index.model()->rowCount()));
         spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
         spin->setAlignment(Qt::AlignRight | Qt::AlignVCenter);

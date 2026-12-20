@@ -1,0 +1,628 @@
+#include "core/commands/CommandDefinitions.h"
+#include "media/MediaSource.h"
+#include "project/Project.h"
+#include "project/ProjectSerializer.h"
+#include "ui/ApplicationSettings.h"
+#include "ui/ComparisonCompositeWidget.h"
+#include "ui/Language.h"
+#include "ui/MainWindow.h"
+#include "ui/PreferencesDialog.h"
+#include "ui/Theme.h"
+#include "ui/ViewerWidget.h"
+#include "ui/WelcomeDialog.h"
+#include "ui/UserGuideWindow.h"
+
+#include <QAction>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPointer>
+#include <QScrollBar>
+#include <QTextBrowser>
+#include <QTextDocument>
+#include <QToolButton>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QSignalSpy>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTimer>
+
+using namespace atk;
+
+namespace {
+void capture(QWidget& widget, const QString& name)
+{
+    const QString path = qEnvironmentVariable("ATK_PROOF_DIR");
+    if (!path.isEmpty()) {
+        QVERIFY(QDir(path).exists());
+        QVERIFY(widget.grab().save(QDir(path).filePath(name + QStringLiteral(".png"))));
+    }
+}
+}
+
+class TestReviewUi : public QObject {
+    Q_OBJECT
+private slots:
+    void startupUsesJapanese();
+    void guideOpensBesidePlayer();
+    void guideSearchAndNavigation();
+    void guideChaptersAndLinks();
+    void translatedUiAndPreferences();
+    void portableCopyReopensMovedProject();
+    void counterIsIndependentOfImageTransform();
+    void counterFollowsDisplayedFrame_data();
+    void counterFollowsDisplayedFrame();
+};
+
+void TestReviewUi::startupUsesJapanese()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath(QStringLiteral("first-run.ini"));
+    ui::ApplicationSettings prefs(path);
+    QVERIFY(!prefs.apiEnabled());
+    ui::Language language;
+    QVERIFY(language.install(prefs.language()));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::MainWindow window(path);
+    window.show();
+    window.showStartScreen();
+    QTRY_VERIFY(window.isShowingReviewLibrary());
+    capture(window, QStringLiteral("library"));
+    window.showWelcomeIfFirstRun();
+    QTRY_VERIFY(window.findChild<ui::WelcomeDialog*>());
+    auto* welcome = window.findChild<ui::WelcomeDialog*>();
+    QVERIFY(window.windowTitle().endsWith(QStringLiteral("ATK Player JP")));
+    QCOMPARE(welcome->windowTitle(), QStringLiteral("ATK Player JP へようこそ"));
+    capture(*welcome, QStringLiteral("welcome"));
+    auto* licenses = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeLicenses"));
+    QVERIFY(licenses && licenses->text() == QStringLiteral("ライセンス"));
+    licenses->click();
+    auto* about = welcome->findChild<ui::AboutDialog*>();
+    QVERIFY(about && about->isVisible());
+    QCOMPARE(about->windowTitle(), QStringLiteral("ATK Player JP について"));
+    const auto* info = about->findChild<QLabel*>(QStringLiteral("AboutCredits"));
+    QVERIFY(info && info->text().contains(QStringLiteral("非公式")));
+    QVERIFY(info->text().contains(QString::fromLatin1(qVersion())));
+    QVERIFY(info->text().contains(QStringLiteral("FFmpeg ")));
+    auto* selector = about->findChild<QComboBox*>(QStringLiteral("LicenseSelector"));
+    auto* text = about->findChild<QPlainTextEdit*>(QStringLiteral("LicenseText"));
+    QVERIFY(selector && text && text->isReadOnly());
+    capture(*about, QStringLiteral("licenses"));
+    const QStringList markers = {QStringLiteral("stechdrive (ATK Player JP modifications)"),
+                                 QStringLiteral("THIRD-PARTY NOTICES"), QStringLiteral("Version 3, 29 June 2007"),
+                                 QStringLiteral("GNU GENERAL PUBLIC LICENSE"), QStringLiteral("qtbase_ja.qm"),
+                                 QStringLiteral("Version 2.1, February 1999"), QStringLiteral("Mark Adler"),
+                                 QStringLiteral("Lucide Contributors")};
+    QCOMPARE(selector->count(), markers.size());
+    for (int i = 0; i < selector->count(); ++i) {
+        selector->setCurrentIndex(i);
+        QVERIFY2(text->toPlainText().contains(markers[i]), qPrintable(selector->currentText()));
+    }
+    about->reject();
+    QVERIFY(welcome->isVisible());
+    auto* start = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeGetStarted"));
+    QVERIFY(start && start->isDefault());
+    start->click();
+    QTRY_VERIFY(!window.findChild<ui::WelcomeDialog*>());
+    auto* help = window.findChild<QAction*>(QStringLiteral("help.about"));
+    QVERIFY(help && help->text() == QStringLiteral("ATK Player JP について"));
+    help->trigger();
+    auto* reopened = window.findChild<ui::AboutDialog*>();
+    QVERIFY(reopened && reopened->isVisible());
+    auto* mit = reopened->findChild<QPlainTextEdit*>(QStringLiteral("LicenseText"));
+    QVERIFY(mit && mit->toPlainText().startsWith(QStringLiteral("MIT License")));
+    reopened->reject();
+}
+
+namespace {
+ui::UserGuideWindow* visibleGuide()
+{
+    for (auto* window : QApplication::topLevelWidgets()) {
+        auto* guide = qobject_cast<ui::UserGuideWindow*>(window);
+        if (guide && guide->isVisible()) return guide;
+    }
+    return nullptr;
+}
+}
+
+void TestReviewUi::guideOpensBesidePlayer()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::MainWindow window(dir.filePath(QStringLiteral("guide.ini")));
+    window.show();
+    window.showStartScreen();
+    window.showWelcomeIfFirstRun();
+    QTRY_VERIFY(window.findChild<ui::WelcomeDialog*>());
+    auto* welcome = window.findChild<ui::WelcomeDialog*>();
+    auto* button = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeUserGuide"));
+    QVERIFY(button && button->text() == QStringLiteral("操作マニュアル"));
+    button->click();
+    QTRY_VERIFY(visibleGuide());
+    QPointer<ui::UserGuideWindow> guide = visibleGuide();
+    QTRY_VERIFY(!window.findChild<ui::WelcomeDialog*>());
+    QVERIFY(!QApplication::activeModalWidget());
+    QVERIFY(guide->isWindow() && !guide->isModal());
+    QVERIFY(window.isEnabled() && window.isShowingReviewLibrary());
+    auto* action = window.findChild<QAction*>(QStringLiteral("help.userGuide"));
+    QVERIFY(action && action->text() == QStringLiteral("操作マニュアル"));
+    QCOMPARE(action->shortcut(), QKeySequence(Qt::Key_F1));
+    action->trigger();
+    QCOMPARE(visibleGuide(), guide.data());
+    guide->close();
+    QTRY_VERIFY(!visibleGuide());
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    QTest::keyClick(&window, Qt::Key_F1);
+    QTRY_COMPARE(visibleGuide(), guide.data());
+    guide->close();
+    auto* field = window.findChild<QLineEdit*>(QStringLiteral("ReviewLibrarySearch"));
+    QVERIFY(field);
+    window.activateWindow();
+    field->setFocus();
+    QTRY_VERIFY(field->hasFocus());
+    QTest::keyClicks(field, "cut");
+    QTest::keyClick(field, Qt::Key_F1);
+    QTRY_COMPARE_WITH_TIMEOUT(visibleGuide(), guide.data(), 1200);
+    QCOMPARE(field->text(), QStringLiteral("cut"));
+    QVERIFY(window.isShowingReviewLibrary());
+    window.close();
+    QTRY_VERIFY(!guide);
+}
+
+void TestReviewUi::guideSearchAndNavigation()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::UserGuideWindow guide(QGuiApplication::primaryScreen());
+    guide.resize(990, 736);
+    guide.present();
+    QTRY_VERIFY(guide.isActiveWindow());
+    auto* contents = guide.findChild<QListWidget*>(QStringLiteral("GuideContents"));
+    auto* reader = guide.findChild<QTextBrowser*>(QStringLiteral("GuideReader"));
+    auto* find = guide.findChild<QLineEdit*>(QStringLiteral("GuideSearch"));
+    auto* count = guide.findChild<QLabel*>(QStringLiteral("GuideCount"));
+    auto* next = guide.findChild<QToolButton*>(QStringLiteral("GuideNext"));
+    auto* previous = guide.findChild<QToolButton*>(QStringLiteral("GuidePrevious"));
+    auto* larger = guide.findChild<QToolButton*>(QStringLiteral("GuideLarger"));
+    auto* scale = guide.findChild<QToolButton*>(QStringLiteral("GuideResetZoom"));
+    auto* toggle = guide.findChild<QToolButton*>(QStringLiteral("GuideToggleContents"));
+    QVERIFY(contents && reader && find && count && next && previous && larger && scale && toggle);
+    QVERIFY(reader->isReadOnly() && !reader->openExternalLinks() && !reader->openLinks());
+    QCoreApplication::processEvents();
+    capture(guide, QStringLiteral("guide-start"));
+    QVERIFY(contents->count() >= 3);
+    QCOMPARE(contents->currentRow(), 0);
+    const auto text = reader->toPlainText();
+    QVERIFY(text.contains(QStringLiteral("024 / 01+00")));
+    QVERIFY(text.contains(QStringLiteral("Ctrl+Shift+S")));
+    auto link = reader->document()->find(QStringLiteral("尺の読み方"));
+    QVERIFY(!link.isNull());
+    link.setPosition(link.selectionStart() + 2);
+    reader->setTextCursor(link);
+    reader->ensureCursorVisible();
+    const auto point = reader->cursorRect(link).center();
+    QCOMPARE(reader->anchorAt(point), QStringLiteral("#counter"));
+    QTest::mouseClick(reader->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+    QTRY_COMPARE(contents->currentRow(), 2);
+    contents->setCurrentRow(1);
+    contents->setCurrentRow(2);
+    QCoreApplication::processEvents();
+    auto* bar = reader->verticalScrollBar();
+    const auto top = bar->value();
+    bar->setValue(top + 120);
+    QTest::mouseClick(contents->viewport(), Qt::LeftButton, Qt::NoModifier,
+                      contents->visualItemRect(contents->item(2)).center());
+    QCOMPARE(bar->value(), top);
+    capture(guide, QStringLiteral("guide-counter"));
+    QVERIFY(reader->verticalScrollBar()->value() > 0);
+    QCOMPARE(contents->currentRow(), 2);
+    QTest::keyClick(reader, Qt::Key_F, Qt::ControlModifier);
+    QTRY_VERIFY(find->hasFocus());
+    find->setText(QStringLiteral("０２４ / ０１+００"));
+    const auto match = [reader] {
+        const auto marks = reader->extraSelections();
+        return marks.isEmpty() ? QTextCursor() : marks.first().cursor;
+    };
+    QCOMPARE(match().selectedText(), QStringLiteral("024 / 01+00"));
+    QVERIFY(previous->isEnabled() && next->isEnabled());
+    const auto pos = match().position();
+    QTest::keyClick(find, Qt::Key_F3);
+    QVERIFY(match().position() > pos);
+    QTest::keyClick(find, Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(match().position(), pos);
+    previous->click();
+    QVERIFY(match().position() > pos);
+    next->click();
+    QCOMPARE(match().position(), pos);
+    QTest::keyClick(find, Qt::Key_Return);
+    QVERIFY(match().position() > pos);
+    const int result = match().position();
+    larger->click();
+    QCOMPARE(scale->text(), QStringLiteral("110%"));
+    QCOMPARE(match().position(), result);
+    QCOMPARE(reader->toPlainText(), text);
+    capture(guide, QStringLiteral("guide-search"));
+    contents->setCurrentRow(4);
+    scale->click();
+    QCOMPARE(contents->currentRow(), 4);
+    QCOMPARE(match().position(), result);
+    QCOMPARE(scale->text(), QStringLiteral("100%"));
+    find->setText(QStringLiteral("該当する箇所が存在しない検索語"));
+    QVERIFY(!next->isEnabled() && !previous->isEnabled());
+    QCOMPARE(count->text(), QStringLiteral("該当なし"));
+    QVERIFY(reader->extraSelections().isEmpty());
+    QTest::keyClick(find, Qt::Key_Escape);
+    QVERIFY(find->text().isEmpty());
+    QVERIFY(guide.isVisible());
+    toggle->click();
+    QVERIFY(!contents->isVisible());
+    guide.resize(590, 510);
+    QCoreApplication::processEvents();
+    capture(guide, QStringLiteral("guide-small"));
+    toggle->click();
+    QVERIFY(contents->isVisible());
+    reader->anchorClicked(QUrl(QStringLiteral("#play")));
+    QCOMPARE(contents->currentRow(), 1);
+    const int scroll = reader->verticalScrollBar()->value();
+    reader->anchorClicked(QUrl(QStringLiteral("https://invalid.example/#counter")));
+    QCOMPARE(reader->verticalScrollBar()->value(), scroll);
+    QCOMPARE(reader->toPlainText(), text);
+    QTest::keyClick(reader, Qt::Key_W, Qt::ControlModifier);
+    QTRY_VERIFY(!guide.isVisible());
+}
+
+void TestReviewUi::guideChaptersAndLinks()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::UserGuideWindow guide(QGuiApplication::primaryScreen());
+    guide.present();
+    QTRY_VERIFY(guide.isActiveWindow());
+    auto* contents = guide.findChild<QListWidget*>(QStringLiteral("GuideContents"));
+    auto* reader = guide.findChild<QTextBrowser*>(QStringLiteral("GuideReader"));
+    auto* field = guide.findChild<QLineEdit*>(QStringLiteral("GuideSearch"));
+    QVERIFY(contents && reader && field);
+    const QStringList chapters = {QStringLiteral("start"), QStringLiteral("play"), QStringLiteral("counter"),
+        QStringLiteral("audio"), QStringLiteral("range"), QStringLiteral("images"), QStringLiteral("library"),
+        QStringLiteral("playlist"), QStringLiteral("rename"), QStringLiteral("notes"), QStringLiteral("draw"),
+        QStringLiteral("move"), QStringLiteral("compare"), QStringLiteral("export"), QStringLiteral("settings"),
+        QStringLiteral("portable"), QStringLiteral("keys"), QStringLiteral("faq")};
+    QCOMPARE(contents->count(), chapters.size());
+    const QString text = reader->toPlainText();
+    for (const auto& word : {"1コマ音声", "0始まり", "23.976", "D3D11VA", "portable.flag",
+                             "A/B比較", "Shift+F3", "stechdrive", "David Shepstone", "USER_GUIDE.md"})
+        QVERIFY2(text.contains(QString::fromUtf8(word)), word);
+    int last = -1;
+    for (int i = 0; i < contents->count(); ++i) {
+        contents->setCurrentRow(i);
+        QCoreApplication::processEvents();
+        QCOMPARE(contents->currentRow(), i);
+        const int y = reader->verticalScrollBar()->value();
+        QVERIFY2(y > last, qPrintable(chapters.at(i)));
+        last = y;
+    }
+    for (int i = 0; i < contents->count(); ++i) {
+        reader->anchorClicked(QUrl(QLatin1Char('#') + chapters.at(i)));
+        QCoreApplication::processEvents();
+        QCOMPARE(contents->currentRow(), i);
+    }
+    field->setText(QStringLiteral("ｄ３ｄ１１ｖａ"));
+    QCOMPARE(reader->extraSelections().size(), 1);
+    QCOMPARE(reader->extraSelections().first().cursor.selectedText(), QStringLiteral("D3D11VA"));
+    field->clear();
+    guide.resize(620, 500);
+    contents->setCurrentRow(16);
+    QCoreApplication::processEvents();
+    QTRY_COMPARE(reader->horizontalScrollBar()->maximum(), 0);
+    capture(guide, QStringLiteral("guide-keys-narrow"));
+
+    // Every default shortcut needs a corresponding entry, even if the
+    // editable shortcut preferences have been changed on this machine.
+    const auto keys = text.section(QStringLiteral("ショートカット早見表"), 1, 1)
+                          .section(QStringLiteral("うまくいかないとき"), 0, 0)
+                          .simplified().split(QLatin1Char(' '));
+    for (const auto& command : commands::allCommands()) {
+        if (!command.defaultShortcut) continue;
+        auto key = QString::fromLatin1(command.defaultShortcut);
+        key.replace(QStringLiteral("Left"), QStringLiteral("←"));
+        key.replace(QStringLiteral("Right"), QStringLiteral("→"));
+        key.replace(QStringLiteral("Up"), QStringLiteral("↑"));
+        key.replace(QStringLiteral("Down"), QStringLiteral("↓"));
+        QVERIFY2(keys.contains(key), command.defaultShortcut);
+    }
+    QTest::keyClick(reader, Qt::Key_Escape);
+    QTRY_VERIFY(!guide.isVisible());
+}
+
+void TestReviewUi::translatedUiAndPreferences()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath(QStringLiteral("review.ini"));
+    ui::ApplicationSettings prefs(path);
+    QCOMPARE(prefs.language(), QStringLiteral("ja"));
+    QVERIFY(prefs.frameStepAudioEnabled());
+    QVERIFY(!prefs.reverseStepSound());
+    QVERIFY(!prefs.hardwareDecodingEnabled());
+    QVERIFY(prefs.footageOverlay().visible && prefs.footageOverlay().oneBased);
+    QCOMPARE(prefs.footageOverlay().offset, 0);
+    ui::Language language;
+    QVERIFY(language.install(prefs.language()));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    {
+        ui::MainWindow window(path);
+        window.resize(1280, 760);
+        window.show();
+        auto* action = window.findChild<QAction*>(QStringLiteral("view.footageCounter"));
+        auto* settings = window.findChild<QAction*>(QStringLiteral("edit.preferences"));
+        QVERIFY(action && settings);
+        QCOMPARE(action->text(), QStringLiteral("尺カウンター"));
+        QCOMPARE(settings->text(), QStringLiteral("環境設定…"));
+        QCOMPARE(action->shortcut(), QKeySequence(Qt::Key_F7));
+        QVERIFY(action->isChecked());
+        QCOMPARE(QCoreApplication::translate("atk::ui::MainWindow", "%n new clip(s) in the review folder:", nullptr, 3),
+                 QStringLiteral("レビューのフォルダーに新しいクリップが3本あります。"));
+        bool applied = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = window.findChild<ui::PreferencesDialog*>();
+            QVERIFY(dialog);
+            const auto close = qScopeGuard([&] { if (!applied) dialog->reject(); });
+            QCOMPARE(dialog->windowTitle(), QStringLiteral("環境設定"));
+            auto* tabs = dialog->findChild<QTabWidget*>();
+            auto* base = dialog->findChild<QComboBox*>(QStringLiteral("FootageBase"));
+            auto* offset = dialog->findChild<QSpinBox*>(QStringLiteral("FootageOffset"));
+            auto* lang = dialog->findChild<QComboBox*>(QStringLiteral("InterfaceLanguage"));
+            auto* reverse = dialog->findChild<QCheckBox*>(QStringLiteral("ReverseStepSound"));
+            auto* hardware = dialog->findChild<QCheckBox*>(QStringLiteral("HardwareDecoding"));
+            QVERIFY(tabs && base && offset && lang && reverse && hardware);
+            QCOMPARE(base->currentText(), QStringLiteral("1始まり"));
+            QCOMPARE(offset->value(), 0);
+            for (int i = 0; i < tabs->count(); ++i) {
+                tabs->setCurrentIndex(i);
+                QCoreApplication::processEvents();
+                capture(*dialog, QStringLiteral("preferences-%1").arg(i));
+            }
+            base->setCurrentIndex(1);
+            offset->setValue(-35);
+            reverse->setChecked(true);
+            hardware->setChecked(true);
+            lang->setCurrentIndex(lang->findData(QStringLiteral("en")));
+            applied = true;
+            dialog->accept();
+        });
+        settings->trigger();
+        QVERIFY(applied);
+        QVERIFY(window.playbackController()->reverseStepSound());
+        QVERIFY(window.playbackController()->hardwareDecodingEnabled());
+    }
+    ui::ApplicationSettings reopened(path);
+    QCOMPARE(reopened.language(), QStringLiteral("en"));
+    QVERIFY(reopened.reverseStepSound());
+    QVERIFY(reopened.hardwareDecodingEnabled());
+    QVERIFY(!reopened.footageOverlay().oneBased);
+    QCOMPARE(reopened.footageOverlay().offset, -35);
+    QVERIFY(language.install(reopened.language()));
+    ui::MainWindow english(path);
+    QCOMPARE(english.findChild<QAction*>(QStringLiteral("view.footageCounter"))->text(),
+             QStringLiteral("Footage Counter"));
+}
+
+void TestReviewUi::counterIsIndependentOfImageTransform()
+{
+    media::VideoFrame frame;
+    frame.image = QImage(640, 360, QImage::Format_RGB32);
+    frame.image.fill(Qt::white);
+    frame.width = 640;
+    frame.height = 360;
+    frame.frameIndex = 23;
+    const auto pixels = frame.image.copy();
+    ui::ViewerWidget viewer;
+    viewer.resize(640, 360);
+    viewer.setFrame(frame);
+    viewer.show();
+    viewer.setVideoOnlyPresentation(true);
+    const auto clean = viewer.grab().toImage();
+    const media::FrameRate rate{24, 1};
+    viewer.setFootageOverlay({}, rate);
+    const auto visible = viewer.grab().toImage();
+    QVERIFY(clean != visible);
+    const QRect leftHalf(0, 0, clean.width() / 2, clean.height());
+    QCOMPARE(clean.copy(leftHalf), visible.copy(leftHalf));
+    viewer.setFlipHorizontal(true);
+    // Zoom is measured in physical pixels. Keep the white picture larger
+    // than the viewport even for a 200% or higher desktop scale.
+    viewer.zoomToPercent(180 * viewer.devicePixelRatioF());
+    QCOMPARE(viewer.grab().toImage(), visible);
+    ui::FootageOverlay options;
+    options.left = true;
+    viewer.setFootageOverlay(options, rate);
+    const auto left = viewer.grab().toImage();
+    QVERIFY(left != visible && left != clean);
+    QCOMPARE(frame.image, pixels);
+    ui::ComparisonCompositeWidget composite;
+    composite.resize(640, 360);
+    composite.setFrameA(frame);
+    composite.setFrameB(frame);
+    composite.setMode(playback::CompareLayout::Blend);
+    composite.show();
+    const auto comparisonClean = composite.grab().toImage();
+    composite.setFootageOverlay({}, rate);
+    QVERIFY(comparisonClean != composite.grab().toImage());
+    composite.setFrameA({});
+    composite.setFrameB({});
+    QVERIFY(comparisonClean != composite.grab().toImage());
+}
+
+void TestReviewUi::portableCopyReopensMovedProject()
+{
+    const auto sample = qEnvironmentVariable("ATK_PROOF_MEDIA",
+                                            QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv"));
+    if (!QFileInfo::exists(sample)) QSKIP("Build atk_test_media first.");
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QDir base(dir.path());
+    const QDir original(base.filePath(QStringLiteral("ATK JP")));
+    const QDir moved(base.filePath(QStringLiteral("移動先 JP")));
+    const auto clip = QStringLiteral("作品/素材/カット 01.") + QFileInfo(sample).suffix();
+    const auto projectFile = QStringLiteral("作品/確認.atkproj");
+    QVERIFY(original.mkpath(QStringLiteral("作品/素材")));
+    QVERIFY(QFile(original.filePath(QStringLiteral("portable.flag"))).open(QIODevice::WriteOnly));
+    QVERIFY(QFile::copy(sample, original.filePath(clip)));
+    {
+        const auto ini = ui::ApplicationSettings::portableIniPath(original.path());
+        QVERIFY(ui::ApplicationSettings::preparePortableStorage(ini));
+        project::Project review;
+        review.addSource(std::make_shared<media::MediaSource>(original.filePath(clip)));
+        QVERIFY(project::ProjectSerializer::save(review, original.filePath(projectFile)).ok);
+        ui::ApplicationSettings settings(ini);
+        settings.addRecentProject(original.filePath(projectFile));
+        settings.setReopenLastProject(true);
+        settings.sync();
+    }
+    QVERIFY(base.rename(original.path(), moved.path()));
+    const auto ini = ui::ApplicationSettings::portableIniPath(moved.path());
+    ui::MainWindow window(ini);
+    window.show();
+    QVERIFY(window.reopenLastProjectIfEnabled());
+    QCOMPARE(window.project()->entries().size(), 1);
+    QCOMPARE(window.project()->entries().first().source->filePath(), moved.filePath(clip));
+    auto* playback = window.playbackController();
+    QTRY_VERIFY_WITH_TIMEOUT(playback->currentVideoFrame().isValid(), 5000);
+    playback->seekFrame(23);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
+    QCOMPARE(ui::ApplicationSettings(ini).lastProjectPath(), moved.filePath(projectFile));
+}
+
+void TestReviewUi::counterFollowsDisplayedFrame_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::newRow("fixture") << QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv");
+    // Optional proof clip with audio and at least 53 pictures.
+    const auto sample = qEnvironmentVariable("ATK_PROOF_MEDIA");
+    if (!sample.isEmpty()) QTest::newRow("sample") << sample;
+}
+
+void TestReviewUi::counterFollowsDisplayedFrame()
+{
+    QFETCH(QString, file);
+    if (!QFileInfo::exists(file)) QSKIP("Build atk_test_media first.");
+    QTemporaryDir dir;
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.resize(1280, 760);
+    window.show();
+    window.openMediaFile(file);
+    auto* playback = window.playbackController();
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 0, 5000);
+    auto* counter = window.findChild<QAction*>(QStringLiteral("view.footageCounter"));
+    auto* full = window.findChild<QAction*>(QStringLiteral("view.toggleVideoFullScreen"));
+    QVERIFY(counter && full);
+    QVERIFY(counter->isChecked());
+    // Follow the guide's opening exercise in the real frame-number field.
+    auto* number = window.findChild<QSpinBox*>(QStringLiteral("CurrentFrameNumber"));
+    QVERIFY(number && number->isEnabled());
+    window.activateWindow();
+    number->setFocus();
+    QTRY_VERIFY(number->hasFocus());
+    QTest::keyClick(number, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClicks(number, "23");
+    QTest::keyClick(number, Qt::Key_Return);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 22, 5000);
+    QTRY_VERIFY(!number->hasFocus());
+    QTest::keyClick(&window, Qt::Key_Right);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
+    QCOMPARE(number->value(), 24);
+    QVERIFY(playback->isFrameStepAudioEnabled());
+    QSignalSpy requests(playback, &atk::playback::PlaybackController::reviewAudioRequested);
+    QTest::keyClick(&window, Qt::Key_Right);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 24, 5000);
+    QTest::keyClick(&window, Qt::Key_Left);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
+    QCOMPARE(requests.count(), 2);
+    QVERIFY(!requests.last().at(1).toBool());
+    QCOMPARE(requests.last().at(0).toLongLong(), playback->currentVideoFrame().ptsUs);
+    capture(window, QStringLiteral("player-024"));
+    window.findChild<QAction*>(QStringLiteral("help.userGuide"))->trigger();
+    QTRY_VERIFY(visibleGuide());
+    QCOMPARE(playback->currentVideoFrame().frameIndex, 23);
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    QTest::keyClick(&window, Qt::Key_Right);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 24, 5000);
+    QVERIFY(visibleGuide());
+    QTest::keyClick(&window, Qt::Key_Left);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
+    visibleGuide()->close();
+    const auto frame = playback->currentVideoFrame();
+    const auto withOverlay = window.grab().toImage();
+    QTest::keyClick(&window, Qt::Key_F7);
+    QTRY_VERIFY(!counter->isChecked());
+    QVERIFY(window.grab().toImage() != withOverlay);
+    QCOMPARE(playback->currentVideoFrame().frameIndex, 23);
+    QCOMPARE(playback->currentVideoFrame().ptsUs, frame.ptsUs);
+    QCOMPARE(playback->currentVideoFrame().image, frame.image);
+    counter->trigger();
+    playback->seekFrame(52);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 52, 5000);
+    capture(window, QStringLiteral("player-053"));
+    auto* settings = window.findChild<QAction*>(QStringLiteral("edit.preferences"));
+    QVERIFY(settings);
+    bool previewed = false;
+    QTimer::singleShot(0, &window, [&] {
+        auto* dialog = window.findChild<ui::PreferencesDialog*>();
+        QVERIFY(dialog);
+        const auto close = qScopeGuard([&] { dialog->reject(); });
+        auto* tabs = dialog->findChild<QTabWidget*>();
+        auto* preview = dialog->findChild<QWidget*>(QStringLiteral("FootagePreview"));
+        auto* offset = dialog->findChild<QSpinBox*>(QStringLiteral("FootageOffset"));
+        auto* base = dialog->findChild<QComboBox*>(QStringLiteral("FootageBase"));
+        QVERIFY(tabs && preview && offset && base);
+        tabs->setCurrentIndex(2);
+        QCoreApplication::processEvents();
+        capture(*dialog, QStringLiteral("counter-preview"));
+        const auto initial = preview->grab().toImage();
+        base->setCurrentIndex(1);
+        QVERIFY(preview->grab().toImage() != initial);
+        offset->setValue(1);
+        QCOMPARE(preview->grab().toImage(), initial);
+        offset->setValue(-70);
+        QVERIFY(preview->grab().toImage() != initial);
+        previewed = true;
+    });
+    settings->trigger();
+    QVERIFY(previewed);
+    QCOMPARE(playback->currentVideoFrame().frameIndex, 52);
+    QCOMPARE(ui::ApplicationSettings(dir.filePath(QStringLiteral("settings.ini"))).footageOverlay().offset, 0);
+    full->trigger();
+    QTRY_VERIFY(window.isVideoFullScreen());
+    auto* video = window.findChild<QWidget*>(QStringLiteral("VideoFullscreenWindow"));
+    QVERIFY(video);
+    const auto before = video->grab().toImage();
+    counter->trigger();
+    QVERIFY(video->grab().toImage() != before);
+    counter->trigger();
+    QCOMPARE(playback->currentVideoFrame().frameIndex, 52);
+    full->trigger();
+    QTRY_VERIFY(!window.isVideoFullScreen());
+}
+
+QTEST_MAIN(TestReviewUi)
+#include "tst_reviewui.moc"

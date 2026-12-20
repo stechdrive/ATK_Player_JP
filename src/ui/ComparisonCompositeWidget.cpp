@@ -17,11 +17,11 @@ ComparisonCompositeWidget::ComparisonCompositeWidget(QWidget* parent) : QWidget(
     setMouseTracking(true);
 }
 
-void ComparisonCompositeWidget::setFrameA(const media::VideoFrame& frame) { m_frameA = frame; rebuild(); }
-void ComparisonCompositeWidget::setFrameB(const media::VideoFrame& frame) { m_frameB = frame; rebuild(); }
-void ComparisonCompositeWidget::setMode(playback::CompareLayout mode) { if (m_mode == mode) return; m_mode = mode; rebuild(); }
-void ComparisonCompositeWidget::setWipePosition(int value) { value = std::clamp(value, 0, 100); if (m_wipePosition == value) return; m_wipePosition = value; if (m_mode == playback::CompareLayout::Wipe) rebuild(); }
-void ComparisonCompositeWidget::setBlendAmount(int value) { value = std::clamp(value, 0, 100); if (m_blendAmount == value) return; m_blendAmount = value; if (m_mode == playback::CompareLayout::Blend) rebuild(); }
+void ComparisonCompositeWidget::setFrameA(const media::VideoFrame& frame) { m_frameA = frame; invalidateComposite(); }
+void ComparisonCompositeWidget::setFrameB(const media::VideoFrame& frame) { m_frameB = frame; invalidateComposite(); }
+void ComparisonCompositeWidget::setMode(playback::CompareLayout mode) { if (m_mode == mode) return; m_mode = mode; invalidateComposite(); }
+void ComparisonCompositeWidget::setWipePosition(int value) { value = std::clamp(value, 0, 100); if (m_wipePosition == value) return; m_wipePosition = value; if (m_mode == playback::CompareLayout::Wipe) invalidateComposite(); }
+void ComparisonCompositeWidget::setBlendAmount(int value) { value = std::clamp(value, 0, 100); if (m_blendAmount == value) return; m_blendAmount = value; if (m_mode == playback::CompareLayout::Blend) invalidateComposite(); }
 void ComparisonCompositeWidget::fitImage() { m_transform.fit(); emit zoomChanged(m_transform.zoomRatio() * 100.0, true); update(); }
 void ComparisonCompositeWidget::showActualSize() { m_transform.setActualSize(); emit zoomChanged(m_transform.zoomRatio() * 100.0, false); update(); }
 void ComparisonCompositeWidget::zoomToPercent(qreal percent) { m_transform.setZoomRatioAt(percent / 100.0, rect().center()); emit zoomChanged(m_transform.zoomRatio() * 100.0, m_transform.isFit()); update(); }
@@ -37,11 +37,11 @@ QImage ComparisonCompositeWidget::compositeImages(const QImage& a, const QImage&
     return playback::ComparisonCompositor::compose(a, b, mode, amount);
 }
 
-void ComparisonCompositeWidget::rebuild()
+void ComparisonCompositeWidget::invalidateComposite()
 {
-    if (!m_frameA.isValid() && !m_frameB.isValid()) { m_composite = {}; update(); return; }
-    const int amount = m_mode == playback::CompareLayout::Blend ? m_blendAmount : m_wipePosition;
-    m_composite = compositeImages(m_frameA.image, m_frameB.image, m_mode, amount);
+    // Keep the transform available for zoom and hit testing immediately.
+    // Compose once at paint time, after the A and B updates have coalesced.
+    m_composite = {};
     syncTransform(m_transform.sourceSize().isEmpty());
     update();
 }
@@ -50,14 +50,22 @@ void ComparisonCompositeWidget::syncTransform(bool reset)
 {
     m_transform.setDevicePixelRatio(devicePixelRatioF());
     m_transform.setViewportSize(size());
-    m_transform.setSourceSize(m_composite.size(), reset);
+    const QSize cell = m_frameA.image.isNull() ? m_frameB.image.size() : m_frameA.image.size();
+    m_transform.setSourceSize(cell.isEmpty() ? QSize()
+                                            : playback::ComparisonCompositor::canvasSize(cell, m_mode),
+                              reset);
 }
 
 void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
     painter.fillRect(rect(), m_videoOnlyPresentation ? Qt::black : theme::viewerBackground());
-    if (m_composite.isNull()) return;
+    if (m_composite.isNull()) {
+        if (!m_frameA.isValid() && !m_frameB.isValid()) return;
+        const int amount = m_mode == playback::CompareLayout::Blend ? m_blendAmount : m_wipePosition;
+        m_composite = compositeImages(m_frameA.image, m_frameB.image, m_mode, amount);
+        if (m_composite.isNull()) return;
+    }
     painter.setRenderHint(QPainter::SmoothPixmapTransform, m_transform.zoomRatio() <= 1.0);
     const QRectF image = m_transform.imageRect();
     if (m_flipHorizontal) {
@@ -75,6 +83,7 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
         painter.setPen(QPen(QColor(255, 255, 255, 170), 1));
         painter.drawLine(QPointF(x, image.top()), QPointF(x, image.bottom()));
     }
+    if (m_frameA.isValid()) m_footage.paint(painter, image, m_frameA.frameIndex, m_footageRate);
     if (!m_videoOnlyPresentation && m_flipHorizontal) {
         // Same indicator as ViewerWidget: a mirrored comparison must never be
         // mistaken for the real one.

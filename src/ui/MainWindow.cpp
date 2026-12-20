@@ -56,6 +56,7 @@
 #include "ui/ViewerWidget.h"
 #include "ui/WelcomeDialog.h"
 #include "ui/VideoFullscreenWindow.h"
+#include "ui/UserGuideWindow.h"
 #include "ui/commands/CommandRegistry.h"
 
 #include <QFileDialog>
@@ -342,6 +343,8 @@ void MainWindow::buildModels()
     m_playback = std::make_unique<playback::PlaybackController>(m_timeline.get());
     m_playback->setAudioScrubEnabled(m_settings->audioScrubEnabled());
     m_playback->setFrameStepAudioEnabled(m_settings->frameStepAudioEnabled());
+    m_playback->setReverseStepSound(m_settings->reverseStepSound());
+    m_playback->setHardwareDecodingEnabled(m_settings->hardwareDecodingEnabled());
     m_playback->setVolume(m_settings->volume());
     m_playback->setMuted(m_settings->muted());
     m_project  = std::make_unique<project::Project>();
@@ -352,7 +355,7 @@ void MainWindow::buildModels()
     m_brushLibrary = std::make_unique<annotation::BrushLibrary>(brushDirectory);
     m_brushLibrary->load();
     m_brushLibrary->registerAll();
-    // The review index: beside the settings file when one was given (tests),
+    // The review index: beside the settings file for portable use and tests,
     // else in the user's application data.
     m_reviewLibrary = std::make_unique<review::ReviewLibrary>(
         !m_settingsIniPath.isEmpty()
@@ -373,7 +376,7 @@ void MainWindow::buildModels()
                 if (missing || !error.isEmpty() || !metadata.isValid()) {
                     QMessageBox::critical(this, tr("Relink Media"),
                         missing ? tr("The selected media file is missing.")
-                                : tr("ATK Player could not open the replacement media: %1").arg(error));
+                                : tr("Could not open the replacement media: %1").arg(error));
                     return;
                 }
                 const int index = m_project->indexForId(id);
@@ -681,6 +684,7 @@ void MainWindow::buildMenus()
 
     m_commands->action(CommandId::OpenMedia)->setIcon(icons::icon(QStringLiteral("folder-open")));
     m_commands->action(CommandId::Preferences)->setIcon(icons::icon(QStringLiteral("settings")));
+    m_commands->action(CommandId::UserGuide)->setIcon(icons::icon(QStringLiteral("file-text")));
     m_commands->action(CommandId::AddBookmark)->setIcon(icons::icon(QStringLiteral("bookmark-plus")));
     m_commands->action(CommandId::TimelineZoomFit)->setIcon(icons::icon(QStringLiteral("move-horizontal")));
     m_commands->action(CommandId::ZoomFit)->setIcon(icons::icon(QStringLiteral("scan")));
@@ -865,7 +869,11 @@ void MainWindow::connectSignals()
                                                          QLocale::c().toString(speed, 'g', 3)),
                                  2500);
     });
-    connect(m_timeline.get(), &timeline::TimelineModel::frameRateChanged, this, [this] { refreshPlaybackSpeed(); });
+    refreshFootageCounter();
+    connect(m_timeline.get(), &timeline::TimelineModel::frameRateChanged, this, [this] {
+        refreshPlaybackSpeed();
+        refreshFootageCounter();
+    });
     connect(m_playback.get(), &playback::PlaybackController::mediaOpened, this, [this] { refreshPlaybackSpeed(); });
     connect(m_playback.get(), &playback::PlaybackController::mediaClosed, this, [this] { refreshPlaybackSpeed(); });
     connect(m_timeline.get(), &timeline::TimelineModel::frameCountChanged, this, [this] { refreshHoldSpans(); });
@@ -894,6 +902,8 @@ void MainWindow::connectSignals()
     connect(m_playback.get(), &playback::PlaybackController::frameChanged,
             this, [this](const media::VideoFrame& frame) {
                 m_viewer->setFrame(frame);
+                if (m_mediaInformationDialog)
+                    m_mediaInformationDialog->setDecoder(frame.hardwareDecoder);
                 if (frame.frameIndex != m_displayedFrameIndex
                     || frame.image.height() != m_displayedImageHeight) {
                     m_displayedFrameIndex = frame.frameIndex;
@@ -904,8 +914,10 @@ void MainWindow::connectSignals()
                         frame.frameIndex, timeline::timecode::fromFrame(frame.frameIndex, m_timeline->frameRate()),
                         !m_annotationSourceId.isNull());
                 }
-                m_compareComposite->setFrameA(frame);
-                synchronizeComparison(frame);
+                if (isComparisonActive()) {
+                    m_compareComposite->setFrameA(frame);
+                    synchronizeComparison(frame);
+                }
             });
 
     // --- Drawing on frames ------------------------------------------------
@@ -1481,6 +1493,13 @@ void MainWindow::onCommand(CommandId id, bool checked)
             && m_compare->layout() != playback::CompareLayout::Stacked) m_compareComposite->zoomOut();
         else activeViewer()->zoomOut();
         return;
+    case CommandId::ToggleFootageCounter: {
+        auto options = m_settings->footageOverlay();
+        options.visible = checked;
+        m_settings->setFootageOverlay(options);
+        refreshFootageCounter();
+        break;
+    }
     case CommandId::FlipHorizontal:
         setFlipHorizontal(checked);
         return;
@@ -1549,20 +1568,15 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::Preferences:
         openPreferences();
         return;
+    case CommandId::UserGuide:
+        if (!m_userGuide) m_userGuide = std::make_unique<UserGuideWindow>(screen());
+        m_userGuide->present();
+        return;
     case CommandId::ShowWelcome:
         showWelcome();
         return;
     case CommandId::About:
-        QMessageBox::about(
-            this,
-            tr("About ATK Player"),
-            tr("<h3>%1 %2</h3>"
-               "<p><b>Animation Tool Kit - Media Player</b></p>"
-               "<p>This is the companion app for the Animation Tool Kit - Maya tools series.</p>"
-               "<p><b>Created By David Shepstone</b></p>"
-               "<p>This is an independent open-source development build.</p>")
-                .arg(QString::fromLatin1(version::kApplicationName),
-                     QString::fromLatin1(version::kString)));
+        AboutDialog::showFor(this);
         return;
 
     // --- Declared, not yet implemented ------------------------------------
@@ -1674,9 +1688,19 @@ void MainWindow::activateBookmark(quint64 id)
     }
 }
 
+void MainWindow::refreshFootageCounter()
+{
+    const auto options = m_settings->footageOverlay();
+    m_commands->action(CommandId::ToggleFootageCounter)->setChecked(options.visible);
+    m_viewer->setFootageOverlay(options, m_timeline->frameRate());
+    m_compareComposite->setFootageOverlay(options, m_timeline->frameRate());
+    if (m_compareLane) m_viewerB->setFootageOverlay(options, m_compareLane->metadata().frameRate);
+}
+
 void MainWindow::openPreferences()
 {
     PreferencesDialog dialog(*m_settings, *m_commands, this);
+    dialog.setFootagePreview(m_playback->currentVideoFrame(), m_timeline->frameRate());
     dialog.setApiRuntimeStatus(m_apiServer->isRunning()
         ? tr("Listening on 127.0.0.1:%1").arg(m_apiServer->port())
         : (m_apiServer->errorString().isEmpty() ? tr("Stopped")
@@ -1701,6 +1725,8 @@ void MainWindow::refreshMediaInformation()
     if (m_playback->hasMedia()) {
         m_mediaInformationDialog->setMediaInformation(
             m_playback->metadata(), m_timeline->frameCount());
+        const auto& frame = m_playback->currentVideoFrame();
+        if (frame.isValid()) m_mediaInformationDialog->setDecoder(frame.hardwareDecoder);
     } else {
         m_mediaInformationDialog->clearMediaInformation();
     }
@@ -1720,6 +1746,13 @@ void MainWindow::applyPreferences(const PreferencesDialog& dialog)
         if (m_volumeSlider) m_volumeSlider->setValue(100);
         if (QAction* mute = m_commands->action(CommandId::ToggleMute)) mute->setChecked(false);
     }
+    m_settings->setLanguage(dialog.language());
+    m_settings->setHardwareDecodingEnabled(dialog.hardwareDecodingEnabled());
+    m_playback->setHardwareDecodingEnabled(dialog.hardwareDecodingEnabled());
+    m_settings->setFootageOverlay(dialog.footageOverlay());
+    refreshFootageCounter();
+    m_settings->setReverseStepSound(dialog.reverseStepSound());
+    m_playback->setReverseStepSound(dialog.reverseStepSound());
     m_settings->setRestoreWindowLayout(dialog.restoreWindowLayout());
     m_settings->setAudioScrubEnabled(dialog.audioScrubEnabled());
     m_settings->setFrameStepAudioEnabled(dialog.frameStepAudioEnabled());
@@ -1858,19 +1891,19 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
         // including when the release landed on the already-current frame and
         // therefore produced no currentFrameChanged signal to clear it.
         m_timelineWidget->followAuthoritativeFrame();
-        m_playlistPlaybackActive = true;
         statusBar()->showMessage(tr("Playing"), 1500);
         break;
     case PlayerState::Paused:
-        m_playlistPlaybackActive = false;
         statusBar()->showMessage(tr("Paused"), 1500);
         break;
     case PlayerState::Ended:
+        // Only the controller decides when playback ends. Play followed
+        // immediately by End can finish while the first picture is pending.
+        // A paused seek to the last picture remains Ready.
         if (isComparisonActive()) {
-            m_playlistPlaybackActive = false;
             statusBar()->showMessage(tr("End of comparison"), 2000);
-        } else if (m_playlistPlaybackActive && (m_playlistMode == PlaylistMode::PlayThrough
-                                                || m_playlistMode == PlaylistMode::LoopPlaylist)) {
+        } else if (m_playlistMode == PlaylistMode::PlayThrough
+                   || m_playlistMode == PlaylistMode::LoopPlaylist) {
             const bool wrap = m_playlistMode == PlaylistMode::LoopPlaylist;
             const int next = nextUsablePlaylistIndex(wrap);
             if (next >= 0 && next != m_project->activeIndex()) {
@@ -1886,13 +1919,10 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
                 }, Qt::QueuedConnection);
                 break;
             }
-            m_playlistPlaybackActive = false;
             statusBar()->showMessage(tr("End of playlist"), 2000);
         } else if (m_playlistMode == PlaylistMode::StopAfterClip) {
-            m_playlistPlaybackActive = false;
             statusBar()->showMessage(tr("End of clip (Space plays the next)"), 3000);
         } else {
-            m_playlistPlaybackActive = false;
             statusBar()->showMessage(tr("End of playlist"), 2000);
         }
         break;
@@ -2308,6 +2338,7 @@ void MainWindow::refreshReviewHeader()
 {
     if (!m_reviewHeader) return;
     QString projectName = m_project->name().trimmed();
+    if (projectName == QLatin1StringView("Untitled")) projectName.clear();
     if (projectName.isEmpty() && !m_project->filePath().isEmpty())
         projectName = QFileInfo(m_project->filePath()).completeBaseName();
     if (projectName.isEmpty()) projectName = tr("Untitled project");
@@ -2325,7 +2356,7 @@ void MainWindow::refreshReviewHeader()
 
 QString MainWindow::thumbnailCacheDirectory() const
 {
-    // Beside the settings file when one was given (tests), else the user cache.
+    // Use the portable data directory for thumbnails when a file was given.
     return !m_settingsIniPath.isEmpty()
         ? QFileInfo(m_settingsIniPath).absoluteDir().filePath(QStringLiteral("thumbnails"))
         : QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).filePath(QStringLiteral("thumbnails"));
@@ -2508,7 +2539,7 @@ void MainWindow::renameClipsFromRoster()
         QMessageBox::warning(this, tr("Rename Clips"), tr("Nothing was renamed.\n\n%1").arg(error));
     else
         statusBar()->showMessage(dialog.renameOnDisk() ? tr("Files renamed. Undo is in the same window.")
-                                                       : tr("Clips renamed in ATK Player. The files are unchanged."),
+                                                       : tr("Clip display names changed. The files are unchanged."),
                                  6000);
 }
 
@@ -3562,7 +3593,8 @@ exporter::ReviewNotesDocument MainWindow::notesPdfHeader(const exporter::ExportS
                 reviewers.append(note.author.trimmed());
     header.reviewers = reviewers.join(QStringLiteral(", "));
     header.generatedText = tr("from %1").arg(QLocale().toString(QDateTime::currentDateTime(), QLocale::LongFormat));
-    header.footerLeft = QStringLiteral("ATK Player %1").arg(QString::fromLatin1(version::kString));
+    header.footerLeft = QStringLiteral("%1 %2").arg(QString::fromLatin1(version::kDisplayName),
+                                                   QString::fromLatin1(version::kString));
     return header;
 }
 
@@ -3806,7 +3838,7 @@ void MainWindow::showWelcomeIfFirstRun()
 
 void MainWindow::showWelcome()
 {
-    auto* dialog = new WelcomeDialog(this);
+    auto* dialog = new WelcomeDialog(*m_commands, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->open();
 }
@@ -3865,8 +3897,10 @@ void MainWindow::closeEvent(QCloseEvent* event)
 {
     if (isVideoFullScreen()) exitVideoFullScreen();
     if (!cancelExportForProjectChange()) { event->ignore(); return; }
-    if (confirmDiscardChanges()) { saveApplicationLayout(); event->accept(); }
-    else event->ignore();
+    if (!confirmDiscardChanges()) { event->ignore(); return; }
+    m_userGuide.reset();
+    saveApplicationLayout();
+    event->accept();
 }
 
 bool MainWindow::isVideoFullScreen() const
@@ -4006,6 +4040,7 @@ void MainWindow::enterComparison()
     }
 
     m_compare->setActive(true);
+    m_compareComposite->setFrameA(m_playback->currentVideoFrame());
     m_compare->setAudioMode(playback::CompareAudioMode::SourceA);
     m_compare->setActivePane(playback::ComparePane::A);
     m_centralLayout->removeWidget(m_viewer);
@@ -4024,6 +4059,7 @@ void MainWindow::enterComparison()
             [this](bool ready) {
                 if (!ready || !m_compareLane) return;
                 const auto& metadata = m_compareLane->metadata();
+                refreshFootageCounter();
                 m_viewerB->setSourceAspectRatio(metadata.resolution.height() > 0
                     ? static_cast<double>(metadata.resolution.width()) * metadata.pixelAspectRatio
                         / metadata.resolution.height() : 0.0);
@@ -4054,6 +4090,8 @@ void MainWindow::exitComparison()
     m_viewer->setStyleSheet(QString());
     m_viewerB->setStyleSheet(QString());
     m_viewerB->clear();
+    m_compareComposite->setFrameA({});
+    m_compareComposite->setFrameB({});
     m_compare->setActive(false);
     if (QAction* toggle = m_commands->action(CommandId::ToggleComparison)) {
         QSignalBlocker blocker(toggle); toggle->setChecked(false);
@@ -4126,6 +4164,7 @@ bool MainWindow::selectComparisonSourceB(const QUuid& id)
 void MainWindow::openComparisonSourceB()
 {
     if (!isComparisonActive() || !m_compareLane) return;
+    m_compareComposite->setFrameB({});
     const int index = m_project->indexForId(m_compare->sourceBId());
     if (!sourceUsableForComparison(index)) return;
     const auto& entry = m_project->entries().at(index);
@@ -4770,7 +4809,7 @@ void MainWindow::updateWindowTitle()
         ? QFileInfo(m_project->filePath()).fileName() : tr("Untitled");
     QString title = QStringLiteral("%1%2 — %3")
         .arg(m_project && m_project->isModified() ? QStringLiteral("*") : QString(),
-             projectName, QString::fromLatin1(version::kApplicationName));
+             projectName, QString::fromLatin1(version::kDisplayName));
 
     setWindowTitle(title);
 }

@@ -1,5 +1,7 @@
 #include "media/AudioSourceReader.h"
 
+#include <QCoreApplication>
+
 #include "core/Logging.h"
 #include "media/ImageSource.h"
 #include "media/ffmpeg/FFmpegUtil.h"
@@ -39,13 +41,13 @@ bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format,
 
     if (!format.isValid()) {
         if (error) {
-            *error = QStringLiteral("Invalid audio format requested.");
+            *error = QCoreApplication::translate("AudioSourceReader", "Invalid audio format requested.");
         }
         return false;
     }
     if (!QFileInfo::exists(filePath)) {
         if (error) {
-            *error = QStringLiteral("File not found: %1").arg(filePath);
+            *error = QCoreApplication::translate("AudioSourceReader", "File not found: %1").arg(filePath);
         }
         return false;
     }
@@ -56,7 +58,7 @@ bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format,
     // existing quiet "no audio" path.
     if (isStillImagePath(filePath)) {
         if (error) {
-            *error = QStringLiteral("The file has no audio stream.");
+            *error = QCoreApplication::translate("AudioSourceReader", "The file has no audio stream.");
         }
         return false;
     }
@@ -91,7 +93,7 @@ bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format,
     m_frame = makeFrame();
     if (!m_packet || !m_frame) {
         if (error) {
-            *error = QStringLiteral("Out of memory preparing the audio reader.");
+            *error = QCoreApplication::translate("AudioSourceReader", "Out of memory preparing the audio reader.");
         }
         close();
         return false;
@@ -108,7 +110,7 @@ bool AudioSourceReader::openStream(QString* error)
         av_find_best_stream(m_format_ctx.get(), AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
     if (m_streamIndex < 0) {
         if (error) {
-            *error = QStringLiteral("The file has no audio stream.");
+            *error = QCoreApplication::translate("AudioSourceReader", "The file has no audio stream.");
         }
         return false;
     }
@@ -118,7 +120,7 @@ bool AudioSourceReader::openStream(QString* error)
     const AVCodec* codec = avcodec_find_decoder(stream->codecpar->codec_id);
     if (codec == nullptr) {
         if (error) {
-            *error = QStringLiteral("No decoder available for this audio codec.");
+            *error = QCoreApplication::translate("AudioSourceReader", "No decoder available for this audio codec.");
         }
         return false;
     }
@@ -197,6 +199,7 @@ void AudioSourceReader::close()
     m_streamIndex = -1;
     m_durationUs = -1;
     m_startTimeUs = 0;
+    m_nextSample = AV_NOPTS_VALUE;
     m_open = false;
     m_endOfStream = false;
 }
@@ -225,117 +228,99 @@ bool AudioSourceReader::seekToMicroseconds(int64_t mediaUs, QString* error)
 
     avcodec_flush_buffers(m_codec.get());
     // Drop samples the resampler is holding from before the seek.
-    swr_init(m_resampler.get());
+    const int reset = swr_init(m_resampler.get());
+    if (reset < 0) {
+        if (error) *error = ffmpeg::errorString("swr_init", reset);
+        return false;
+    }
+    m_nextSample = AV_NOPTS_VALUE;
     m_endOfStream = false;
     return true;
 }
 
-bool AudioSourceReader::decodeNext(AudioChunk& out, bool& produced, bool& endOfStream,
-                                   QString* error)
+bool AudioSourceReader::convertAudio(const AVFrame* frame, AudioChunk& out, QString* error)
 {
-    produced = false;
-    endOfStream = false;
-
-    const int readResult = av_read_frame(m_format_ctx.get(), m_packet.get());
-    if (readResult == AVERROR_EOF) {
-        avcodec_send_packet(m_codec.get(), nullptr);
-        endOfStream = true;
-    } else if (readResult < 0) {
-        if (error) {
-            *error = ffmpeg::errorString("av_read_frame", readResult);
-        }
+    // A null frame flushes the remaining resampler delay after the codec drains.
+    const int inputCount = frame ? frame->nb_samples : 0;
+    const int maxOut = swr_get_out_samples(m_resampler.get(), inputCount);
+    if (maxOut < 0) {
+        if (error) *error = ffmpeg::errorString("swr_get_out_samples", maxOut);
         return false;
     }
-
-    PacketUnrefGuard guard(m_packet.get());
-
-    if (!endOfStream) {
-        if (m_packet->stream_index != m_streamIndex) {
-            return true; // another stream; nothing to do
-        }
-        const int sendResult = avcodec_send_packet(m_codec.get(), m_packet.get());
-        if (sendResult < 0 && sendResult != AVERROR(EAGAIN)) {
-            // A damaged packet should not end the scan.
-            return true;
-        }
-    }
-
-    while (true) {
-        const int receiveResult = avcodec_receive_frame(m_codec.get(), m_frame.get());
-        if (receiveResult == AVERROR(EAGAIN)) {
-            break;
-        }
-        if (receiveResult == AVERROR_EOF) {
-            endOfStream = true;
-            break;
-        }
-        if (receiveResult < 0) {
-            if (error) {
-                *error = ffmpeg::errorString("avcodec_receive_frame", receiveResult);
-            }
-            return false;
-        }
-
-        const int64_t delay = swr_get_delay(m_resampler.get(), m_codec->sample_rate);
-        const int64_t maxOut = av_rescale_rnd(delay + m_frame->nb_samples,
-                                              m_format.sampleRate,
-                                              m_codec->sample_rate, AV_ROUND_UP);
-        if (maxOut <= 0) {
-            av_frame_unref(m_frame.get());
-            continue;
-        }
-
-        QByteArray pcm(static_cast<qsizetype>(maxOut * m_format.bytesPerFrame()),
-                       Qt::Uninitialized);
-        auto* destination = reinterpret_cast<uint8_t*>(pcm.data());
-
-        const int converted = swr_convert(m_resampler.get(), &destination,
-                                          static_cast<int>(maxOut),
-                                          const_cast<const uint8_t**>(m_frame->data),
-                                          m_frame->nb_samples);
-        if (converted > 0) {
-            pcm.resize(static_cast<qsizetype>(converted) * m_format.bytesPerFrame());
-
-            int64_t pts = m_frame->best_effort_timestamp;
-            if (pts == AV_NOPTS_VALUE) {
-                pts = m_frame->pts;
-            }
-
-            AVStream* stream = m_format_ctx->streams[m_streamIndex];
-            out.ptsUs = pts == AV_NOPTS_VALUE
-                ? 0
-                : ffmpeg::ptsToMicroseconds(pts, stream->time_base) - m_startTimeUs;
-            out.pcm = std::move(pcm);
-            produced = true;
-        }
-
-        av_frame_unref(m_frame.get());
-        if (produced) {
-            break;
+    const AVRational samples{1, m_format.sampleRate};
+    int64_t first = m_nextSample;
+    if (frame) {
+        const AVStream* stream = m_format_ctx->streams[m_streamIndex];
+        const auto pts = frame->best_effort_timestamp == AV_NOPTS_VALUE
+            ? frame->pts : frame->best_effort_timestamp;
+        if (pts != AV_NOPTS_VALUE) {
+            // Output may start with samples retained from the previous packet.
+            // Keep the PCM cursor across container rounding but preserve gaps.
+            const auto start = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time;
+            const auto position = av_rescale_q(pts - start, stream->time_base, samples)
+                - swr_get_delay(m_resampler.get(), m_format.sampleRate);
+            const auto tolerance = std::max<int64_t>(1, av_rescale_q(1, stream->time_base, samples));
+            if (first == AV_NOPTS_VALUE || position < first - tolerance || position > first + tolerance)
+                first = position;
         }
     }
-
+    if (first == AV_NOPTS_VALUE) first = 0;
+    QByteArray pcm(qsizetype(maxOut) * m_format.bytesPerFrame(), Qt::Uninitialized);
+    auto* destination = reinterpret_cast<uint8_t*>(pcm.data());
+    const auto input = frame ? const_cast<const uint8_t**>(frame->extended_data) : nullptr;
+    const int converted = swr_convert(m_resampler.get(), &destination, maxOut, input, inputCount);
+    if (converted < 0) {
+        if (error) *error = ffmpeg::errorString("swr_convert", converted);
+        return false;
+    }
+    m_nextSample = first + converted;
+    pcm.resize(qsizetype(converted) * m_format.bytesPerFrame());
+    out.ptsUs = ffmpeg::ptsToMicroseconds(first, samples);
+    out.pcm = std::move(pcm);
     return true;
 }
 
 bool AudioSourceReader::readChunk(AudioChunk& out, QString* error)
 {
-    if (!m_open || m_endOfStream) {
-        return false;
-    }
+    if (!m_open || m_endOfStream) return false;
 
     for (int attempt = 0; attempt < kMaxSkipChunks; ++attempt) {
-        bool produced = false;
-        bool endOfStream = false;
-        if (!decodeNext(out, produced, endOfStream, error)) {
+        // One packet can produce several frames. Drain these before reading a
+        // new packet, otherwise a full decoder can reject and lose that packet.
+        const int received = avcodec_receive_frame(m_codec.get(), m_frame.get());
+        if (received == 0) {
+            const bool ok = convertAudio(m_frame.get(), out, error);
+            av_frame_unref(m_frame.get());
+            if (!ok) return false;
+            if (!out.pcm.isEmpty()) return true;
+            continue;
+        }
+        if (received == AVERROR_EOF) {
+            if (!convertAudio(nullptr, out, error)) return false;
+            m_endOfStream = out.pcm.isEmpty();
+            return !m_endOfStream;
+        }
+        if (received != AVERROR(EAGAIN)) {
+            if (error) *error = ffmpeg::errorString("avcodec_receive_frame", received);
             return false;
         }
-        if (produced) {
-            return true;
-        }
-        if (endOfStream) {
-            m_endOfStream = true;
+
+        const int read = av_read_frame(m_format_ctx.get(), m_packet.get());
+        if (read == AVERROR_EOF) {
+            const int sent = avcodec_send_packet(m_codec.get(), nullptr);
+            if (sent < 0 && sent != AVERROR_EOF) {
+                if (error) *error = ffmpeg::errorString("avcodec_send_packet", sent);
+                return false;
+            }
+        } else if (read < 0) {
+            if (error) *error = ffmpeg::errorString("av_read_frame", read);
             return false;
+        } else {
+            PacketUnrefGuard guard(m_packet.get());
+            if (m_packet->stream_index == m_streamIndex) {
+                // Skip damaged input packets so one packet cannot end a scan.
+                avcodec_send_packet(m_codec.get(), m_packet.get());
+            }
         }
     }
     return false;

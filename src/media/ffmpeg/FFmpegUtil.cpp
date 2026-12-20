@@ -137,4 +137,9 @@ QString libraryVersionSummary()
     return ffmpeg::libraryVersions();
 }
 
+QString ffmpegVersion()
+{
+    return QString::fromLatin1(av_version_info());
+}
+
 } // namespace atk::media

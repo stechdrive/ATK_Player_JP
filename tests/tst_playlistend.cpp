@@ -15,7 +15,9 @@
 #include <QPushButton>
 #include <QUrl>
 #include "ui/ApplicationSettings.h"
+#include <QLabel>
 #include <QMessageBox>
+#include <QPlainTextEdit>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -24,6 +26,12 @@
 using atk::playback::PlayerState;
 
 namespace {
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+constexpr QPointF kDragPosition(10, 10);
+#else
+constexpr QPoint kDragPosition(10, 10);
+#endif
 
 QString fixturePath()
 {
@@ -80,7 +88,7 @@ private slots:
     void stopAfterEachClipStopsAndPlayMovesOn();
     void loopWholePlaylistWrapsToTheFirstClip();
     void loopButtonRemembersEachSidesChoice();
-    void aboutDialogUsesAnimationToolKitCopy();
+    void aboutDialogCreditsBothAuthors();
     void droppedStillPlaysHeldExtentAndStops();
     void droppedSequenceFramesOpenOneSequenceAtPreferenceRate();
     void flipCommandMirrorsAllViewersAndResetsOnOpen();
@@ -328,7 +336,7 @@ void TestPlaylistEnd::droppedStillPlaysHeldExtentAndStops()
     mime.setUrls({QUrl::fromLocalFile(still),
                   QUrl::fromLocalFile(directory.filePath(QStringLiteral("notes.txt"))),
                   QUrl(QStringLiteral("https://example.com/clip.mp4"))});
-    QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent enter(kDragPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&window, &enter);
     QVERIFY(enter.isAccepted());
     QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
@@ -350,7 +358,7 @@ void TestPlaylistEnd::droppedStillPlaysHeldExtentAndStops()
     // A drag with nothing usable is refused outright.
     QMimeData unsupported;
     unsupported.setUrls({QUrl::fromLocalFile(directory.filePath(QStringLiteral("notes.txt")))});
-    QDragEnterEvent refused(QPoint(10, 10), Qt::CopyAction, &unsupported, Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent refused(kDragPosition, Qt::CopyAction, &unsupported, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&window, &refused);
     QVERIFY(!refused.isAccepted());
 }
@@ -392,7 +400,7 @@ void TestPlaylistEnd::droppedSequenceFramesOpenOneSequenceAtPreferenceRate()
     for (const QString& frame : frames) urls << QUrl::fromLocalFile(frame);
     mime.setUrls(urls);
     // Qt delivers a drop only to a widget that accepted the drag's entry.
-    QDragEnterEvent enter(QPoint(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent enter(kDragPosition, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&window, &enter);
     QVERIFY(enter.isAccepted());
     QDropEvent drop(QPointF(10, 10), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
@@ -432,7 +440,7 @@ void TestPlaylistEnd::droppedSequenceFramesOpenOneSequenceAtPreferenceRate()
     answer.start();
     QMimeData one;
     one.setUrls({QUrl::fromLocalFile(frames.at(3))});
-    QDragEnterEvent enterOne(QPoint(10, 10), Qt::CopyAction, &one, Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent enterOne(kDragPosition, Qt::CopyAction, &one, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&window, &enterOne);
     QDropEvent single(QPointF(10, 10), Qt::CopyAction, &one, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(&window, &single);
@@ -495,22 +503,23 @@ void TestPlaylistEnd::flipCommandMirrorsAllViewersAndResetsOnOpen()
     for (auto* viewer : viewers) QVERIFY(!viewer->isFlippedHorizontally());
 }
 
-void TestPlaylistEnd::aboutDialogUsesAnimationToolKitCopy()
+void TestPlaylistEnd::aboutDialogCreditsBothAuthors()
 {
     QTemporaryDir directory;
     atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
-    QString text;
-    QTimer::singleShot(0, [&text] {
-        auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-        QVERIFY(dialog);
-        text = dialog->text();
-        dialog->accept();
-    });
     command(window, "help.about")->trigger();
-    QVERIFY(text.contains(QStringLiteral("Animation Tool Kit - Media Player")));
-    QVERIFY(text.contains(QStringLiteral("Animation Tool Kit - Maya tools series")));
-    QVERIFY(text.contains(QStringLiteral("Created By David Shepstone")));
-    QVERIFY(text.contains(QStringLiteral(ATK_VERSION_STRING)));
+    auto* dialog = window.findChild<QDialog*>(QStringLiteral("AboutDialog"));
+    QVERIFY(dialog && dialog->isVisible());
+    QCOMPARE(dialog->windowTitle(), QStringLiteral("About ATK Player JP"));
+    const auto* title = dialog->findChild<QLabel*>(QStringLiteral("AboutVersion"));
+    QVERIFY(title && title->text().contains(QStringLiteral(ATK_VERSION_STRING)));
+    const auto* credits = dialog->findChild<QLabel*>(QStringLiteral("AboutCredits"));
+    QVERIFY(credits && credits->text().contains(QStringLiteral("Unofficial")));
+    const auto* license = dialog->findChild<QPlainTextEdit*>(QStringLiteral("LicenseText"));
+    QVERIFY(license && license->isReadOnly());
+    QVERIFY(license->toPlainText().contains(QStringLiteral("Copyright (c) 2026 David Shepstone")));
+    QVERIFY(license->toPlainText().contains(QStringLiteral("Copyright (c) 2026 stechdrive")));
+    dialog->reject();
 }
 
 QTEST_MAIN(TestPlaylistEnd)

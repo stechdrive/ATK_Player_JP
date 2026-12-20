@@ -4,19 +4,25 @@
 
 namespace atk::ui {
 
-/// Thank-you screen shown on the first launch after ATK Player is installed or
-/// upgraded, and on demand from Help > Welcome to ATK Player.
-///
-/// It carries no state of its own; MainWindow decides when it appears and
-/// records that it has been seen.
+class CommandRegistry;
+
+/// MainWindow owns the per-version welcome preference.
 class WelcomeDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    explicit WelcomeDialog(QWidget* parent = nullptr);
+    explicit WelcomeDialog(const CommandRegistry& registry, QWidget* parent = nullptr);
+};
 
-    static QString websiteUrl();
-    static QString feedbackUrl();
+/// Shared by the welcome screen and Help. All notices are embedded locally.
+class AboutDialog final : public QDialog {
+    Q_OBJECT
+
+public:
+    static void showFor(QWidget* parent);
+
+private:
+    explicit AboutDialog(QWidget* parent);
 };
 
 } // namespace atk::ui

@@ -17,7 +17,10 @@ inline constexpr const char* kSuffix = "@ATK_VERSION_SUFFIX@";
 /// Full human-readable version, e.g. "0.1.0-dev".
 inline constexpr const char* kString = "@ATK_VERSION_STRING@";
 
-/// Product name as shown in the UI and in log output.
+/// Edition name used in windows, the taskbar and export credits.
+inline constexpr const char* kDisplayName = "@ATK_DISPLAY_NAME@";
+
+/// Stable application identity used for existing settings and data paths.
 inline constexpr const char* kApplicationName = "ATK Player";
 
 /// Organisation identifiers used for QSettings paths.

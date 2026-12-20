@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QString>
 
 #include <cstdint>
 
@@ -40,6 +41,13 @@ struct VideoFrame {
     /// Display-ready image. QImage::Format_RGB32 for M1 -- 32-bit aligned, and
     /// what QPainter blits fastest without a further conversion.
     QImage image;
+
+    /// Presentation interval, in video stream ticks. Prefer the difference
+    /// to the next decoded PTS over the container's default packet duration.
+    int64_t durationTicks = 0;
+    bool hasNextTimestamp = false;
+    /// Actual device used for this picture, empty for software decoding.
+    QString hardwareDecoder;
 
     bool isValid() const { return frameIndex >= 0 && !image.isNull(); }
 

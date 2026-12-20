@@ -3,6 +3,7 @@
 #include "media/VideoFrame.h"
 #include "playback/CompareSession.h"
 #include "ui/ViewerTransform.h"
+#include "ui/FootageOverlay.h"
 #include <QWidget>
 
 namespace atk::ui {
@@ -26,6 +27,12 @@ public:
     void zoomOut();
     void restoreTransform(const ViewerTransform& transform);
     const ViewerTransform& transform() const { return m_transform; }
+    void setFootageOverlay(FootageOverlay options, media::FrameRate rate)
+    {
+        m_footage = options;
+        m_footageRate = rate;
+        update();
+    }
     void setVideoOnlyPresentation(bool enabled);
     /// Mirrors the composite at paint time; the wipe line and its drag follow
     /// the mirrored picture. See ViewerWidget::setFlipHorizontal.
@@ -50,7 +57,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent*) override;
 
 private:
-    void rebuild();
+    void invalidateComposite();
     void syncTransform(bool resetToFit = false);
     void updateWipeFromPosition(qreal x);
     media::VideoFrame m_frameA;
@@ -60,6 +67,8 @@ private:
     playback::CompareLayout m_mode = playback::CompareLayout::Wipe;
     int m_wipePosition = 50;
     int m_blendAmount = 50;
+    FootageOverlay m_footage;
+    media::FrameRate m_footageRate;
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;
     bool m_draggingWipe = false;

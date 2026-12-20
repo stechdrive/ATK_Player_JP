@@ -1,6 +1,9 @@
 #include "ui/PreferencesDialog.h"
 
 #include "core/commands/CommandDefinitions.h"
+#include "media/VideoFrame.h"
+#include "platform/VideoDevice.h"
+#include "ui/Theme.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/commands/CommandRegistry.h"
 
@@ -16,14 +19,50 @@
 #include <QKeySequenceEdit>
 #include <QLabel>
 #include <QMessageBox>
+#include <QPainter>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <limits>
 
 namespace atk::ui {
+
+// Preview a snapshot without seeking, changing playback, or applying settings.
+class FootagePreview final : public QWidget {
+public:
+    explicit FootagePreview(QWidget* parent) : QWidget(parent)
+    {
+        setObjectName(QStringLiteral("FootagePreview"));
+        setMinimumHeight(104);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    }
+
+    FootageOverlay overlay;
+    QImage picture;
+    // The labelled example is the 24th picture of a 24 fps clip.
+    qint64 index = 23;
+    media::FrameRate rate{24, 1};
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter painter(this);
+        painter.fillRect(rect(), theme::viewerBackground());
+        QRectF area(rect());
+        if (picture.isNull()) {
+            painter.fillRect(area, theme::controlBackground());
+        } else {
+            area.setSize(picture.size().scaled(size(), Qt::KeepAspectRatio));
+            area.moveCenter(QRectF(rect()).center());
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawImage(area, picture);
+        }
+        overlay.paint(painter, area, index, rate);
+    }
+};
 
 PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
                                      const CommandRegistry& registry,
@@ -40,6 +79,21 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
 
     auto* general = new QWidget(tabs);
     auto* generalLayout = new QVBoxLayout(general);
+    auto* languageForm = new QFormLayout;
+    m_language = new QComboBox(general);
+    m_language->setObjectName(QStringLiteral("InterfaceLanguage"));
+    m_language->addItem(QStringLiteral("日本語"), QStringLiteral("ja"));
+    m_language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    m_language->setCurrentIndex(m_language->findData(settings.language()));
+    languageForm->addRow(tr("Language (restart to apply)"), m_language);
+    generalLayout->addLayout(languageForm);
+    m_hardware = new QCheckBox(tr("Use hardware decoding for playback (next time a clip opens)"), general);
+    m_hardware->setObjectName(QStringLiteral("HardwareDecoding"));
+    m_hardware->setChecked(settings.hardwareDecodingEnabled());
+    m_hardware->setVisible(platform::hasVideoDeviceBackend);
+    m_hardware->setToolTip(tr("Uses D3D11VA on supported Windows systems. Unsupported formats use the CPU. "
+                              "Applies to the main viewer only. Check Media Information for the active decoder."));
+    generalLayout->addWidget(m_hardware);
     m_restoreLayout = new QCheckBox(tr("Restore window size, position and dock layout on startup"), general);
     m_restoreLayout->setObjectName(QStringLiteral("RestoreWindowLayout"));
     m_restoreLayout->setChecked(settings.restoreWindowLayout());
@@ -48,7 +102,7 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     m_reopenLast->setObjectName(QStringLiteral("ReopenLastProject"));
     m_reopenLast->setChecked(settings.reopenLastProject());
     generalLayout->addWidget(m_reopenLast);
-    m_showLibrary = new QCheckBox(tr("Show the Review Library when ATK Player starts without a file"), general);
+    m_showLibrary = new QCheckBox(tr("Show the Review Library when the player starts without a file"), general);
     m_showLibrary->setObjectName(QStringLiteral("ShowLibraryAtStartup"));
     m_showLibrary->setToolTip(tr("Files opened by double-click, or sent from Maya or Harmony, always open "
                                  "straight in the player."));
@@ -73,6 +127,12 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     m_bookmarkSnap->setChecked(settings.bookmarkSnapEnabled());
     reviewLayout->addWidget(m_audioScrub);
     reviewLayout->addWidget(m_frameStepAudio);
+    m_reverseStepSound = new QCheckBox(tr("Reverse sound when stepping backward"), review);
+    m_reverseStepSound->setObjectName(QStringLiteral("ReverseStepSound"));
+    m_reverseStepSound->setChecked(settings.reverseStepSound());
+    reviewLayout->addWidget(m_reverseStepSound);
+    m_reverseStepSound->setEnabled(m_frameStepAudio->isChecked());
+    connect(m_frameStepAudio, &QCheckBox::toggled, m_reverseStepSound, &QWidget::setEnabled);
     reviewLayout->addWidget(m_bookmarkSnap);
 
     auto* stillForm = new QFormLayout;
@@ -102,6 +162,48 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     reviewLayout->addWidget(stillNote);
     reviewLayout->addStretch();
     tabs->addTab(review, tr("Review"));
+
+    auto* counter = new QWidget(tabs);
+    auto* counterForm = new QFormLayout(counter);
+    m_footageVisible = new QCheckBox(tr("Show frame number / seconds + frames"), counter);
+    m_footageVisible->setObjectName(QStringLiteral("FootageVisible"));
+    m_footageBase = new QComboBox(counter);
+    m_footageBase->setObjectName(QStringLiteral("FootageBase"));
+    m_footageBase->addItems({tr("Start at 1"), tr("Start at 0")});
+    m_footageOffset = new QSpinBox(counter);
+    m_footageOffset->setObjectName(QStringLiteral("FootageOffset"));
+    m_footageOffset->setRange(std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
+    m_footageOffset->setSuffix(tr(" frames"));
+    m_footageCorner = new QComboBox(counter);
+    m_footageCorner->addItems({tr("Bottom right"), tr("Bottom left")});
+    m_footageSize = new QSpinBox(counter);
+    m_footageSize->setRange(10, 72);
+    m_footageSize->setSuffix(QStringLiteral(" px"));
+    loadFootage(settings.footageOverlay());
+    counterForm->addRow(m_footageVisible);
+    counterForm->addRow(tr("First frame"), m_footageBase);
+    counterForm->addRow(tr("Display offset"), m_footageOffset);
+    counterForm->addRow(tr("Position"), m_footageCorner);
+    counterForm->addRow(tr("Text size"), m_footageSize);
+    auto* hint = new QLabel(tr("At 24 fps, frame 24 reads 024 / 01+00. The offset applies to both numbers. "
+                               "These settings only affect the viewer, including full screen."), counter);
+    hint->setWordWrap(true);
+    counterForm->addRow(hint);
+    m_previewTitle = new QLabel(tr("Preview (frame 24 at 24 fps)"), counter);
+    m_footagePreview = new FootagePreview(counter);
+    counterForm->addRow(m_previewTitle);
+    counterForm->addRow(m_footagePreview);
+    const auto preview = [this] {
+        m_footagePreview->overlay = footageOverlay();
+        m_footagePreview->update();
+    };
+    preview();
+    connect(m_footageVisible, &QCheckBox::toggled, this, preview);
+    connect(m_footageBase, &QComboBox::currentIndexChanged, this, preview);
+    connect(m_footageOffset, &QSpinBox::valueChanged, this, preview);
+    connect(m_footageCorner, &QComboBox::currentIndexChanged, this, preview);
+    connect(m_footageSize, &QSpinBox::valueChanged, this, preview);
+    tabs->addTab(counter, tr("Footage Counter"));
 
     auto* integrations = new QWidget(tabs);
     auto* integrationsLayout = new QFormLayout(integrations);
@@ -174,6 +276,36 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     if (m_shortcutTable->rowCount() > 0) m_shortcutTable->setCurrentCell(0, 0);
+}
+
+bool PreferencesDialog::hardwareDecodingEnabled() const { return m_hardware->isChecked(); }
+QString PreferencesDialog::language() const { return m_language->currentData().toString(); }
+bool PreferencesDialog::reverseStepSound() const { return m_reverseStepSound->isChecked(); }
+
+FootageOverlay PreferencesDialog::footageOverlay() const
+{
+    return {m_footageVisible->isChecked(), m_footageBase->currentIndex() == 0, m_footageOffset->value(),
+            m_footageCorner->currentIndex() == 1, m_footageSize->value()};
+}
+
+void PreferencesDialog::setFootagePreview(const media::VideoFrame& frame, media::FrameRate rate)
+{
+    if (!frame.isValid() || !rate.isValid()) return;
+    m_previewTitle->setText(tr("Preview of the current frame (%1 fps)")
+                                .arg(QString::number(rate.toDouble(), 'g', 6)));
+    m_footagePreview->picture = frame.image;
+    m_footagePreview->index = frame.frameIndex;
+    m_footagePreview->rate = rate;
+    m_footagePreview->update();
+}
+
+void PreferencesDialog::loadFootage(const FootageOverlay& settings)
+{
+    m_footageVisible->setChecked(settings.visible);
+    m_footageBase->setCurrentIndex(settings.oneBased ? 0 : 1);
+    m_footageOffset->setValue(settings.offset);
+    m_footageCorner->setCurrentIndex(settings.left ? 1 : 0);
+    m_footageSize->setValue(settings.fontSize);
 }
 
 bool PreferencesDialog::restoreWindowLayout() const { return m_restoreLayout->isChecked(); }
@@ -305,6 +437,10 @@ void PreferencesDialog::resetPreferencesDraft()
     if (QMessageBox::question(this, tr("Reset Preferences"),
             tr("Restore all application preferences and shortcuts to their defaults?"),
             QMessageBox::Reset | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Reset) return;
+    m_language->setCurrentIndex(0);
+    m_hardware->setChecked(false);
+    loadFootage({});
+    m_reverseStepSound->setChecked(false);
     m_restoreLayout->setChecked(ApplicationSettings::defaultRestoreWindowLayout());
     m_reopenLast->setChecked(ApplicationSettings::defaultReopenLastProject());
     m_showLibrary->setChecked(ApplicationSettings::defaultShowLibraryAtStartup());

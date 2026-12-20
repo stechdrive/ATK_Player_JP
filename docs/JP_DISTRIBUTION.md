@@ -1,0 +1,87 @@
+# ATK Player JP の社内利用と配布
+
+2026年12月20日確認。対象は ATK Player 0.6.1（`3e99f10`）から作った Windows x64 の非公式な日本語改修版。配布時に確認すべき事項をまとめた技術メモで、法的判断や配布承認を示すものではない。
+
+## ポータブル版を使う
+
+Windows 11 x64 用の **ATK Player JP 0.6.1-jp.2**。このリポジトリでは `build/ATK-Player-JP-Portable-jp2/` に配置している。持ち出しには同名の ZIP を使う。ZIP の照合用に `.zip.sha256` も作成する。これらの成果物は Git 管理外。
+
+1. 書き込みができる場所に ZIP 全体を展開し、フォルダー直下の `ATKPlayer.exe` を起動する。通常の Windows アカウントで使える。インストーラー、レジストリへのファイル関連付け、環境変数の設定は不要。
+2. EXE と並ぶ `portable.flag` が設定の保存先を切り替える。設定は `data/ATKPlayer.ini`、レビュー一覧は `data/reviews.json` に記録する。ブラシとサムネイルも `data` 内に保存する。書き込みできないときは起動時に案内を表示して終了する。通常版と従来の試用版の設定は引き継がない。
+3. 動画やプロジェクトを持ち出す場合は、プレイヤーの下に作業用フォルダーを作り、そこにプロジェクトを保存する。素材はプロジェクトと同じフォルダーか、その下にまとめる。例として `作業/チェック.atkproj` から `作業/素材/確認.mov` を参照する構成なら、フォルダーごと移動しても使える。外部のパスはそのまま保持し、自動コピーは行わない。
+4. 本人が更新するときは新しい版を別フォルダーに展開する。終了後に旧版の `data` と必要な作品フォルダーだけを移す。新旧の DLL を混ぜない。別の人には **未使用の ZIP** を渡す。使用済みのフォルダーには履歴やサムネイルが残る。
+
+初回の「ようこそ」から、またはプレイヤーで **F1** を押すと [日本語操作マニュアル](USER_GUIDE_JA.html) が別ウィンドウで開く。プレイヤーを起動せずに読むときは、EXE と同じ場所の `操作マニュアル.html` をブラウザーで開く。
+
+プレイヤー本体は未署名。Windows や社内の実行制限に従う。保存場所の切り替えはこのアプリの設定が対象で、Windows の最近使ったファイルやシステムの一時記録までは制御しない。
+
+## 利用範囲
+
+| 使い方 | 実務上の扱い |
+| --- | --- |
+| 自分の PC で改修・試用 | 公開、GitHub の Fork、改修内容の本家への送付は不要。 |
+| 同じ法人が自社の環境で従業員向けに複製 | FSF の解釈では組織内部の複製。受け取ったときのライセンスと文書は保管する。 |
+| 個人として作ったものを会社へ渡す、他社や外注先に渡す | 別の主体への提供として下記の配布条件を満たす形で準備する。同じ制作チームや共有ドライブに所属していても判断は変わり得る。 |
+
+組織内部に関する根拠は [GNU ライセンス FAQ の InternalDistribution](https://www.gnu.org/licenses/gpl-faq.html#InternalDistribution)（[確認した保存版](https://archive.ph/oD2Yw)）。個人の開発か職務上の開発か、雇用・委託契約、法人関係によって判断が変わる。会社に渡す前に改修分の権利帰属と社内のソフトウェア利用規程も確認する。
+
+## 著作権と表示
+
+原作の [ATK Player](https://github.com/dshepstone/ATK_Player) と JP 改修分を同じ [MIT ライセンス](../LICENSE) で扱う。原作の権利表示と許諾文・免責文を維持し、改修分の名義を追記した。利用、変更、再配布、販売が可能で、ソース公開義務はない。[MIT 原文](https://opensource.org/license/mit)
+
+```text
+Copyright (c) 2026 David Shepstone
+Copyright (c) 2026 stechdrive (ATK Player JP modifications)
+```
+
+「ヘルプ → ATK Player JP について」から、オフラインで両方の表示と各ライセンスの全文を読める。ようこそ画面の「ライセンス」も同じ画面を開く。元のサイトは同梱文書の原作出典として記載した。本家のサポート窓口には誘導しない。公開を検討するときは本家の公式版に見えない説明にし、名称・ロゴの使用条件も別途確認する。
+
+## ポータブル版の実行環境
+
+| 部品 | 今回の構成 |
+| --- | --- |
+| [Qt 6.12.1](https://www.qt.io/blog/qt-6.12.1-released) | 6.9.3 から更新。Core、Gui、Widgets、Multimedia、Network、Svg とプラグイン12本。動的リンク。標準ボタンの日本語訳と Windows 起動コードは [BSD-3-Clause](../packaging/windows/licenses/Qt-BSD-3-Clause.txt)。 |
+| [FFmpeg 9.1](https://ffmpeg.org/download.html) | 9.0.1 から更新。vcpkg ポート第3版の avcodec-63、avformat-63、avutil-61、swresample-7、swscale-10 を動的リンク。GPL、nonfree、x264、x265、fdk-aac は無効。FFmpeg のネットワーク機能も無効。プレイヤーのローカル連携 API は別の機能で、初期値はオフ。 |
+| [zlib 1.4](https://www.zlib.net/) | FFmpeg が読み込む `libz.dll`。旧版は 1.3.2 の `z.dll`。Qt 側も内蔵 zlib 1.4、libpng 1.6.59、libjpeg-turbo 3.2.1 のキットに更新。 |
+| [Microsoft Visual C++ ランタイム](https://learn.microsoft.com/en-us/cpp/windows/choosing-a-deployment-method) | VS の x64 [再頒布用ファイル](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) から 14.51.36247.0 の5本を EXE の横に同梱。アプリ側で更新する。 |
+| アイコン | 原作のロゴと Lucide 0.460.0 の既存アイコンを使用。[ISC 表記](../assets/icons/lucide/LICENSE) を同梱。 |
+
+映像処理は vcpkg でビルドした FFmpeg のみを使う。Qt Multimedia は Windows 用の `windowsmediaplugin.dll` を含む。Qt キット側の別の FFmpeg、`ffmpegmediaplugin.dll`、`ffmpeg.exe`、`ffprobe.exe`、テストプログラムは同梱しない。更新後も、出所を確認した素材・プロジェクトを使う。
+
+## 配布時に渡すもの
+
+1. EXE、DLL、`plugins`、`licenses`、`qt.conf`、`portable.flag` を含むフォルダー全体。著作権・許諾・免責の全文、Qt・FFmpeg の LGPL、LGPL v3 が参照する GPL v3、BSD、ISC、zlib の表記も維持する。
+2. `licenses/dependencies` に対応するソース一式、パッチ、ビルド設定、著作権表記、部品表とハッシュ一覧を用意する。受取人が確実に利用できるよう本体と一緒に渡す。最新版のダウンロード URL だけで済ませない。[Qt の LGPL 条件](https://www.qt.io/development/open-source-lgpl-obligations) と [FFmpeg の配布チェックリスト](https://ffmpeg.org/legal.html) を参照。
+3. 利用者が互換 DLL を入れ替えて動かせる構成を保つ。LGPL ライブラリの変更をデバッグするためのリバースエンジニアリングを社内規則・配布条件で一律に禁じない。個人の改修コードを公開 GitHub に置く必要はない。
+4. 同梱した Microsoft Visual C++ ランタイムも更新時に見直す。開発環境がない別の PC での起動、動画・静止画・音声、書き出しは別途確認する。社外提供や商品化を検討する際は H.264・AAC 等の特許条件、署名や社内の審査を確認する。[FFmpeg の特許に関する説明](https://ffmpeg.org/legal.html)
+5. 今回の試用 MOV は動作確認用に生成した素材。配布する場合は不要なサンプル、制作素材、ビルドマシンの絶対パス、個人情報の混入を確認する。FFmpeg のビルド設定にはローカルパスが含まれる。配布用の作成時は個人情報を含まないビルド場所を選ぶ。
+
+## 確認結果と再作成
+
+- Qt の DLL 6本とプラグイン12本は、公式キットと同一で署名とビルド時の部品表を照合済み。Microsoft のランタイム5本も再頒布用ファイルと一致し、署名が有効。プレイヤー本体、ローカルビルドの FFmpeg、zlib は未署名。
+- FFmpeg の5本の構成・ライセンスとハッシュを確認した。対応するパッチ適用済みソース11,051ファイルと vcpkg ポート18ファイルはビルド入力とバイト単位で一致。ライセンス・通知文書8点と対応資料26点を照合した。プレイヤー本体のソースと WiX をポータブル用資料に含めない。
+- アプリ本体と DLL 計30本のインポートを確認した。ZIP 展開後の設定・映像・音声の検証は [日本語版の検証記録](JA_REVIEW.md) を参照。
+- 更新時には [Qt キット](../packaging/windows/prepare-qt.ps1)、[vcpkg の基準コミット](../vcpkg.json)、[ソースの版・ハッシュ](../packaging/windows/dependency-sources.json)、[対応資料の準備](../packaging/windows/prepare-dependency-materials.py)、[実行ファイルの配置](../packaging/windows/make-portable.ps1) と各通知を同時に見直す。
+
+### 新しいビルドを作る
+
+[開発環境の準備](BUILDING.md) に従い、`QT_ROOT` と `VCPKG_ROOT` を設定する。Windows x64 の Developer PowerShell 7.2 以降で、リポジトリのルートから実行する。以下は初回用の例。既存のビルド環境を再利用する場合は、専用のビルド先・依存ライブラリの保存先に読み替える。
+
+```powershell
+$env:ATK_VCPKG_INSTALLED_DIR = "$PWD/build/portable-deps"
+cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.2"
+cmake --build --preset windows-debug
+ctest --preset windows-debug --output-on-failure
+python -B -m unittest discover -s packaging/windows/tests
+python -X utf8 packaging/windows/prepare-dependency-materials.py --runtime-only `
+    --qt-root "$env:QT_ROOT" --ffmpeg-runtime "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/bin" `
+    --cache build/portable-cache --output build/portable-materials
+cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.2" `
+    "-DATK_DEPENDENCY_MATERIALS_DIR=$PWD/build/portable-materials"
+cmake --build --preset windows-release
+ctest --preset windows-release --output-on-failure
+./packaging/windows/make-portable.ps1 -BuildDirectory build/windows-release `
+    -Destination build/ATK-Player-JP-Portable-new
+```
+
+各コマンドが成功してから次に進む。準備用スクリプトは `--output` で指定した専用フォルダーを再生成する。そこに私物や作品を入れない。作成先は毎回新しい名前を使う。必要なら `-RuntimeDirectory` に同じ MSVC ツールセットの `x64/Microsoft.VC*.CRT` ディレクトリを指定する。確認用動画を付ける場合だけ `-SamplePath` にテスト用 MOV を1つ指定する。インストール登録、関連付け、公開は行わない。

@@ -10,12 +10,12 @@ neither has been built or tested yet.
 
 | Requirement | Version | Notes |
 |---|---|---|
-| Visual Studio 2022 | 17.x | **Desktop development with C++** workload. Community edition is fine. |
+| Visual Studio 2022 or 2026 | MSVC x64 | **Desktop development with C++** workload. Community edition is fine. |
 | CMake | 3.25 or newer | Visual Studio bundles 3.27, which works — no separate install needed. |
 | Ninja | any recent | Visual Studio bundles it. |
-| Qt | 6.5 or newer, **msvc2022_64** | The MSVC build, not MinGW, not ARM. **The Multimedia module is required** (audio output). |
-| vcpkg | any recent | Supplies FFmpeg. Cloned outside the repository. |
-| Python | 3.8+ | Only needed to install Qt via `aqtinstall`. |
+| Qt | 6.5 or newer, **msvc2022_64** | The MSVC build, not MinGW, not ARM. Include **Multimedia** (audio output), **Linguist Tools** (`lrelease` for the embedded Japanese UI) and Qt translations (`qtbase_ja.qm` for standard dialogs). |
+| vcpkg | Pinned in `vcpkg.json` | Supplies FFmpeg 9.1 and zlib 1.4. |
+| Python | 3.12+ | Integration tests and dependency source preparation. |
 | Git | any | |
 
 FFmpeg is built from source by vcpkg on first configure. That takes roughly ten
@@ -45,38 +45,24 @@ finds all of them by itself. The paths above are only for scripting.
 
 ### Installing Qt
 
-Use `aqtinstall` — it fetches the same official binaries as the Qt installer,
-with no Qt account and no GUI:
+The JP package uses the official Qt **6.12.1 MSVC 2022 x64** kit with
+Multimedia, Linguist Tools and the Japanese translations. Use the Qt online
+installer, or run the pinned download helper in PowerShell 7.2 or later with
+7-Zip on PATH. Use a new destination. The helper checks the six archive
+digests and the signatures of key SDK tools and libraries.
 
-```bash
-python -m pip install --upgrade aqtinstall
+```powershell
+./packaging/windows/prepare-qt.ps1 -Destination C:/Qt/6.12.1/msvc2022_64
+$env:QT_ROOT = 'C:/Qt/6.12.1/msvc2022_64'
 ```
 
-Check which versions are available before picking one:
+The kit needs headers, tools and `lib/cmake/Qt6/Qt6Config.cmake`. A copy
+of the Qt runtime from another application cannot be used to build the player.
+The JP player uses the vcpkg FFmpeg libraries built from this repository's
+manifest. Do not copy Qt's own FFmpeg DLLs into a packaged build.
 
-```bash
-python -m aqt list-qt windows desktop --spec "6.9"
-```
-
-Then install the newest, into `C:\Qt`:
-
-```bash
-python -m aqt install-qt windows desktop 6.9.3 win64_msvc2022_64 --outputdir C:/Qt
-```
-
-That produces `C:\Qt\6.9.3\msvc2022_64`. Confirm it is a development SDK and not
-just a runtime — it must contain `bin\`, `include\`, `lib\`, and in particular:
-
-```
-C:\Qt\6.9.3\msvc2022_64\lib\cmake\Qt6\Qt6Config.cmake
-```
-
-> The Qt DLLs that ship inside Maya and Substance 3D Painter are **runtime
-> libraries only**. They have no headers and no CMake package files, and must not
-> be used for development.
-
-The Qt GUI installer works too — select **Qt 6.9.x → MSVC 2022 64-bit**. It just
-needs a free Qt account.
+See [the JP portable build procedure](JP_DISTRIBUTION.md) for the folder,
+archive and dependency materials.
 
 ---
 
@@ -86,7 +72,7 @@ needs a free Qt account.
 on one machine. Two environment variables supply them:
 
 ```bash
-setx QT_ROOT     C:/Qt/6.9.3/msvc2022_64
+setx QT_ROOT     C:/Qt/6.12.1/msvc2022_64
 setx VCPKG_ROOT  C:/dev/vcpkg
 ```
 
@@ -94,6 +80,7 @@ Install vcpkg once, outside the repository:
 
 ```bash
 git clone https://github.com/microsoft/vcpkg C:/dev/vcpkg
+git -C C:/dev/vcpkg checkout --detach 8d16c216d5f23070cd9c384273e9d917e35d1835
 ```
 
 ```bash
@@ -129,26 +116,26 @@ that only exists on one machine. Qt is located through the **`QT_ROOT`**
 environment variable instead:
 
 ```bash
-set QT_ROOT=C:/Qt/6.9.3/msvc2022_64
+set QT_ROOT=C:/Qt/6.12.1/msvc2022_64
 ```
 
 Set it permanently so you do not have to repeat it:
 
 ```bash
-setx QT_ROOT C:/Qt/6.9.3/msvc2022_64
+setx QT_ROOT C:/Qt/6.12.1/msvc2022_64
 ```
 
 Configure prints which mechanism it used, so a misconfiguration is visible
 immediately rather than three errors later:
 
 ```
--- Qt prefix from ATK_QT_ROOT: C:/Qt/6.9.3/msvc2022_64
--- Qt 6.9.3 found at C:/Qt/6.9.3/msvc2022_64/lib/cmake/Qt6
+-- Qt prefix from ATK_QT_ROOT: C:/Qt/6.12.1/msvc2022_64
+-- Qt 6.12.1 found at C:/Qt/6.12.1/msvc2022_64/lib/cmake/Qt6
 ```
 
 **Three ways to supply it**, in order of precedence:
 
-1. `-DATK_QT_ROOT=C:/Qt/6.9.3/msvc2022_64` on the command line. The presets
+1. `-DATK_QT_ROOT=C:/Qt/6.12.1/msvc2022_64` on the command line. The presets
    populate this from `QT_ROOT`.
 2. The `QT_ROOT` environment variable.
 3. Anything CMake already knows — a `CMAKE_PREFIX_PATH` environment variable, or
@@ -166,7 +153,7 @@ precisely so it can hold your local path:
       "name": "my-debug",
       "inherits": "windows-debug",
       "cacheVariables": {
-        "ATK_QT_ROOT": "C:/Qt/6.9.3/msvc2022_64"
+        "ATK_QT_ROOT": "C:/Qt/6.12.1/msvc2022_64"
       }
     }
   ]
@@ -254,7 +241,7 @@ prefer configuring Qt there instead of via `QT_ROOT`:
 ```json
 {
   "cmake.environment": {
-    "QT_ROOT": "C:/Qt/6.9.3/msvc2022_64"
+    "QT_ROOT": "C:/Qt/6.12.1/msvc2022_64"
   }
 }
 ```
@@ -359,7 +346,7 @@ Categories are `atk.app`, `atk.ui`, `atk.media`, `atk.playback`, `atk.timeline`,
 `windeployqt.exe` lives inside the Qt SDK:
 
 ```
-C:\Qt\6.9.3\msvc2022_64\bin\windeployqt.exe
+C:\Qt\6.12.1\msvc2022_64\bin\windeployqt.exe
 ```
 
 Nothing needs to reference that path by hand. CMake imports it as the
@@ -383,7 +370,7 @@ own file list. See [../packaging/windows/README.md](../packaging/windows/README.
 **`Could not find a package configuration file provided by "Qt6"`**
 
 `QT_ROOT` is unset or wrong. It must be the directory containing
-`lib\cmake\Qt6\Qt6Config.cmake` — for example `C:/Qt/6.9.3/msvc2022_64`, not
+`lib\cmake\Qt6\Qt6Config.cmake` — for example `C:/Qt/6.12.1/msvc2022_64`, not
 `C:/Qt` and not the `bin` directory. Re-run configure and check the
 `-- Qt prefix from ...` line.
 
@@ -427,7 +414,7 @@ cmake --build --preset windows-release
 ```
 
 The M6 release entry point requires an x64 Visual Studio 2022 developer
-environment, Ninja, Qt 6.9.3, and the vcpkg baseline pinned by `vcpkg.json`.
+environment, Ninja, Qt 6.12.1, and the vcpkg baseline pinned by `vcpkg.json`.
 Set `QT_ROOT`, `VCPKG_ROOT`, and (when using a shared binary tree)
 `ATK_VCPKG_INSTALLED_DIR`, then build RC1 with:
 

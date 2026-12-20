@@ -44,10 +44,10 @@ qint64 ExportSpec::exportEndFrame() const
 QString ExportSpec::audioSummary() const
 {
     if (!comparison || audioMode == playback::CompareAudioMode::SourceA)
-        return sourceA.metadata.hasAudio ? QStringLiteral("Source A") : QStringLiteral("None");
+        return sourceA.metadata.hasAudio ? QCoreApplication::translate("ExportSpec", "Source A") : QCoreApplication::translate("ExportSpec", "None");
     if (audioMode == playback::CompareAudioMode::SourceB)
-        return sourceB.metadata.hasAudio ? QStringLiteral("Source B") : QStringLiteral("None");
-    return externalAudioPath.isEmpty() ? QStringLiteral("None") : QStringLiteral("External");
+        return sourceB.metadata.hasAudio ? QCoreApplication::translate("ExportSpec", "Source B") : QCoreApplication::translate("ExportSpec", "None");
+    return externalAudioPath.isEmpty() ? QCoreApplication::translate("ExportSpec", "None") : QCoreApplication::translate("ExportSpec", "External");
 }
 
 QString ExportSpec::validate() const

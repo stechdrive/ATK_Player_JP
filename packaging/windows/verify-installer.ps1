@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$StageDir,
     [string]$DisplayVersion = "0.6.1-rc1",
     [string]$ProductVersion = "0.6.1",
-    [string]$UpgradeCode = "{6E41AAE8-13C4-4D46-AB5B-7F04E92E9B76}"
+    [string]$UpgradeCode = "{0F569A11-CC3F-4DC3-9AC8-6030EA39B026}"
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,8 +54,8 @@ function Read-Property([string]$Name) {
     return $record.GetType().InvokeMember("StringData", "GetProperty", $null, $record, 1)
 }
 
-if ((Read-Property "ProductName") -ne "ATK Player") { throw "Incorrect ProductName." }
-if ((Read-Property "Manufacturer") -ne "David Shepstone") { throw "Incorrect Manufacturer." }
+if ((Read-Property "ProductName") -ne "ATK Player JP") { throw "Incorrect ProductName." }
+if ((Read-Property "Manufacturer") -ne "stechdrive") { throw "Incorrect Manufacturer." }
 if ((Read-Property "ProductVersion") -ne $ProductVersion) { throw "Incorrect MSI ProductVersion." }
 if ((Read-Property "UpgradeCode").ToUpperInvariant() -ne $UpgradeCode.ToUpperInvariant()) {
     throw "Incorrect UpgradeCode."
@@ -74,11 +74,11 @@ $template = $summary.Property(7)
 if ($template -notmatch "x64|Intel64") { throw "MSI summary is not x64: $template" }
 
 $shortcuts = (Read-MsiRows "SELECT ``Name`` FROM ``Shortcut``") -join "`n"
-if ($shortcuts -notmatch "ATK Player") { throw "Start Menu shortcut is missing." }
+if ($shortcuts -notmatch "ATK Player JP") { throw "Start Menu shortcut is missing." }
 $registry = Read-MsiRows "SELECT ``Registry``, ``Key``, ``Value`` FROM ``Registry``" 3
 $registryText = ($registry | ForEach-Object { $_ -join "|" }) -join "`n"
-if ($registryText -notmatch "\.atkproj" -or $registryText -notmatch "ATKPlayer\.Project") {
-    throw ".atkproj association is missing."
+if ($registryText -notmatch "\.atkproj\\OpenWithProgids" -or $registryText -notmatch "ATKPlayer\.JP\.Project") {
+    throw "JP Open With registration is missing."
 }
 
 $files = (Read-MsiRows "SELECT ``FileName`` FROM ``File``") | ForEach-Object {
@@ -87,16 +87,17 @@ $files = (Read-MsiRows "SELECT ``FileName`` FROM ``File``") | ForEach-Object {
 $requiredNames = @(
     "ATKPlayer.exe", "Qt6Core.dll", "Qt6Multimedia.dll", "qwindows.dll",
     "windowsmediaplugin.dll", "ATK-Player-MIT.txt", "Qt-LGPL-3.0.txt",
+    "Qt-BSD-3-Clause.txt", "Lucide-ISC.txt",
     "FFmpeg-LGPL-2.1.txt", "zlib.txt", "THIRD_PARTY_NOTICES.txt",
     "GPL-3.0.txt", "WiX-MS-RL.txt", "Qt-qtbase-NOTICES.txt",
     "Qt-qtmultimedia-NOTICES.txt", "Qt-qtsvg-NOTICES.txt", "FFmpeg-NOTICES.txt",
-    "FFmpeg-9.0.1-patched-source.zip", "WiX-4.0.6-source.zip", "ATK-Player-source.zip",
-    "qtbase-6.9.3-source.zip", "SOURCE-EXCLUSIONS.json"
+    "FFmpeg-9.1-patched-source.zip", "WiX-4.0.6-source.zip", "ATK-Player-source.zip",
+    "qtbase-6.12.1-source.zip", "SOURCE-EXCLUSIONS.json"
 )
 foreach ($name in $requiredNames) {
     if ($files -notcontains $name) { throw "MSI file table is missing $name" }
 }
-foreach ($pattern in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll", "z.dll")) {
+foreach ($pattern in @("avcodec-*.dll", "avformat-*.dll", "avutil-*.dll", "swresample-*.dll", "swscale-*.dll", "libz.dll")) {
     if (-not ($files | Where-Object { $_ -like $pattern })) { throw "MSI is missing $pattern" }
 }
 $badFiles = $files | Where-Object {
@@ -114,7 +115,7 @@ if ($stageBad) { throw "Stage includes prohibited files: $($stageBad.FullName -j
 
 $hash = Get-Sha256 $msi
 Write-Host "Verified x64 MSI: $msi"
-Write-Host "ProductName: ATK Player"
+Write-Host "ProductName: ATK Player JP"
 Write-Host "ProductVersion: $ProductVersion ($DisplayVersion display release)"
 Write-Host "UpgradeCode: $UpgradeCode"
 Write-Host "SHA-256: $hash"
