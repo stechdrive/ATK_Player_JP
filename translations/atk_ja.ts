@@ -467,6 +467,10 @@
             <translation>尺カウンター</translation>
         </message>
         <message>
+            <source>Adjust Footage Counter Offset...</source>
+            <translation>尺カウンターのオフセットを調整…</translation>
+        </message>
+        <message>
             <source>Media Information...</source>
             <translation>メディア情報…</translation>
         </message>
@@ -2512,6 +2516,37 @@ Kept once the project is saved.</source>
         <message>
             <source>Cancelling…</source>
             <translation>キャンセル中…</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::FootageOffsetDialog</name>
+        <message>
+            <source>Footage Counter Offset</source>
+            <translation>尺カウンターのオフセット</translation>
+        </message>
+        <message>
+            <source>Display offset</source>
+            <translation>表示オフセット</translation>
+        </message>
+        <message>
+            <source> frames</source>
+            <translation> コマ</translation>
+        </message>
+        <message>
+            <source>Set this frame to 1</source>
+            <translation>このコマを1コマ目に</translation>
+        </message>
+        <message>
+            <source>Set this frame to 0</source>
+            <translation>このコマを0コマ目に</translation>
+        </message>
+        <message>
+            <source>Reset offset</source>
+            <translation>オフセットを0に戻す</translation>
+        </message>
+        <message>
+            <source>Applies to all clips. Only the displayed count changes.</source>
+            <translation>全クリップ共通です。表示する数字だけが変わります。</translation>
         </message>
     </context>
     <context>

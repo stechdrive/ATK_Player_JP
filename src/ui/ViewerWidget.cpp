@@ -306,8 +306,9 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
         break;
     }
 
-    if (m_state == State::Loaded && m_frame.isValid())
-        m_footage.paint(painter, m_transform.imageRect(), m_frame.frameIndex, m_footageRate);
+    m_footageBounds = m_state == State::Loaded && m_frame.isValid()
+        ? m_footage.paint(painter, m_transform.imageRect(), m_frame.frameIndex, m_footageRate)
+        : QRectF{};
 
     if (!m_videoOnlyPresentation && !m_cornerLabel.isEmpty()) {
         painter.setPen(theme::textSecondary());
@@ -454,7 +455,11 @@ void ViewerWidget::mouseDoubleClickEvent(QMouseEvent* event)
         return;
     }
     if (event->button() == Qt::LeftButton) {
-        fitImage();
+        // Keep drawing and text editing gestures above in control of the whole picture.
+        if (m_state == State::Loaded && m_footage.visible && m_footageBounds.contains(event->position()))
+            emit footageOffsetRequested();
+        else
+            fitImage();
         event->accept();
         return;
     }

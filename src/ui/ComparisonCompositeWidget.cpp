@@ -58,6 +58,7 @@ void ComparisonCompositeWidget::syncTransform(bool reset)
 
 void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
 {
+    m_footageBounds = {};
     QPainter painter(this);
     painter.fillRect(rect(), m_videoOnlyPresentation ? Qt::black : theme::viewerBackground());
     if (m_composite.isNull()) {
@@ -83,7 +84,7 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
         painter.setPen(QPen(QColor(255, 255, 255, 170), 1));
         painter.drawLine(QPointF(x, image.top()), QPointF(x, image.bottom()));
     }
-    if (m_frameA.isValid()) m_footage.paint(painter, image, m_frameA.frameIndex, m_footageRate);
+    if (m_frameA.isValid()) m_footageBounds = m_footage.paint(painter, image, m_frameA.frameIndex, m_footageRate);
     if (!m_videoOnlyPresentation && m_flipHorizontal) {
         // Same indicator as ViewerWidget: a mirrored comparison must never be
         // mistaken for the real one.
@@ -98,10 +99,46 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
 
 void ComparisonCompositeWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); syncTransform(); }
 void ComparisonCompositeWidget::wheelEvent(QWheelEvent* event) { const qreal steps = event->angleDelta().y() / 120.0; if (!qFuzzyIsNull(steps)) { m_transform.zoomAt(std::pow(ViewerTransform::kWheelStepFactor, steps), event->position()); update(); event->accept(); } }
-void ComparisonCompositeWidget::mousePressEvent(QMouseEvent* event) { emit activated(); if (event->button() == Qt::MiddleButton) { m_middlePanning = true; m_lastPanPosition = event->position(); setCursor(Qt::ClosedHandCursor); event->accept(); return; } if (event->button() == Qt::LeftButton && m_mode == playback::CompareLayout::Wipe) { m_draggingWipe = true; updateWipeFromPosition(event->position().x()); event->accept(); } }
+
+bool ComparisonCompositeWidget::onFootageCounter(const QPointF& position) const
+{
+    return m_frameA.isValid() && m_footage.visible && m_footageBounds.contains(position);
+}
+
+void ComparisonCompositeWidget::mousePressEvent(QMouseEvent* event)
+{
+    emit activated();
+    if (event->button() == Qt::MiddleButton) {
+        m_middlePanning = true;
+        m_lastPanPosition = event->position();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+    } else if (event->button() == Qt::LeftButton && m_mode == playback::CompareLayout::Wipe) {
+        // The first press of a double click must not move the wipe.
+        if (!onFootageCounter(event->position())) {
+            m_draggingWipe = true;
+            updateWipeFromPosition(event->position().x());
+        }
+        event->accept();
+    }
+}
+
 void ComparisonCompositeWidget::mouseMoveEvent(QMouseEvent* event) { if (m_middlePanning) { m_transform.panBy(event->position() - m_lastPanPosition); m_lastPanPosition = event->position(); update(); event->accept(); } else if (m_draggingWipe) { updateWipeFromPosition(event->position().x()); event->accept(); } }
 void ComparisonCompositeWidget::mouseReleaseEvent(QMouseEvent* event) { if (event->button() == Qt::MiddleButton && m_middlePanning) { m_middlePanning = false; unsetCursor(); event->accept(); } if (event->button() == Qt::LeftButton && m_draggingWipe) { m_draggingWipe = false; event->accept(); } }
-void ComparisonCompositeWidget::mouseDoubleClickEvent(QMouseEvent* event) { if (event->button() == Qt::LeftButton) { fitImage(); event->accept(); } }
+
+void ComparisonCompositeWidget::mouseDoubleClickEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::LeftButton) {
+        if (onFootageCounter(event->position()))
+            emit footageOffsetRequested();
+        else
+            fitImage();
+        event->accept();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(event);
+}
+
 void ComparisonCompositeWidget::updateWipeFromPosition(qreal x) { const QRectF image = m_transform.imageRect(); if (image.width() <= 0) return; const qreal offset = m_flipHorizontal ? image.right() - x : x - image.left(); const int value = std::clamp(qRound(offset * 100.0 / image.width()), 0, 100); setWipePosition(value); emit wipePositionChanged(value); }
 
 } // namespace atk::ui

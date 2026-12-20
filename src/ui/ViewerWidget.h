@@ -198,6 +198,7 @@ public:
 signals:
     void zoomChanged(qreal percent, bool fitMode);
     void activated();
+    void footageOffsetRequested();
 
     /// A stroke, shape or text anchor was completed on `frameIndex` (the
     /// zero-based index of the frame displayed when the stroke started).
@@ -317,6 +318,7 @@ private:
     double m_sourceAspectRatio = 0.0;
     ViewerTransform m_transform;
     FootageOverlay m_footage;
+    QRectF m_footageBounds;
     media::FrameRate m_footageRate;
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;

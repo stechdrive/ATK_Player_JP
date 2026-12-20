@@ -82,12 +82,14 @@ bool CommandRegistry::eventFilter(QObject* watched, QEvent* event)
         || qobject_cast<QKeySequenceEdit*>(focus);
     if (!editing) return false;
 
-    // A function key can open the guide while a search or note field has
-    // focus. Keep text shortcuts and the shortcut editor under widget control.
+    // Allow function keys for these commands in search, notes and frame fields.
+    // Text shortcuts and the shortcut editor stay under widget control.
     if (key->key() >= Qt::Key_F1 && key->key() <= Qt::Key_F35) {
-        const auto* guide = action(commands::CommandId::UserGuide);
-        if (guide && guide->associatedObjects().contains(focus->window())
-            && sequence.matches(guide->shortcut()) == QKeySequence::ExactMatch) return true;
+        for (const auto id : {commands::CommandId::UserGuide, commands::CommandId::AdjustFootageOffset}) {
+            const auto* command = action(id);
+            if (command && command->associatedObjects().contains(focus->window())
+                && sequence.matches(command->shortcut()) == QKeySequence::ExactMatch) return true;
+        }
     }
     const bool typing = modifiers == Qt::NoModifier || modifiers == Qt::ShiftModifier;
     const bool standardEdit = sequence.matches(QKeySequence::Copy) == QKeySequence::ExactMatch

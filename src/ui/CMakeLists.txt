@@ -18,6 +18,7 @@ set(ATK_UI_SOURCES
     ComparisonCompositeWidget.cpp
     ExportDialog.cpp
     ExportUi.cpp
+    FootageOffsetDialog.cpp
     FootageOverlay.cpp
     FrameFieldStyle.cpp
     FrameNumberInput.cpp
@@ -61,6 +62,7 @@ set(ATK_UI_HEADERS
     ComparisonCompositeWidget.h
     ExportDialog.h
     ExportUi.h
+    FootageOffsetDialog.h
     FootageOverlay.h
     FrameFieldStyle.h
     FrameNumberInput.h

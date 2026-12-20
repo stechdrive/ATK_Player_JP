@@ -45,6 +45,7 @@ public:
 signals:
     void wipePositionChanged(int percent);
     void activated();
+    void footageOffsetRequested();
     void zoomChanged(qreal percent, bool fitMode);
 
 protected:
@@ -60,6 +61,7 @@ private:
     void invalidateComposite();
     void syncTransform(bool resetToFit = false);
     void updateWipeFromPosition(qreal x);
+    bool onFootageCounter(const QPointF& position) const;
     media::VideoFrame m_frameA;
     media::VideoFrame m_frameB;
     QImage m_composite;
@@ -68,6 +70,7 @@ private:
     int m_wipePosition = 50;
     int m_blendAmount = 50;
     FootageOverlay m_footage;
+    QRectF m_footageBounds;
     media::FrameRate m_footageRate;
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;

@@ -122,6 +122,7 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::ZoomActualSize,     "view.zoomActualSize",   QT_TRANSLATE_NOOP("Command", "Viewer 100%"),          C::View,     "Ctrl+1",       false },
     CommandDefinition{ CommandId::FlipHorizontal,     "view.flipHorizontal",   QT_TRANSLATE_NOOP("Command", "Flip Horizontal"),      C::View,     "H",            true  },
     CommandDefinition{ CommandId::ToggleFootageCounter, "view.footageCounter", QT_TRANSLATE_NOOP("Command", "Footage Counter"), C::View, "F7", true },
+    CommandDefinition{ CommandId::AdjustFootageOffset, "view.adjustFootageOffset", QT_TRANSLATE_NOOP("Command", "Adjust Footage Counter Offset..."), C::View, "Shift+F7", false },
     CommandDefinition{ CommandId::MediaInformation,  "view.mediaInformation", QT_TRANSLATE_NOOP("Command", "Media Information..."), C::View, nullptr, false },
     CommandDefinition{ CommandId::ToggleFullScreen,   "view.toggleFullScreen", QT_TRANSLATE_NOOP("Command", "Full Screen Application"), C::View,  "F11",          true  },
     CommandDefinition{ CommandId::ToggleVideoFullScreen,"view.toggleVideoFullScreen",QT_TRANSLATE_NOOP("Command", "Video Full Screen"), C::View, "Ctrl+Shift+F", true },

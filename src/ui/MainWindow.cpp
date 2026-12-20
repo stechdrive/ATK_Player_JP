@@ -32,6 +32,7 @@
 #include "ui/ExportDialog.h"
 #include "ui/ExportUi.h"
 #include "ui/FrameFieldStyle.h"
+#include "ui/FootageOffsetDialog.h"
 #include "ui/FrameNumberInput.h"
 #include "ui/IconProvider.h"
 #include "ui/MediaInformationDialog.h"
@@ -1018,6 +1019,10 @@ void MainWindow::connectSignals()
             [this] { if (isComparisonActive()) m_compare->setActivePane(playback::ComparePane::A); });
     connect(m_viewerB, &ViewerWidget::activated, this,
             [this] { if (isComparisonActive()) m_compare->setActivePane(playback::ComparePane::B); });
+    connect(m_viewer, &ViewerWidget::footageOffsetRequested, this, [this] { openFootageOffset(false); });
+    connect(m_viewerB, &ViewerWidget::footageOffsetRequested, this, [this] { openFootageOffset(true); });
+    connect(m_compareComposite, &ComparisonCompositeWidget::footageOffsetRequested,
+            this, [this] { openFootageOffset(false); });
     connect(m_compareComposite, &ComparisonCompositeWidget::zoomChanged, this,
             [this](qreal percent, bool fit) {
                 m_viewerZoomStatus->setText(fit ? tr("Fit %1%").arg(qRound(percent)) : tr("%1%").arg(qRound(percent)));
@@ -1493,6 +1498,9 @@ void MainWindow::onCommand(CommandId id, bool checked)
             && m_compare->layout() != playback::CompareLayout::Stacked) m_compareComposite->zoomOut();
         else activeViewer()->zoomOut();
         return;
+    case CommandId::AdjustFootageOffset:
+        openFootageOffset(activeViewer() == m_viewerB && m_viewerB->isVisible());
+        return;
     case CommandId::ToggleFootageCounter: {
         auto options = m_settings->footageOverlay();
         options.visible = checked;
@@ -1690,11 +1698,42 @@ void MainWindow::activateBookmark(quint64 id)
 
 void MainWindow::refreshFootageCounter()
 {
-    const auto options = m_settings->footageOverlay();
+    auto options = m_settings->footageOverlay();
+    if (m_footageOffsetDialog) options.offset = m_footageOffsetDialog->offset();
     m_commands->action(CommandId::ToggleFootageCounter)->setChecked(options.visible);
     m_viewer->setFootageOverlay(options, m_timeline->frameRate());
     m_compareComposite->setFootageOverlay(options, m_timeline->frameRate());
     if (m_compareLane) m_viewerB->setFootageOverlay(options, m_compareLane->metadata().frameRate);
+}
+
+void MainWindow::openFootageOffset(bool usePaneB)
+{
+    if (m_footageOffsetDialog) {
+        m_footageOffsetDialog->raise();
+        m_footageOffsetDialog->activateWindow();
+        return;
+    }
+    // A composite displays A's count. Separate views may have different rates
+    // and B may have its own time shift. Use the picture actually displayed.
+    const bool fromB = usePaneB && m_compareLane;
+    const auto& frame = fromB ? m_compareLane->presentedFrame() : m_playback->currentVideoFrame();
+    const auto rate = fromB ? m_compareLane->metadata().frameRate : m_timeline->frameRate();
+    QWidget* owner = isVideoFullScreen() ? static_cast<QWidget*>(m_videoFullscreenWindow) : this;
+    auto* dialog = new FootageOffsetDialog(m_settings->footageOverlay(),
+                                           frame.isValid() ? frame.frameIndex : -1, rate, owner);
+    m_footageOffsetDialog = dialog;
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &FootageOffsetDialog::offsetChanged, this, &MainWindow::refreshFootageCounter);
+    connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+        m_footageOffsetDialog = nullptr;
+        if (result == QDialog::Accepted) {
+            auto options = m_settings->footageOverlay();
+            options.offset = dialog->offset();
+            m_settings->setFootageOverlay(options);
+        }
+        refreshFootageCounter();
+    });
+    dialog->open();
 }
 
 void MainWindow::openPreferences()

@@ -16,7 +16,8 @@ struct FootageOverlay {
 
     // Draw after the picture transform is restored. Even flipped or zoomed
     // footage keeps a legible counter inside the visible part of the image.
-    void paint(QPainter& painter, const QRectF& image, qint64 index, media::FrameRate rate) const;
+    // Return the painted bounds in widget coordinates for hit testing.
+    QRectF paint(QPainter& painter, const QRectF& image, qint64 index, media::FrameRate rate) const;
 };
 
 } // namespace atk::ui

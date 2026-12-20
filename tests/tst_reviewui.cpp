@@ -4,6 +4,7 @@
 #include "project/ProjectSerializer.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/FootageOffsetDialog.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
 #include "ui/PreferencesDialog.h"
@@ -58,6 +59,7 @@ private slots:
     void guideChaptersAndLinks();
     void translatedUiAndPreferences();
     void portableCopyReopensMovedProject();
+    void quickFootageOffset();
     void counterIsIndependentOfImageTransform();
     void counterFollowsDisplayedFrame_data();
     void counterFollowsDisplayedFrame();
@@ -423,6 +425,104 @@ void TestReviewUi::translatedUiAndPreferences()
              QStringLiteral("Footage Counter"));
 }
 
+void TestReviewUi::quickFootageOffset()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath(QStringLiteral("quick-offset.ini"));
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::MainWindow window(path);
+    window.resize(1280, 760);
+    window.show();
+    window.openMediaFile(QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv"));
+    auto* playback = window.playbackController();
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 0, 5000);
+    playback->seekFrame(23);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
+    auto* action = window.findChild<QAction*>(QStringLiteral("view.adjustFootageOffset"));
+    QVERIFY(action && action->text().contains(QStringLiteral("オフセット")));
+    QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Shift+F7")));
+    auto* viewer = window.viewerA();
+    const auto image = viewer->grab().toImage();
+    const auto picture = playback->currentVideoFrame();
+    const auto saved = [&] { return ui::ApplicationSettings(path).footageOverlay(); };
+    const auto editor = [&] { return window.findChild<ui::FootageOffsetDialog*>(); };
+    const auto spin = [&] { return editor()->findChild<QSpinBox*>(QStringLiteral("QuickFootageOffset")); };
+    const auto first = [&] { return editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageFirst")); };
+
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    QTest::keyClick(&window, Qt::Key_F7, Qt::ShiftModifier);
+    QTRY_VERIFY(editor());
+    QTRY_VERIFY(spin() && spin()->hasFocus());
+    auto* preview = editor()->findChild<QLabel*>(QStringLiteral("QuickFootagePreview"));
+    QVERIFY(preview && preview->text() == QStringLiteral("024 / 01+00"));
+    QTest::keyClicks(spin(), "-8");
+    QCOMPARE(spin()->value(), -8);
+    QCOMPARE(preview->text(), QStringLiteral("016 / 00+16"));
+    QVERIFY(viewer->grab().toImage() != image);
+    QCOMPARE(saved().offset, 0);
+    QTest::keyClick(spin(), Qt::Key_Up);
+    QCOMPARE(spin()->value(), -7);
+    QTest::keyClick(spin(), Qt::Key_Down);
+    QCOMPARE(spin()->value(), -8);
+    capture(*editor(), QStringLiteral("quick-offset"));
+    QTest::keyClick(spin(), Qt::Key_Escape);
+    QTRY_VERIFY(!editor());
+    QCOMPARE(saved().offset, 0);
+    QCOMPARE(viewer->grab().toImage(), image);
+
+    const auto corner = viewer->transform().imageRect().intersected(viewer->rect()).bottomRight();
+    QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, (corner - QPointF(26, 22)).toPoint());
+    QTRY_VERIFY(editor());
+    QVERIFY(first() && first()->isEnabled());
+    first()->click();
+    QCOMPARE(spin()->value(), -23);
+    QCOMPARE(editor()->findChild<QLabel*>(QStringLiteral("QuickFootagePreview"))->text(),
+             QStringLiteral("001 / 00+01"));
+    QTest::keyClick(spin(), Qt::Key_Return);
+    QTRY_VERIFY(!editor());
+    QCOMPARE(saved().offset, -23);
+    QCOMPARE(playback->currentVideoFrame().ptsUs, picture.ptsUs);
+    QCOMPARE(playback->currentVideoFrame().image, picture.image);
+
+    auto* full = window.findChild<QAction*>(QStringLiteral("view.toggleVideoFullScreen"));
+    QVERIFY(full);
+    window.activateWindow();
+    QTRY_COMPARE_WITH_TIMEOUT(QApplication::activeWindow(), &window, 1500);
+    QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
+    QTRY_VERIFY(window.isVideoFullScreen());
+    auto* screen = viewer->window();
+    QCOMPARE(screen->objectName(), QStringLiteral("VideoFullscreenWindow"));
+    QTRY_COMPARE_WITH_TIMEOUT(QApplication::activeWindow(), screen, 1500);
+    QTest::keyClick(viewer, Qt::Key_F7, Qt::ShiftModifier);
+    QTRY_VERIFY(editor());
+    QCOMPARE(editor()->parentWidget(), screen);
+    auto* reset = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageReset"));
+    QVERIFY(reset);
+    reset->click();
+    QCOMPARE(spin()->value(), 0);
+    QTest::keyClick(spin(), Qt::Key_Escape);
+    QTRY_VERIFY(!editor());
+    QVERIFY(window.isVideoFullScreen());
+    QCOMPARE(saved().offset, -23);
+    full->trigger();
+    QTRY_VERIFY(!window.isVideoFullScreen());
+    auto* toggle = window.findChild<QAction*>(QStringLiteral("view.footageCounter"));
+    QVERIFY(toggle && toggle->isChecked());
+    toggle->trigger();
+    action->trigger();
+    QTRY_VERIFY(editor());
+    QTest::keyClicks(spin(), "12");
+    QTest::keyClick(spin(), Qt::Key_Return);
+    QTRY_VERIFY(!editor());
+    QCOMPARE(saved().offset, 12);
+    QVERIFY(!saved().visible && !toggle->isChecked());
+    QCOMPARE(playback->currentVideoFrame().frameIndex, 23);
+}
+
 void TestReviewUi::counterIsIndependentOfImageTransform()
 {
     media::VideoFrame frame;
@@ -455,6 +555,34 @@ void TestReviewUi::counterIsIndependentOfImageTransform()
     const auto left = viewer.grab().toImage();
     QVERIFY(left != visible && left != clean);
     QCOMPARE(frame.image, pixels);
+    QSignalSpy requests(&viewer, &ui::ViewerWidget::footageOffsetRequested);
+    const QPoint corner(26, viewer.height() - 22);
+    QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
+    QCOMPARE(requests.count(), 1);
+    QVERIFY(!viewer.transform().isFit());
+    viewer.setAnnotateMode(true);
+    QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
+    QTest::mouseRelease(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
+    viewer.setAnnotateMode(false);
+    QCOMPARE(requests.count(), 1);
+    QVERIFY(!viewer.transform().isFit());
+    QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, viewer.rect().center());
+    QVERIFY(viewer.transform().isFit());
+    options.visible = false;
+    viewer.setFootageOverlay(options, rate);
+    viewer.zoomToPercent(180 * viewer.devicePixelRatioF());
+    QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
+    QCOMPARE(requests.count(), 1);
+    QVERIFY(viewer.transform().isFit());
+    options.visible = true;
+    options.oneBased = false;
+    ui::FootageOffsetDialog zero(options, 8, {24000, 1001}, &viewer);
+    auto* first = zero.findChild<QPushButton*>(QStringLiteral("QuickFootageFirst"));
+    QVERIFY(first && first->isEnabled());
+    first->click();
+    QCOMPARE(zero.offset(), -8);
+    QCOMPARE(zero.findChild<QLabel*>(QStringLiteral("QuickFootagePreview"))->text(),
+             QStringLiteral("000 / 00+00"));
     ui::ComparisonCompositeWidget composite;
     composite.resize(640, 360);
     composite.setFrameA(frame);

@@ -107,6 +107,7 @@ enum class CommandId {
     ZoomActualSize,
     FlipHorizontal,
     ToggleFootageCounter,
+    AdjustFootageOffset,
     MediaInformation,
     ToggleFullScreen,
     ToggleVideoFullScreen,

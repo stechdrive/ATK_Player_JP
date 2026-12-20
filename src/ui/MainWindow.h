@@ -63,6 +63,7 @@ class ReviewHeaderBar;
 class ReviewLibraryPage;
 class CompareBar;
 class ComparisonCompositeWidget;
+class FootageOffsetDialog;
 class FrameNumberInput;
 class MediaInformationDialog;
 class PreferencesDialog;
@@ -236,6 +237,7 @@ private:
     void updateWindowTitle();
     void activateBookmark(quint64 id);
     void refreshFootageCounter();
+    void openFootageOffset(bool usePaneB);
     void openPreferences();
     void openMediaInformation();
     void refreshMediaInformation();
@@ -455,6 +457,7 @@ private:
     TimelineWidget* m_timelineWidget = nullptr;
     FrameNumberInput* m_frameNumberInput = nullptr;
     QPointer<MediaInformationDialog> m_mediaInformationDialog;
+    QPointer<FootageOffsetDialog> m_footageOffsetDialog;
     TimelineRangeSlider* m_timelineRangeSlider = nullptr;
     QToolButton* m_setInButton = nullptr;
     QToolButton* m_setOutButton = nullptr;

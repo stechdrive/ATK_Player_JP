@@ -7,6 +7,7 @@
 #include "project/ProjectSerializer.h"
 #include "ui/MainWindow.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/FootageOffsetDialog.h"
 #include "ui/TimelineWidget.h"
 #include "ui/ViewerWidget.h"
 #include "api/ApiServer.h"
@@ -16,6 +17,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QJsonObject>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QSignalSpy>
@@ -90,6 +92,7 @@ private slots:
     void vfrPresentationOrderAndClamping();
     void commandDefaultsAreShortcutSafe();
     void enableLayoutActiveViewerAndExitAreNonDestructive();
+    void footageOffsetUsesClickedPaneWithoutMovingWipe();
     void unequalRateLaneTracksAuthoritativeSeek();
     void identicalSourceExactSeeksAndDifferenceAreFrameAccurate();
     void comparisonEndDoesNotAdvancePlaylist();
@@ -211,6 +214,62 @@ void TestComparison::enableLayoutActiveViewerAndExitAreNonDestructive()
     QVERIFY(videoFullscreen->isEnabled());
     QCOMPARE(window.project()->activeIndex(), activeIndex);
     QCOMPARE(window.project()->isModified(), modified);
+}
+
+void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
+{
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("offset.ini"));
+    atk::ui::MainWindow window(path);
+    window.resize(1280, 760);
+    window.show();
+    QVERIFY(window.openProjectFile(writeProject(dir)));
+    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Ready, 10000);
+    command(window, "view.toggleComparison")->trigger();
+    QTRY_VERIFY(window.compareVideoLane() && window.compareVideoLane()->isReady());
+    window.playbackController()->seekFrame(24);
+    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->currentVideoFrame().frameIndex, 24, 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(window.compareVideoLane()->presentedPtsUs() >= 950'000, 5000);
+    const qint64 indexB = window.compareVideoLane()->presentedFrameIndex();
+    QVERIFY(indexB != 24);
+    const auto editor = [&] { return window.findChild<atk::ui::FootageOffsetDialog*>(); };
+    const auto clickCounter = [](auto* viewer) {
+        viewer->repaint();
+        const auto area = viewer->transform().imageRect().intersected(viewer->rect());
+        const auto point = (area.bottomRight() - QPointF(26, 22)).toPoint();
+        QTest::mouseClick(viewer, Qt::LeftButton, Qt::NoModifier, point);
+        QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, point);
+    };
+    clickCounter(window.viewerB());
+    QTRY_VERIFY_WITH_TIMEOUT(editor(), 1500);
+    auto* first = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageFirst"));
+    QVERIFY(first && first->isEnabled());
+    first->click();
+    QCOMPARE(editor()->offset(), -indexB);
+    editor()->reject();
+    QTRY_VERIFY(!editor());
+
+    command(window, "view.compareWipe")->trigger();
+    auto* composite = window.comparisonComposite();
+    QTRY_VERIFY(composite->isVisible());
+    QCOMPARE(composite->mode(), CompareLayout::Wipe);
+    composite->zoomToPercent(400 * composite->devicePixelRatioF());
+    const qreal zoom = composite->transform().zoomRatio();
+    const int wipe = composite->wipePosition();
+    QSignalSpy moved(composite, &atk::ui::ComparisonCompositeWidget::wipePositionChanged);
+    clickCounter(composite);
+    QTRY_VERIFY_WITH_TIMEOUT(editor(), 1500);
+    first = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageFirst"));
+    QVERIFY(first);
+    first->click();
+    QCOMPARE(editor()->offset(), -24);
+    editor()->reject();
+    QTRY_VERIFY(!editor());
+    QCOMPARE(moved.count(), 0);
+    QCOMPARE(composite->wipePosition(), wipe);
+    QCOMPARE(composite->transform().zoomRatio(), zoom);
+    QCOMPARE(window.compareVideoLane()->presentedFrameIndex(), indexB);
+    QCOMPARE(window.playbackController()->currentVideoFrame().frameIndex, 24);
 }
 
 void TestComparison::unequalRateLaneTracksAuthoritativeSeek()
