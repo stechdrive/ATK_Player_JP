@@ -4,10 +4,10 @@
 #include "ui/Theme.h"
 
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QSpinBox>
 #include <QVBoxLayout>
 #include <limits>
 
@@ -16,9 +16,10 @@ namespace atk::ui {
 FootageOffsetDialog::FootageOffsetDialog(FootageOverlay options, qint64 frameIndex,
                                          media::FrameRate rate, QWidget* parent)
     : QDialog(parent)
+    , m_baseNumber(static_cast<double>(frameIndex) + (options.oneBased ? 1 : 0))
 {
     setObjectName(QStringLiteral("FootageOffsetDialog"));
-    setWindowTitle(tr("Footage Counter Offset"));
+    setWindowTitle(tr("Set Frame Number for Counter"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(18, 16, 18, 16);
@@ -26,20 +27,24 @@ FootageOffsetDialog::FootageOffsetDialog(FootageOverlay options, qint64 frameInd
     layout->setSizeConstraint(QLayout::SetFixedSize);
 
     auto* row = new QHBoxLayout();
-    auto* label = new QLabel(tr("Display offset"), this);
+    //: %1 is the editable frame number.
+    const auto prompt = tr("Set this frame to %1").split(QStringLiteral("%1"));
+    auto* label = new QLabel(prompt.value(0).trimmed(), this);
     row->addWidget(label);
-    m_offset = new QSpinBox(this);
-    m_offset->setObjectName(QStringLiteral("QuickFootageOffset"));
-    m_offset->setRange(std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
-    m_offset->setSuffix(tr(" frames"));
-    m_offset->setValue(options.offset);
-    m_offset->setMinimumWidth(166);
-    label->setBuddy(m_offset);
-    row->addWidget(m_offset, 1);
+    // An integer frame plus an existing signed offset can exceed QSpinBox's int range.
+    m_frameNumber = new QDoubleSpinBox(this);
+    m_frameNumber->setObjectName(QStringLiteral("QuickFootageNumber"));
+    m_frameNumber->setDecimals(0);
+    m_frameNumber->setRange(m_baseNumber + std::numeric_limits<int>::min(),
+                            m_baseNumber + std::numeric_limits<int>::max());
+    m_frameNumber->setValue(m_baseNumber + options.offset);
+    m_frameNumber->setAlignment(Qt::AlignCenter);
+    label->setBuddy(m_frameNumber);
+    row->addWidget(m_frameNumber, 1);
+    if (!prompt.value(1).isEmpty()) row->addWidget(new QLabel(prompt.value(1).trimmed(), this));
     layout->addLayout(row);
 
     // The reference picture stays fixed even if playback continues in the viewer.
-    const bool hasFrame = frameIndex >= 0 && rate.isValid();
     auto* preview = new QLabel(this);
     preview->setObjectName(QStringLiteral("QuickFootagePreview"));
     preview->setAlignment(Qt::AlignCenter);
@@ -50,20 +55,12 @@ FootageOffsetDialog::FootageOffsetDialog(FootageOverlay options, qint64 frameInd
         preview->setText(timeline::timecode::footage(frameIndex, rate, options.oneBased, offset()));
     };
     updatePreview();
-    preview->setVisible(hasFrame);
     layout->addWidget(preview);
 
-    auto* shortcuts = new QHBoxLayout();
-    auto* first = new QPushButton(options.oneBased ? tr("Set this frame to 1") : tr("Set this frame to 0"), this);
-    first->setObjectName(QStringLiteral("QuickFootageFirst"));
-    first->setAutoDefault(false);
-    first->setEnabled(hasFrame && frameIndex <= -qint64(m_offset->minimum()));
-    auto* reset = new QPushButton(tr("Reset offset"), this);
+    auto* reset = new QPushButton(tr("Restore original numbering"), this);
     reset->setObjectName(QStringLiteral("QuickFootageReset"));
     reset->setAutoDefault(false);
-    shortcuts->addWidget(first);
-    shortcuts->addWidget(reset);
-    layout->addLayout(shortcuts);
+    layout->addWidget(reset);
     auto* hint = new QLabel(tr("Applies to all clips. Only the displayed count changes."), this);
     hint->setStyleSheet(QStringLiteral("color: %1;").arg(theme::textSecondary().name()));
     layout->addWidget(hint);
@@ -74,22 +71,20 @@ FootageOffsetDialog::FootageOffsetDialog(FootageOverlay options, qint64 frameInd
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    connect(m_offset, &QSpinBox::valueChanged, this, updatePreview);
-    connect(m_offset, &QSpinBox::valueChanged, this, &FootageOffsetDialog::offsetChanged);
-    const auto replaceOffset = [this](int value) {
-        m_offset->setValue(value);
-        m_offset->setFocus();
-        m_offset->selectAll();
-    };
-    connect(first, &QPushButton::clicked, this, [replaceOffset, frameIndex] { replaceOffset(int(-frameIndex)); });
-    connect(reset, &QPushButton::clicked, this, [replaceOffset] { replaceOffset(0); });
-    m_offset->setFocus();
-    m_offset->selectAll();
+    connect(m_frameNumber, &QDoubleSpinBox::valueChanged, this, updatePreview);
+    connect(m_frameNumber, &QDoubleSpinBox::valueChanged, this, &FootageOffsetDialog::offsetChanged);
+    connect(reset, &QPushButton::clicked, this, [this] {
+        m_frameNumber->setValue(m_baseNumber);
+        m_frameNumber->setFocus();
+        m_frameNumber->selectAll();
+    });
+    m_frameNumber->setFocus();
+    m_frameNumber->selectAll();
 }
 
 int FootageOffsetDialog::offset() const
 {
-    return m_offset->value();
+    return static_cast<int>(m_frameNumber->value() - m_baseNumber);
 }
 
 } // namespace atk::ui

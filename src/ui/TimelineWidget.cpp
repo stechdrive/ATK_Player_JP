@@ -31,6 +31,9 @@ constexpr int kLabelMargin = 52;
 /// vertically and can be read at a glance.
 constexpr int kWaveformHeight = 46;
 constexpr int kWaveformInsetTop = 6;
+constexpr int kTimeRulerTop = 2;
+constexpr int kTimeRulerGap = 2;
+constexpr double kMinPixelsPerFrameTick = 6.0;
 // A compact bookmark strip sits between the waveform and ruler. Three range
 // lanes fit here without painting over waveform peaks. Measured below the
 // waveform band, which compact mode drops.
@@ -180,12 +183,12 @@ void TimelineWidget::fitEntire()
 
 QSize TimelineWidget::sizeHint() const
 {
-    return { 800, 84 + waveformRect().height() };
+    return { 800, 84 + waveformBandHeight() };
 }
 
 QSize TimelineWidget::minimumSizeHint() const
 {
-    return { 240, 84 + waveformRect().height() };
+    return { 240, 84 + waveformBandHeight() };
 }
 
 void TimelineWidget::setCompact(bool compact)
@@ -217,10 +220,34 @@ void TimelineWidget::refreshWaveform()
     update(waveformRect());
 }
 
+double TimelineWidget::framePixelWidth() const
+{
+    const auto count = m_model ? m_model->viewport().visibleFrameCount() : 0;
+    return count > 1 ? double(std::max(0, trackRect().width() - 1)) / double(count - 1) : 0.0;
+}
+
+int TimelineWidget::waveformBandHeight() const
+{
+    // Keep the track and the picture stationary as the user zooms or audio loads.
+    return m_compact ? 0 : kWaveformHeight;
+}
+
+QRect TimelineWidget::timeRulerRect() const
+{
+    if (m_mediaDurationUs <= 0 || framePixelWidth() >= kMinPixelsPerFrameTick) return {};
+    const QRect track = trackRect();
+    return QRect(track.left(), kTimeRulerTop, track.width(), fontMetrics().height());
+}
+
 QRect TimelineWidget::waveformRect() const
 {
-    return QRect(rect().left() + kLabelMargin, rect().top() + kWaveformInsetTop,
-                 std::max(0, rect().width() - 2 * kLabelMargin), m_compact ? 0 : kWaveformHeight);
+    if (m_compact) return {};
+    const QRect track = trackRect();
+    QRect band(track.left(), kWaveformInsetTop, track.width(), waveformBandHeight());
+    // Reserve a whole line for the time labels only while they are shown.
+    const QRect ruler = timeRulerRect();
+    if (!ruler.isEmpty()) band.setTop(ruler.bottom() + 1 + kTimeRulerGap);
+    return band;
 }
 
 int64_t TimelineWidget::mediaTimeForX(int x) const
@@ -251,7 +278,7 @@ int64_t TimelineWidget::lastFrame() const
 
 QRect TimelineWidget::trackRect() const
 {
-    return rect().adjusted(kLabelMargin, kTrackInsetTop + waveformRect().height(), -kLabelMargin, -kTrackInsetBottom);
+    return rect().adjusted(kLabelMargin, kTrackInsetTop + waveformBandHeight(), -kLabelMargin, -kTrackInsetBottom);
 }
 
 int64_t TimelineWidget::timeRulerStepSeconds(double pixelsPerSecond)
@@ -395,12 +422,11 @@ void TimelineWidget::paintTrack(QPainter& painter)
 
     if (!m_model || m_model->viewport().visibleFrameCount() <= 1) return;
     const auto& viewport = m_model->viewport();
-    const double pixelsPerFrame = double(std::max(0, track.width() - 1))
-                                / double(viewport.visibleFrameCount() - 1);
+    const double pixelsPerFrame = framePixelWidth();
 
     // A subtle frame cell makes the displayed frame unambiguous at animation
     // review zoom levels without turning the ruler into a checkerboard.
-    if (pixelsPerFrame >= 6.0 && viewport.contains(displayFrame())) {
+    if (pixelsPerFrame >= kMinPixelsPerFrameTick && viewport.contains(displayFrame())) {
         const int x = xForFrame(displayFrame());
         const int cellWidth = std::max(1, static_cast<int>(std::llround(pixelsPerFrame)));
         painter.fillRect(QRect(x, track.top() + 1, cellWidth, track.height() - 2),
@@ -411,7 +437,7 @@ void TimelineWidget::paintTrack(QPainter& painter)
     int64_t labelStep = 1;
     if (pixelsPerFrame >= 18.0) {
         tickStep = labelStep = 1;
-    } else if (pixelsPerFrame >= 6.0) {
+    } else if (pixelsPerFrame >= kMinPixelsPerFrameTick) {
         tickStep = 1;
         labelStep = pixelsPerFrame >= 12.0 ? 5 : 10;
     } else {
@@ -430,7 +456,7 @@ void TimelineWidget::paintTrack(QPainter& painter)
         const bool major = frame % labelStep == 0;
         painter.drawLine(x, track.bottom() - (major ? 8 : 4), x, track.bottom() - 1);
         if (major) {
-            painter.drawText(QRect(x - 28, track.top() + 1, 56, 14),
+            painter.drawText(QRect(x - 28, track.top() + 1, 56, track.height() - 10),
                              Qt::AlignHCenter | Qt::AlignTop, QString::number(frame + 1));
         }
     }
@@ -906,16 +932,18 @@ void TimelineWidget::paintFrameLabels(QPainter& painter)
     // Time labels describe the viewport rather than the whole source. Their
     // pixel spacing is bounded, so zooming never turns the ruler into a wall
     // of text while still revealing finer time positions as the span narrows.
-    const double pixelsPerFrame = m_model && m_model->viewport().visibleFrameCount() > 1
-        ? double(track.width() - 1) / double(m_model->viewport().visibleFrameCount() - 1)
-        : 0.0;
-    if (m_mediaDurationUs > 0 && track.width() > 0 && pixelsPerFrame < 6.0) {
+    const QRect ruler = timeRulerRect();
+    if (!ruler.isEmpty()) {
+        const auto drawTime = [&](int x, int64_t us) {
+            const QRect label(x - 36, ruler.top(), 72, ruler.height());
+            painter.drawText(label, Qt::AlignCenter, rulerTime(us));
+        };
         const auto rate = m_model ? m_model->frameRate() : media::FrameRate{};
         if (rate.isValid()) {
             // Round times at their true places: the smallest step of a
             // stopwatch-like series that keeps labels ~80 px apart, so every
             // label differs and none sits between two seconds.
-            const double pixelsPerSecond = pixelsPerFrame * double(rate.numerator) / double(rate.denominator);
+            const double pixelsPerSecond = framePixelWidth() * double(rate.numerator) / double(rate.denominator);
             const int64_t stepSeconds = timeRulerStepSeconds(pixelsPerSecond);
             const auto& viewport = m_model->viewport();
             const auto secondsAt = [&](int64_t frame) {
@@ -928,15 +956,13 @@ void TimelineWidget::paintFrameLabels(QPainter& painter)
                     std::llround(double(s) * double(rate.numerator) / double(rate.denominator)));
                 const int x = xForFrame(std::clamp(frame, viewport.startFrame(), viewport.endFrame()));
                 if (x < 0) continue;
-                painter.drawText(QRect(x - 36, waveformRect().top(), 72, 14), Qt::AlignHCenter | Qt::AlignTop,
-                                 rulerTime(s * 1'000'000));
+                drawTime(x, s * 1'000'000);
             }
         } else {
             const int divisions = std::max(1, track.width() / 96);
             for (int i = 0; i <= divisions; ++i) {
                 const int x = track.left() + ((track.width() - 1) * i) / divisions;
-                painter.drawText(QRect(x - 36, waveformRect().top(), 72, 14),
-                                 Qt::AlignHCenter | Qt::AlignTop, rulerTime(mediaTimeForX(x)));
+                drawTime(x, mediaTimeForX(x));
             }
         }
     }

@@ -90,6 +90,7 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
     addHint(shortcut(CommandId::PreviousFrame) + QStringLiteral("  /  ") + shortcut(CommandId::NextFrame),
             tr("Step back or forward with one frame of audio"));
     addHint(shortcut(CommandId::ToggleFootageCounter), tr("Show or hide the footage counter"));
+    addHint(shortcut(CommandId::AdjustFootageOffset), tr("Set the current frame number on the counter"));
     addHint(shortcut(CommandId::Preferences), tr("Change language, audio and counter settings"));
     shortcuts->setColumnStretch(1, 1);
     layout->addLayout(shortcuts);

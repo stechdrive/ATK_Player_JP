@@ -14,10 +14,10 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QLabel>
 #include <QJsonObject>
-#include <QPushButton>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QSignalSpy>
@@ -242,9 +242,10 @@ void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
     };
     clickCounter(window.viewerB());
     QTRY_VERIFY_WITH_TIMEOUT(editor(), 1500);
-    auto* first = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageFirst"));
-    QVERIFY(first && first->isEnabled());
-    first->click();
+    auto* number = editor()->findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber"));
+    QVERIFY(number);
+    QCOMPARE(number->value(), double(indexB + 1));
+    number->setValue(1);
     QCOMPARE(editor()->offset(), -indexB);
     editor()->reject();
     QTRY_VERIFY(!editor());
@@ -259,9 +260,10 @@ void TestComparison::footageOffsetUsesClickedPaneWithoutMovingWipe()
     QSignalSpy moved(composite, &atk::ui::ComparisonCompositeWidget::wipePositionChanged);
     clickCounter(composite);
     QTRY_VERIFY_WITH_TIMEOUT(editor(), 1500);
-    first = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageFirst"));
-    QVERIFY(first);
-    first->click();
+    number = editor()->findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber"));
+    QVERIFY(number);
+    QCOMPARE(number->value(), 25.0);
+    number->setValue(1);
     QCOMPARE(editor()->offset(), -24);
     editor()->reject();
     QTRY_VERIFY(!editor());

@@ -810,6 +810,7 @@ void MainWindow::buildMenus()
     if (QAction* videoFullScreen = m_commands->action(CommandId::ToggleVideoFullScreen)) {
         videoFullScreen->setEnabled(false);
     }
+    m_commands->action(CommandId::AdjustFootageOffset)->setEnabled(false);
     m_commands->action(CommandId::CompareSideBySide)->setChecked(true);
     m_commands->action(CommandId::CompareSideBySide)->setEnabled(false);
     m_commands->action(CommandId::CompareStacked)->setEnabled(false);
@@ -1718,9 +1719,9 @@ void MainWindow::openFootageOffset(bool usePaneB)
     const bool fromB = usePaneB && m_compareLane;
     const auto& frame = fromB ? m_compareLane->presentedFrame() : m_playback->currentVideoFrame();
     const auto rate = fromB ? m_compareLane->metadata().frameRate : m_timeline->frameRate();
+    if (!frame.isValid() || frame.frameIndex < 0 || !rate.isValid()) return;
     QWidget* owner = isVideoFullScreen() ? static_cast<QWidget*>(m_videoFullscreenWindow) : this;
-    auto* dialog = new FootageOffsetDialog(m_settings->footageOverlay(),
-                                           frame.isValid() ? frame.frameIndex : -1, rate, owner);
+    auto* dialog = new FootageOffsetDialog(m_settings->footageOverlay(), frame.frameIndex, rate, owner);
     m_footageOffsetDialog = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &FootageOffsetDialog::offsetChanged, this, &MainWindow::refreshFootageCounter);
@@ -1989,6 +1990,7 @@ void MainWindow::updateTransportEnabled()
     const bool notErrored = m_playback->state() != playback::PlayerState::Error;
     const bool enabled = hasExtent && notErrored;
     m_frameNumberInput->setMediaAvailable(m_playback->hasMedia() && notErrored);
+    m_commands->action(CommandId::AdjustFootageOffset)->setEnabled(m_playback->hasMedia() && notErrored);
 
     if (QAction* action = m_commands->action(CommandId::ExportReview))
         action->setEnabled(m_playback->hasMedia() && !exportInProgress());

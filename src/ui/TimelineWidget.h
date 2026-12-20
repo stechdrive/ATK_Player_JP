@@ -160,6 +160,9 @@ protected:
 private:
     /// The horizontal strip the track occupies, inset for the frame labels.
     QRect trackRect() const;
+    double framePixelWidth() const;
+    int waveformBandHeight() const;
+    QRect timeRulerRect() const;
     QRect waveformRect() const;
 
     /// Media time at a horizontal position, for waveform lookup.

@@ -43,11 +43,16 @@ ATK Player JP は stechdrive による非公式の日本語改修版。原作と
 
 負数の符号は左右それぞれの先頭に付く。たとえばマイナス25コマは `-025 / -01+01`。この表示は全画面を含むビューアーだけに描く。タイムラインの位置、下部の既存タイムコード、プロジェクト内のコマ番号、音声、出力ファイルは変わらない。書き出しダイアログ側の焼き込み設定は別に使える。
 
-## jp.2 後の開発版でのオフセット調整
+## jp.2 後の開発版でのコマ番号指定と波形表示
 
-**Shift+F7** または尺カウンターのダブルクリックで、表示オフセットだけを調整できる。映像を止めて開き、「このコマを1コマ目に」（0始まりでは「このコマを0コマ目に」）を選ぶと、開いた絵が指定の番号になる。**Enter** で保存、**Esc** で破棄。設定は全素材に共通。描き込み中はダブルクリックを描画に使うため、キー操作を使う。
+**Shift+F** または尺カウンターのダブルクリックで、開いた絵に表示するコマ番号を指定できる。1始まりで頭を3コマ切ったカットなら、最初の絵で「4」を入力する。**Enter** で保存、**Esc** で破棄。「元の番号に戻す」でオフセットを0に戻せる。設定は全素材に共通。描き込み中はダブルクリックを描画に使うため、文字の編集を終えてキー操作を使う。
 
-この変更では Windows Debug と Release で `tst_commanddefinitions`、`tst_reviewui`、`tst_videofullscreen`、`tst_comparison`、`tst_annotationviewer` のみ差分ビルドと実行を行い、各5件合格。加えて Release の画面試験を表示倍率200%で実行し、HTML マニュアルの検査3件も合格。全体の再ビルド、全テスト、ポータブル版と ZIP の更新は次のまとめ作業に残している。以下は変更前の記録。
+タイムラインの経過時間と波形は別の行に表示する。時間の目盛りを表示する倍率でのみフォントの高さを確保し、拡大してコマ単位で見るときは波形に全高を使う。トラックの位置と全体の高さは変わらない。
+
+Windows Debug と Release で関連する `tst_commanddefinitions`、`tst_settings`、`tst_reviewui`、`tst_timelinewidgets`、`tst_videofullscreen`、`tst_comparison` を差分ビルドし、各6件合格。HTML マニュアルの検査3件も合格。全体の再ビルド、全テスト、ポータブル版と ZIP の更新は次のまとめ作業に残している。
+
+- 12,345コマ目を素材の53コマ目に合わせると、以前の設定にかかわらず1始まりのオフセットは `-12292` になり、24 fps の表示は `053 / 02+05` になる。全画面でのキー操作、A/B比較でのダブルクリック、非表示時の設定、リセット、メモ入力中のキー操作も検査した。
+- Qt のオフスクリーン画面で、120コマのテスト動画と20分の音声付き検証動画を使い、元の実装で文字と波形の重なりを再現した。修正後は Release の表示倍率100%、125%、150%、200%で、波形の上端が経過時間の文字より下にあることを画素単位で確認した。
 
 ## ポータブル版 0.6.1-jp.2 での再検証
 
@@ -121,4 +126,4 @@ ATK Player JP は stechdrive による非公式の日本語改修版。原作と
 
 更新前の記録は `build/local/` の `debug-jp-final.log`、`release-jp-final.log`、`installed-check/`、`check/report.txt`、`perf/`、`proof/` にテスト結果、試用MOVの往復照合、処理時間、画面の記録がある。ビルド成果物なので再ビルド時には差し替わる。
 
-Qt 6のLinguist Toolsと日本語訳を含む開発環境の用意は [BUILDING.md](BUILDING.md) を参照。翻訳を更新する際は `lupdate src -no-obsolete -locations none -target-language ja_JP -ts translations/atk_ja.ts` を実行し、追加訳を記入して再ビルドする。試用MOVを使う追加検証には `ATK_PROOF_MEDIA` と `ATK_PRIVATE_EXPORT_MEDIA` にその絶対パスを指定する。`ATK_PROOF_DIR` は保存先の既存フォルダー、`ATK_LONG_TEST_MEDIA` は90秒の検証用動画を指定する。
+Qt 6のLinguist Toolsと日本語訳を含む開発環境の用意は [BUILDING.md](BUILDING.md) を参照。翻訳を更新する際は `lupdate src -no-obsolete -locations none -target-language ja_JP -ts translations/atk_ja.ts` を実行し、追加訳を記入して再ビルドする。試用MOVを使う追加検証には `ATK_PROOF_MEDIA` と `ATK_PRIVATE_EXPORT_MEDIA` にその絶対パスを指定する。`ATK_PROOF_DIR` は保存先の既存フォルダー、`ATK_LONG_TEST_MEDIA` は音声付きの検証用動画を指定する。再生操作の試験には90秒の素材を使う。

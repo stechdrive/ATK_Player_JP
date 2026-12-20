@@ -467,10 +467,6 @@
             <translation>尺カウンター</translation>
         </message>
         <message>
-            <source>Adjust Footage Counter Offset...</source>
-            <translation>尺カウンターのオフセットを調整…</translation>
-        </message>
-        <message>
             <source>Media Information...</source>
             <translation>メディア情報…</translation>
         </message>
@@ -577,6 +573,10 @@
         <message>
             <source>Welcome to ATK Player JP</source>
             <translation>ATK Player JP へようこそ</translation>
+        </message>
+        <message>
+            <source>Set Frame Number for Counter...</source>
+            <translation>このフレームをNコマ目にする…</translation>
         </message>
         <message>
             <source>About ATK Player JP</source>
@@ -2521,28 +2521,17 @@ Kept once the project is saved.</source>
     <context>
         <name>atk::ui::FootageOffsetDialog</name>
         <message>
-            <source>Footage Counter Offset</source>
-            <translation>尺カウンターのオフセット</translation>
+            <source>Set Frame Number for Counter</source>
+            <translation>尺カウンターのコマ番号</translation>
         </message>
         <message>
-            <source>Display offset</source>
-            <translation>表示オフセット</translation>
+            <source>Set this frame to %1</source>
+            <extracomment>%1 is the editable frame number.</extracomment>
+            <translation>このフレームを%1コマ目に</translation>
         </message>
         <message>
-            <source> frames</source>
-            <translation> コマ</translation>
-        </message>
-        <message>
-            <source>Set this frame to 1</source>
-            <translation>このコマを1コマ目に</translation>
-        </message>
-        <message>
-            <source>Set this frame to 0</source>
-            <translation>このコマを0コマ目に</translation>
-        </message>
-        <message>
-            <source>Reset offset</source>
-            <translation>オフセットを0に戻す</translation>
+            <source>Restore original numbering</source>
+            <translation>元の番号に戻す</translation>
         </message>
         <message>
             <source>Applies to all clips. Only the displayed count changes.</source>
@@ -4880,6 +4869,10 @@ Shift+drag across the timeline to select several markers and move them together.
         <message>
             <source>Show or hide the footage counter</source>
             <translation>尺カウンターの表示を切り替える</translation>
+        </message>
+        <message>
+            <source>Set the current frame number on the counter</source>
+            <translation>このフレームを指定したコマ番号にする</translation>
         </message>
         <message>
             <source>Change language, audio and counter settings</source>

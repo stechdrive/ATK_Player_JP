@@ -2,6 +2,7 @@
 #include "media/MediaSource.h"
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
+#include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/FootageOffsetDialog.h"
@@ -9,6 +10,7 @@
 #include "ui/MainWindow.h"
 #include "ui/PreferencesDialog.h"
 #include "ui/Theme.h"
+#include "ui/TimelineWidget.h"
 #include "ui/ViewerWidget.h"
 #include "ui/WelcomeDialog.h"
 #include "ui/UserGuideWindow.h"
@@ -17,6 +19,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileInfo>
 #include <QLabel>
@@ -36,6 +39,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <limits>
 
 using namespace atk;
 
@@ -59,6 +63,9 @@ private slots:
     void guideChaptersAndLinks();
     void translatedUiAndPreferences();
     void portableCopyReopensMovedProject();
+    void waveformLeavesTimeRulerClear_data();
+    void waveformLeavesTimeRulerClear();
+    void assignSourceFrameNumber();
     void quickFootageOffset();
     void counterIsIndependentOfImageTransform();
     void counterFollowsDisplayedFrame_data();
@@ -425,6 +432,99 @@ void TestReviewUi::translatedUiAndPreferences()
              QStringLiteral("Footage Counter"));
 }
 
+void TestReviewUi::waveformLeavesTimeRulerClear_data()
+{
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<int>("width");
+    QTest::newRow("fixture") << QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv") << 640;
+    const auto sample = qEnvironmentVariable("ATK_LONG_TEST_MEDIA");
+    if (!sample.isEmpty()) QTest::newRow("long") << sample << 0;
+}
+
+void TestReviewUi::waveformLeavesTimeRulerClear()
+{
+    QFETCH(QString, file);
+    QFETCH(int, width);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::MainWindow window(dir.filePath(QStringLiteral("waveform.ini")));
+    window.resize(1280, 760);
+    window.show();
+    window.openMediaFile(file);
+    auto* playback = window.playbackController();
+    QTRY_VERIFY_WITH_TIMEOUT(playback->waveform().isComplete(), 10000);
+    QVERIFY(!playback->waveform().isEmpty());
+    auto* timeline = window.findChild<ui::TimelineWidget*>();
+    QVERIFY(timeline);
+    // At fit zoom even the short 120-frame fixture needs to show the time ruler.
+    if (width) timeline->setFixedWidth(width);
+    QCoreApplication::processEvents();
+    const auto size = timeline->sizeHint();
+    const auto badge = timeline->scrubFrameLabelRect();
+    QVERIFY(!badge.isEmpty());
+    capture(*timeline, width ? QStringLiteral("time-ruler-short") : QStringLiteral("time-ruler"));
+    const auto withAudio = timeline->grab().toImage();
+    timeline->setWaveform(nullptr);
+    const auto withoutAudio = timeline->grab().toImage();
+    QCOMPARE(timeline->sizeHint(), size);
+    QCOMPARE(timeline->scrubFrameLabelRect(), badge);
+
+    // All ink above the playhead badge with audio hidden is time text.
+    // Find its actual bottom at this font and scale. Even loud peaks must
+    // start below the last row, without hiding the waveform altogether.
+    int lastText = -1;
+    int firstPeak = withAudio.height();
+    const int limit = qFloor(badge.top() * withAudio.devicePixelRatio());
+    for (int y = 0; y < limit; ++y) {
+        for (int x = 0; x < withAudio.width(); ++x) {
+            if (withoutAudio.pixel(x, y) != ui::theme::panelBackground().rgb()) lastText = y;
+            if (withAudio.pixel(x, y) != withoutAudio.pixel(x, y)) firstPeak = qMin(firstPeak, y);
+        }
+    }
+    QVERIFY(lastText >= 0);
+    QVERIFY(firstPeak < limit);
+    QCOMPARE_GT(firstPeak, lastText);
+
+    timeline->setWaveform(&playback->waveform());
+    timeline->model()->setViewportRange(0, 47);
+    QCOMPARE(timeline->sizeHint(), size);
+    QCOMPARE(timeline->scrubFrameLabelRect(), badge);
+    timeline->setCompact(true);
+    const auto compact = timeline->grab().toImage();
+    timeline->setWaveform(nullptr);
+    QCOMPARE(timeline->grab().toImage(), compact);
+}
+
+void TestReviewUi::assignSourceFrameNumber()
+{
+    // The 12,345th picture in a check movie is frame 53 of the source.
+    // Previous adjustments must not be added to the new number.
+    ui::FootageOverlay options;
+    options.offset = 37;
+    ui::FootageOffsetDialog dialog(options, 12344, {24, 1}, nullptr);
+    auto* number = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber"));
+    auto* preview = dialog.findChild<QLabel*>(QStringLiteral("QuickFootagePreview"));
+    QVERIFY(number && preview);
+    QCOMPARE(number->value(), 12382.0);
+    number->setValue(53);
+    QCOMPARE(dialog.offset(), -12292);
+    QCOMPARE(preview->text(), QStringLiteral("053 / 02+05"));
+    number->setValue(4);
+    QCOMPARE(dialog.offset(), -12341);
+    QCOMPARE(preview->text(), QStringLiteral("004 / 00+04"));
+    number->setValue(-1);
+    QCOMPARE(preview->text(), QStringLiteral("-001 / -00+01"));
+
+    for (const auto offset : {std::numeric_limits<int>::min(), std::numeric_limits<int>::max()}) {
+        options.offset = offset;
+        ui::FootageOffsetDialog limit(options, 12344, {24, 1}, nullptr);
+        QCOMPARE(limit.offset(), offset);
+    }
+}
+
 void TestReviewUi::quickFootageOffset()
 {
     QTemporaryDir dir;
@@ -436,38 +536,40 @@ void TestReviewUi::quickFootageOffset()
     ui::MainWindow window(path);
     window.resize(1280, 760);
     window.show();
+    auto* action = window.findChild<QAction*>(QStringLiteral("view.adjustFootageOffset"));
+    QVERIFY(action && !action->isEnabled());
     window.openMediaFile(QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv"));
     auto* playback = window.playbackController();
     QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 0, 5000);
     playback->seekFrame(23);
     QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
-    auto* action = window.findChild<QAction*>(QStringLiteral("view.adjustFootageOffset"));
-    QVERIFY(action && action->text().contains(QStringLiteral("オフセット")));
-    QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Shift+F7")));
+    QVERIFY(action->isEnabled() && action->text().contains(QStringLiteral("Nコマ目")));
+    QCOMPARE(action->shortcut(), QKeySequence(QStringLiteral("Shift+F")));
     auto* viewer = window.viewerA();
     const auto image = viewer->grab().toImage();
     const auto picture = playback->currentVideoFrame();
     const auto saved = [&] { return ui::ApplicationSettings(path).footageOverlay(); };
     const auto editor = [&] { return window.findChild<ui::FootageOffsetDialog*>(); };
-    const auto spin = [&] { return editor()->findChild<QSpinBox*>(QStringLiteral("QuickFootageOffset")); };
-    const auto first = [&] { return editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageFirst")); };
+    const auto spin = [&] { return editor()->findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber")); };
 
     window.activateWindow();
     QTRY_VERIFY(window.isActiveWindow());
-    QTest::keyClick(&window, Qt::Key_F7, Qt::ShiftModifier);
+    QTest::keyClick(&window, Qt::Key_F, Qt::ShiftModifier);
     QTRY_VERIFY(editor());
     QTRY_VERIFY(spin() && spin()->hasFocus());
     auto* preview = editor()->findChild<QLabel*>(QStringLiteral("QuickFootagePreview"));
     QVERIFY(preview && preview->text() == QStringLiteral("024 / 01+00"));
-    QTest::keyClicks(spin(), "-8");
-    QCOMPARE(spin()->value(), -8);
-    QCOMPARE(preview->text(), QStringLiteral("016 / 00+16"));
+    QCOMPARE(spin()->value(), 24.0);
+    QTest::keyClicks(spin(), "53");
+    QCOMPARE(spin()->value(), 53.0);
+    QCOMPARE(editor()->offset(), 29);
+    QCOMPARE(preview->text(), QStringLiteral("053 / 02+05"));
     QVERIFY(viewer->grab().toImage() != image);
     QCOMPARE(saved().offset, 0);
     QTest::keyClick(spin(), Qt::Key_Up);
-    QCOMPARE(spin()->value(), -7);
+    QCOMPARE(spin()->value(), 54.0);
     QTest::keyClick(spin(), Qt::Key_Down);
-    QCOMPARE(spin()->value(), -8);
+    QCOMPARE(spin()->value(), 53.0);
     capture(*editor(), QStringLiteral("quick-offset"));
     QTest::keyClick(spin(), Qt::Key_Escape);
     QTRY_VERIFY(!editor());
@@ -477,9 +579,9 @@ void TestReviewUi::quickFootageOffset()
     const auto corner = viewer->transform().imageRect().intersected(viewer->rect()).bottomRight();
     QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, (corner - QPointF(26, 22)).toPoint());
     QTRY_VERIFY(editor());
-    QVERIFY(first() && first()->isEnabled());
-    first()->click();
-    QCOMPARE(spin()->value(), -23);
+    QTRY_VERIFY(spin() && spin()->hasFocus());
+    QTest::keyClicks(spin(), "1");
+    QCOMPARE(spin()->value(), 1.0);
     QCOMPARE(editor()->findChild<QLabel*>(QStringLiteral("QuickFootagePreview"))->text(),
              QStringLiteral("001 / 00+01"));
     QTest::keyClick(spin(), Qt::Key_Return);
@@ -497,13 +599,15 @@ void TestReviewUi::quickFootageOffset()
     auto* screen = viewer->window();
     QCOMPARE(screen->objectName(), QStringLiteral("VideoFullscreenWindow"));
     QTRY_COMPARE_WITH_TIMEOUT(QApplication::activeWindow(), screen, 1500);
-    QTest::keyClick(viewer, Qt::Key_F7, Qt::ShiftModifier);
+    QTest::keyClick(viewer, Qt::Key_F, Qt::ShiftModifier);
     QTRY_VERIFY(editor());
     QCOMPARE(editor()->parentWidget(), screen);
     auto* reset = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageReset"));
     QVERIFY(reset);
+    QCOMPARE(spin()->value(), 1.0);
     reset->click();
-    QCOMPARE(spin()->value(), 0);
+    QCOMPARE(spin()->value(), 24.0);
+    QCOMPARE(editor()->offset(), 0);
     QTest::keyClick(spin(), Qt::Key_Escape);
     QTRY_VERIFY(!editor());
     QVERIFY(window.isVideoFullScreen());
@@ -518,9 +622,36 @@ void TestReviewUi::quickFootageOffset()
     QTest::keyClicks(spin(), "12");
     QTest::keyClick(spin(), Qt::Key_Return);
     QTRY_VERIFY(!editor());
-    QCOMPARE(saved().offset, 12);
+    QCOMPARE(saved().offset, -12);
     QVERIFY(!saved().visible && !toggle->isChecked());
     QCOMPARE(playback->currentVideoFrame().frameIndex, 23);
+
+    // A neighbouring picture increments the assigned number and reset
+    // restores the media's numbering, even with the counter hidden.
+    playback->seekFrame(24);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 24, 5000);
+    action->trigger();
+    QTRY_VERIFY(editor());
+    QCOMPARE(spin()->value(), 13.0);
+    reset = editor()->findChild<QPushButton*>(QStringLiteral("QuickFootageReset"));
+    QVERIFY(reset);
+    reset->click();
+    QCOMPARE(spin()->value(), 25.0);
+    QTest::keyClick(spin(), Qt::Key_Return);
+    QTRY_VERIFY(!editor());
+    QCOMPARE(saved().offset, 0);
+
+    // Shift+F must still type a letter while entering review notes.
+    auto* notes = window.findChild<QToolButton*>(QStringLiteral("NotesToggleButton"));
+    auto* composer = window.findChild<QPlainTextEdit*>(QStringLiteral("NotesComposer"));
+    QVERIFY(notes && composer);
+    window.activateWindow();
+    notes->click();
+    composer->setFocus();
+    QTRY_VERIFY(composer->hasFocus());
+    QTest::keyClick(composer, Qt::Key_F, Qt::ShiftModifier);
+    QVERIFY(!editor());
+    QCOMPARE(composer->toPlainText().toUpper(), QStringLiteral("F"));
 }
 
 void TestReviewUi::counterIsIndependentOfImageTransform()
@@ -577,9 +708,9 @@ void TestReviewUi::counterIsIndependentOfImageTransform()
     options.visible = true;
     options.oneBased = false;
     ui::FootageOffsetDialog zero(options, 8, {24000, 1001}, &viewer);
-    auto* first = zero.findChild<QPushButton*>(QStringLiteral("QuickFootageFirst"));
-    QVERIFY(first && first->isEnabled());
-    first->click();
+    auto* number = zero.findChild<QDoubleSpinBox*>(QStringLiteral("QuickFootageNumber"));
+    QVERIFY(number);
+    number->setValue(0);
     QCOMPARE(zero.offset(), -8);
     QCOMPARE(zero.findChild<QLabel*>(QStringLiteral("QuickFootagePreview"))->text(),
              QStringLiteral("000 / 00+00"));

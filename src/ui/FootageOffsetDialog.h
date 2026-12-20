@@ -3,7 +3,7 @@
 #include "ui/FootageOverlay.h"
 #include <QDialog>
 
-class QSpinBox;
+class QDoubleSpinBox;
 
 namespace atk::ui {
 
@@ -18,7 +18,8 @@ signals:
     void offsetChanged();
 
 private:
-    QSpinBox* m_offset = nullptr;
+    const double m_baseNumber;
+    QDoubleSpinBox* m_frameNumber = nullptr;
 };
 
 } // namespace atk::ui
