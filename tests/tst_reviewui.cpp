@@ -4,11 +4,14 @@
 #include "project/ProjectSerializer.h"
 #include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
+#include "ui/BatchRenameDialog.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/ExportDialog.h"
 #include "ui/FootageMarkerDialog.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
 #include "ui/PreferencesDialog.h"
+#include "ui/ReviewLibraryPage.h"
 #include "ui/Theme.h"
 #include "ui/TimelineWidget.h"
 #include "ui/ViewerWidget.h"
@@ -32,9 +35,11 @@
 #include <QToolButton>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
@@ -61,6 +66,8 @@ private slots:
     void guideOpensBesidePlayer();
     void guideSearchAndNavigation();
     void guideChaptersAndLinks();
+    void renamePreviewUsesGuideExample();
+    void japaneseHoldAndFreezeOptions();
     void translatedUiAndPreferences();
     void portableCopyReopensMovedProject();
     void waveformLeavesTimeRulerClear_data();
@@ -87,6 +94,20 @@ void TestReviewUi::startupUsesJapanese()
     window.showStartScreen();
     QTRY_VERIFY(window.isShowingReviewLibrary());
     capture(window, QStringLiteral("library"));
+    // "Open" is an action in the library, but a status in the notes filter.
+    review::ReviewInfo entry;
+    entry.name = QStringLiteral("第2話 原撮");
+    entry.projectPath = dir.filePath(entry.name + QStringLiteral(".atkproj"));
+    entry.folder = dir.path();
+    window.reviewLibrary()->add(entry);
+    window.reviewLibraryPage()->refresh();
+    auto* open = window.findChild<QPushButton*>(QStringLiteral("ReviewRowOpen"));
+    auto* filter = window.findChild<QComboBox*>(QStringLiteral("NotesFilter"));
+    QVERIFY(open && filter);
+    QCOMPARE(open->text(), QStringLiteral("開く"));
+    QVERIFY(filter->findText(QStringLiteral("未解決")) >= 0);
+    QTRY_VERIFY(open->isVisible());
+    capture(window, QStringLiteral("library-open"));
     window.showWelcomeIfFirstRun();
     QTRY_VERIFY(window.findChild<ui::WelcomeDialog*>());
     auto* welcome = window.findChild<ui::WelcomeDialog*>();
@@ -314,7 +335,8 @@ void TestReviewUi::guideChaptersAndLinks()
         QStringLiteral("portable"), QStringLiteral("keys"), QStringLiteral("faq")};
     QCOMPARE(contents->count(), chapters.size());
     const QString text = reader->toPlainText();
-    for (const auto& word : {"1コマ音声", "0始まり", "23.976", "D3D11VA", "portable.flag",
+    for (const auto& word : {"音声スクラブ", "担当者リストで一括リネーム", "01_山田_葵.mov",
+                             "オニオンスキン", "描き込みをホールド", "0始まり", "23.976", "D3D11VA", "portable.flag",
                              "A/B比較", "Shift+F3", "stechdrive", "David Shepstone", "USER_GUIDE.md"})
         QVERIFY2(text.contains(QString::fromUtf8(word)), word);
     int last = -1;
@@ -324,6 +346,8 @@ void TestReviewUi::guideChaptersAndLinks()
         QCOMPARE(contents->currentRow(), i);
         const int y = reader->verticalScrollBar()->value();
         QVERIFY2(y > last, qPrintable(chapters.at(i)));
+        if (chapters.at(i) == QStringLiteral("rename") || chapters.at(i) == QStringLiteral("draw"))
+            capture(guide, QStringLiteral("guide-") + chapters.at(i));
         last = y;
     }
     for (int i = 0; i < contents->count(); ++i) {
@@ -359,6 +383,84 @@ void TestReviewUi::guideChaptersAndLinks()
     QTRY_VERIFY(!guide.isVisible());
 }
 
+void TestReviewUi::renamePreviewUsesGuideExample()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QFile csv(dir.filePath(QStringLiteral("担当者.csv")));
+    QVERIFY(csv.open(QIODevice::WriteOnly));
+    const auto entries = QStringLiteral("ID,Last Name,First Name\nC101,山田,葵\n").toUtf8();
+    QCOMPARE(csv.write(entries), entries.size());
+    csv.close();
+
+    const auto source = QStringLiteral("C101_walk.mov");
+    const auto expected = QStringLiteral("01_山田_葵");
+    QFile file(dir.filePath(source));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.close();
+    ui::BatchRenameDialog dialog({{QUuid::createUuid(), file.fileName(), source}},
+                                 QStringLiteral("原撮"), QStringLiteral("{order:02}_{last}_{first}"));
+    QVERIFY(dialog.loadRoster(csv.fileName()));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCOMPARE(dialog.windowTitle(), QStringLiteral("担当者リストで一括リネーム"));
+    auto* pattern = dialog.findChild<QLineEdit*>(QStringLiteral("BatchRenameTemplate"));
+    auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("BatchRenameTable"));
+    auto* apply = dialog.findChild<QPushButton*>(QStringLiteral("BatchRenameApply"));
+    auto* onDisk = dialog.findChild<QRadioButton*>(QStringLiteral("BatchRenameOnDisk"));
+    QVERIFY(pattern && table && apply && onDisk);
+    QCOMPARE(pattern->accessibleName(), QStringLiteral("名前のテンプレート"));
+    bool labelled = false;
+    for (auto* label : dialog.findChildren<QLabel*>())
+        if (label->buddy() == pattern && label->text() == pattern->accessibleName()) labelled = true;
+    QVERIFY(labelled);
+    QCOMPARE(table->horizontalHeaderItem(4)->text(), QStringLiteral("変更後の名前"));
+    QCOMPARE(table->item(0, 3)->text(), QStringLiteral("ID一致"));
+    QCOMPARE(table->item(0, 4)->text(), expected);
+    QCOMPARE(apply->text(), QStringLiteral("表示名を変更"));
+    QVERIFY(apply->isEnabled());
+    QVERIFY(!dialog.renameOnDisk());
+    QVERIFY(dialog.decisions().first().newPath.isEmpty());
+    capture(dialog, QStringLiteral("rename"));
+
+    // Switching to the file option only previews the new path. Don't run the rename.
+    onDisk->click();
+    QCOMPARE(apply->text(), QStringLiteral("ファイルをリネーム"));
+    QCOMPARE(QFileInfo(dialog.decisions().first().newPath).fileName(), expected + QStringLiteral(".mov"));
+    QVERIFY(file.exists());
+}
+
+void TestReviewUi::japaneseHoldAndFreezeOptions()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    exporter::ExportSpec spec;
+    spec.sourceA.metadata.resolution = QSize(1280, 720);
+    spec.sourceA.rangeEndFrame = 115;
+    spec.outputPath = QStringLiteral("原撮チェック.mp4");
+    spec.burnIns.annotations = true;
+    ui::ExportDialog dialog(spec);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    auto* mode = dialog.findChild<QComboBox*>(QStringLiteral("BurnInAfterNote"));
+    auto* frames = dialog.findChild<QSpinBox*>(QStringLiteral("BurnInAfterFrames"));
+    QVERIFY(mode && frames);
+    QCOMPARE(mode->currentText(), QStringLiteral("そのまま再生"));
+    mode->setCurrentText(QStringLiteral("描き込み・メモをホールド"));
+    QVERIFY(frames->isEnabled());
+    frames->setValue(2);
+    QCOMPARE(dialog.burnIns().annotationHoldFrames, 2);
+    QCOMPARE(dialog.burnIns().annotationFreezeFrames, 0);
+    capture(dialog, QStringLiteral("export-hold"));
+    mode->setCurrentText(QStringLiteral("映像をフリーズ"));
+    QCOMPARE(dialog.burnIns().annotationHoldFrames, 0);
+    QCOMPARE(dialog.burnIns().annotationFreezeFrames, 2);
+}
+
 void TestReviewUi::translatedUiAndPreferences()
 {
     QTemporaryDir dir;
@@ -380,7 +482,13 @@ void TestReviewUi::translatedUiAndPreferences()
         window.show();
         auto* action = window.findChild<QAction*>(QStringLiteral("view.footageCounter"));
         auto* settings = window.findChild<QAction*>(QStringLiteral("edit.preferences"));
-        QVERIFY(action && settings);
+        auto* rename = window.findChild<QAction*>(QStringLiteral("file.renameFromRoster"));
+        auto* onion = window.findChild<QAction*>(QStringLiteral("draw.ghosting"));
+        auto* hold = window.findChild<QAction*>(QStringLiteral("draw.holdDrawings"));
+        QVERIFY(action && settings && rename && onion && hold);
+        QCOMPARE(rename->text(), QStringLiteral("担当者リストで一括リネーム…"));
+        QCOMPARE(onion->text(), QStringLiteral("オニオンスキン"));
+        QCOMPARE(hold->text(), QStringLiteral("描き込みをホールド"));
         QCOMPARE(action->text(), QStringLiteral("尺カウンター"));
         QCOMPARE(settings->text(), QStringLiteral("環境設定…"));
         QCOMPARE(action->shortcut(), QKeySequence(Qt::Key_F7));
@@ -844,6 +952,13 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     QCOMPARE(requests.count(), 2);
     QVERIFY(!requests.last().at(1).toBool());
     QCOMPARE(requests.last().at(0).toLongLong(), playback->currentVideoFrame().ptsUs);
+    // The player can be reparented after styling. Both the localized "Fit"
+    // and the rate must still have room for their text, icon and menu arrow.
+    for (const auto& buttonName : {"TransportSpeedButton", "TransportZoomButton"}) {
+        const auto* button = window.findChild<QToolButton*>(QString::fromLatin1(buttonName));
+        QVERIFY(button);
+        QVERIFY2(button->width() >= button->sizeHint().width(), buttonName);
+    }
     capture(window, QStringLiteral("player-024"));
     auto* back = window.findChild<QAction*>(QStringLiteral("playback.stepBackFive"));
     auto* forward = window.findChild<QAction*>(QStringLiteral("playback.stepForwardFive"));

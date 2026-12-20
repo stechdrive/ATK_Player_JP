@@ -5,7 +5,7 @@
         <name>AbrReader</name>
         <message>
             <source>Unsupported Photoshop brush sub-version %1.</source>
-            <translation>Photoshopのブラシのサブバージョン %1 には対応していません。</translation>
+            <translation>この形式のPhotoshopブラシ（サブバージョン %1）には対応していません。</translation>
         </message>
         <message>
             <source>The file is empty or not a Photoshop brush set.</source>
@@ -17,11 +17,11 @@
         </message>
         <message>
             <source>This brush set only contains round brushes defined by settings, which have no tip image to import.</source>
-            <translation>このセットには設定値で作られた丸ブラシだけが含まれています。読み込めるブラシ先端の画像はありません。</translation>
+            <translation>このセットの丸ブラシには、読み込めるブラシ先端の画像がありません。</translation>
         </message>
         <message>
             <source>No brush tips could be read from this file.</source>
-            <translation>このファイルからブラシ先端を読み込めませんでした。</translation>
+            <translation>ブラシ先端の画像を読み込めませんでした。</translation>
         </message>
     </context>
     <context>
@@ -47,26 +47,26 @@
         </message>
         <message>
             <source>Out of memory preparing the audio reader.</source>
-            <translation>音声の読み込みを準備するためのメモリが不足しています。</translation>
+            <translation>メモリ不足のため、音声を読み込めません。</translation>
         </message>
         <message>
             <source>No decoder available for this audio codec.</source>
-            <translation>この音声形式のデコーダーが見つかりません。</translation>
+            <translation>この音声コーデックに対応するデコーダーがありません。</translation>
         </message>
     </context>
     <context>
         <name>BatchRename</name>
         <message>
             <source>Could not rename %1 (is it open in another program?).</source>
-            <translation>%1 の名前を変更できません。他のアプリで開いていないか確認してください。</translation>
+            <translation>%1 をリネームできません。他のアプリで開いていないか確認してください。</translation>
         </message>
         <message>
             <source>Could not rename to %1.</source>
-            <translation>%1 に名前を変更できませんでした。</translation>
+            <translation>%1 にリネームできませんでした。</translation>
         </message>
         <message>
             <source>Already has this name</source>
-            <translation>すでにこの名前です</translation>
+            <translation>現在と同じ名前です</translation>
         </message>
         <message>
             <source>The file is missing</source>
@@ -74,35 +74,35 @@
         </message>
         <message>
             <source>The new name is empty</source>
-            <translation>新しい名前が空です</translation>
+            <translation>変更後の名前が空です</translation>
         </message>
         <message>
             <source>Not allowed as a file name on every system</source>
-            <translation>一部の環境で使えないファイル名です</translation>
+            <translation>一部のOSで使えないファイル名です</translation>
         </message>
         <message>
             <source>The new name is too long</source>
-            <translation>新しい名前が長すぎます</translation>
+            <translation>変更後の名前が長すぎます</translation>
         </message>
         <message>
             <source>Another clip would get the same name</source>
-            <translation>他のクリップと同じ名前になります</translation>
+            <translation>ほかのクリップと名前が重複します</translation>
         </message>
         <message>
             <source>The plan has problems; nothing was renamed.</source>
-            <translation>変更内容に問題があるため、名前の変更を中止しました。</translation>
+            <translation>エラーがあるため、リネームを中止しました。</translation>
         </message>
         <message>
             <source>Could not write the rename journal in %1; nothing was renamed.</source>
-            <translation>%1 に変更履歴を書き込めなかったため、名前の変更を中止しました。</translation>
+            <translation>%1 にリネーム履歴を保存できなかったため、リネームを中止しました。</translation>
         </message>
         <message>
             <source>There is no finished rename to undo.</source>
-            <translation>元に戻せる名前の変更がありません。</translation>
+            <translation>元に戻せるリネーム履歴がありません。</translation>
         </message>
         <message>
             <source>The files have changed since the rename (%1), so it cannot be undone safely.</source>
-            <translation>名前を変更した後でファイルに変更があったため、安全に元に戻せません（%1）。</translation>
+            <translation>リネーム後にファイルが変更されたため、元に戻せません（%1）。</translation>
         </message>
         <message>
             <source>Nothing to recover.</source>
@@ -136,7 +136,7 @@
         </message>
         <message>
             <source>Rename Clips from Team List...</source>
-            <translation>名簿を使ってクリップ名を変更…</translation>
+            <translation>担当者リストで一括リネーム…</translation>
         </message>
         <message>
             <source>Open Media...</source>
@@ -164,7 +164,7 @@
         </message>
         <message>
             <source>Export Review...</source>
-            <translation>レビューを書き出す…</translation>
+            <translation>レビュー動画を書き出す…</translation>
         </message>
         <message>
             <source>Export Current Frame...</source>
@@ -184,11 +184,11 @@
         </message>
         <message>
             <source>Export Notes PDFs for Playlist...</source>
-            <translation>プレイリストのメモをPDFに一括書き出し…</translation>
+            <translation>メモをPDFに一括書き出し…</translation>
         </message>
         <message>
             <source>Close Source</source>
-            <translation>素材を閉じる</translation>
+            <translation>メディアを閉じる</translation>
         </message>
         <message>
             <source>Quit</source>
@@ -208,11 +208,11 @@
         </message>
         <message>
             <source>Copy Drawing or Frame</source>
-            <translation>描き込みまたはコマをコピー</translation>
+            <translation>描き込み・メモをコピー</translation>
         </message>
         <message>
             <source>Cut Drawing or Frame</source>
-            <translation>描き込みまたはコマを切り取り</translation>
+            <translation>描き込み・メモを切り取り</translation>
         </message>
         <message>
             <source>Paste to This Frame</source>
@@ -232,39 +232,39 @@
         </message>
         <message>
             <source>Tracing Paper</source>
-            <translation>トレース用紙</translation>
+            <translation>下絵を薄く表示</translation>
         </message>
         <message>
             <source>Ghost Drawings</source>
-            <translation>前後の描き込みを透かして表示</translation>
+            <translation>オニオンスキン</translation>
         </message>
         <message>
             <source>Hold Drawings</source>
-            <translation>描き込みを次のコマ以降も表示</translation>
+            <translation>描き込みをホールド</translation>
         </message>
         <message>
             <source>Add to Current Drawing</source>
-            <translation>現在の描き込みに追加</translation>
+            <translation>ホールド中の絵に描き足す</translation>
         </message>
         <message>
             <source>Add New Drawing</source>
-            <translation>新しい描き込みを作成</translation>
+            <translation>このコマから新しく描く</translation>
         </message>
         <message>
             <source>Don't Hold Drawings</source>
-            <translation>描き込みをこのコマだけに表示</translation>
+            <translation>ホールドしない</translation>
         </message>
         <message>
             <source>Drag Markers</source>
-            <translation>マーカーをドラッグして移動</translation>
+            <translation>メモと描き込みをドラッグで移動</translation>
         </message>
         <message>
             <source>Next Note or Drawing</source>
-            <translation>次のメモ・描き込み</translation>
+            <translation>次のメモ・描き込みへ</translation>
         </message>
         <message>
             <source>Previous Note or Drawing</source>
-            <translation>前のメモ・描き込み</translation>
+            <translation>前のメモ・描き込みへ</translation>
         </message>
         <message>
             <source>Play / Pause</source>
@@ -292,11 +292,11 @@
         </message>
         <message>
             <source>First Frame</source>
-            <translation>先頭のコマ</translation>
+            <translation>先頭のコマへ</translation>
         </message>
         <message>
             <source>Last Frame</source>
-            <translation>最後のコマ</translation>
+            <translation>最後のコマへ</translation>
         </message>
         <message>
             <source>Loop</source>
@@ -328,35 +328,35 @@
         </message>
         <message>
             <source>Slower</source>
-            <translation>再生を遅くする</translation>
+            <translation>再生速度を下げる</translation>
         </message>
         <message>
             <source>Faster</source>
-            <translation>再生を速くする</translation>
+            <translation>再生速度を上げる</translation>
         </message>
         <message>
             <source>Normal Speed</source>
-            <translation>標準速度</translation>
+            <translation>等速再生</translation>
         </message>
         <message>
             <source>Previous Playlist Item</source>
-            <translation>前のクリップ</translation>
+            <translation>前のクリップへ</translation>
         </message>
         <message>
             <source>Next Playlist Item</source>
-            <translation>次のクリップ</translation>
+            <translation>次のクリップへ</translation>
         </message>
         <message>
             <source>Remove Playlist Item</source>
-            <translation>プレイリストから削除</translation>
+            <translation>プレイリストから外す</translation>
         </message>
         <message>
             <source>Move Playlist Item Up</source>
-            <translation>プレイリストの項目を上へ移動</translation>
+            <translation>クリップを上へ移動</translation>
         </message>
         <message>
             <source>Move Playlist Item Down</source>
-            <translation>プレイリストの項目を下へ移動</translation>
+            <translation>クリップを下へ移動</translation>
         </message>
         <message>
             <source>Relink Media...</source>
@@ -388,11 +388,11 @@
         </message>
         <message>
             <source>Next Bookmark</source>
-            <translation>次のブックマーク</translation>
+            <translation>次のブックマークへ</translation>
         </message>
         <message>
             <source>Previous Bookmark</source>
-            <translation>前のブックマーク</translation>
+            <translation>前のブックマークへ</translation>
         </message>
         <message>
             <source>Delete Bookmark</source>
@@ -408,11 +408,11 @@
         </message>
         <message>
             <source>Audio Scrub</source>
-            <translation>ドラッグ中に音を鳴らす</translation>
+            <translation>音声スクラブ（ドラッグ時）</translation>
         </message>
         <message>
             <source>Frame-step Audio</source>
-            <translation>コマ送り・コマ戻しで1コマ分の音を鳴らす</translation>
+            <translation>コマ送り・コマ戻しの音声</translation>
         </message>
         <message>
             <source>Volume Up</source>
@@ -432,11 +432,11 @@
         </message>
         <message>
             <source>External Audio Offset -1 Frame</source>
-            <translation>外部音声のオフセットを1コマ減らす</translation>
+            <translation>外部音声のオフセット −1F</translation>
         </message>
         <message>
             <source>External Audio Offset +1 Frame</source>
-            <translation>外部音声のオフセットを1コマ増やす</translation>
+            <translation>外部音声のオフセット +1F</translation>
         </message>
         <message>
             <source>Reset External Audio Offset</source>
@@ -452,7 +452,7 @@
         </message>
         <message>
             <source>Viewer Fit</source>
-            <translation>ビューアーに合わせる</translation>
+            <translation>ビューアーにフィット</translation>
         </message>
         <message>
             <source>Viewer 100%</source>
@@ -512,7 +512,7 @@
         </message>
         <message>
             <source>Comparison Blend</source>
-            <translation>重ねて比較</translation>
+            <translation>ブレンドで比較</translation>
         </message>
         <message>
             <source>Comparison Difference</source>
@@ -520,11 +520,11 @@
         </message>
         <message>
             <source>B Offset -1 Frame</source>
-            <translation>Bのオフセットを1コマ減らす</translation>
+            <translation>Bのオフセット −1F</translation>
         </message>
         <message>
             <source>B Offset +1 Frame</source>
-            <translation>Bのオフセットを1コマ増やす</translation>
+            <translation>Bのオフセット +1F</translation>
         </message>
         <message>
             <source>Reset B Offset</source>
@@ -532,7 +532,7 @@
         </message>
         <message>
             <source>Sources Panel</source>
-            <translation>素材パネル</translation>
+            <translation>プレイリスト</translation>
         </message>
         <message>
             <source>Bookmarks Panel</source>
@@ -614,7 +614,7 @@
         <name>DecoderWorker</name>
         <message>
             <source>No media is open.</source>
-            <translation>メディアが開かれていません。</translation>
+            <translation>メディアを開いてください。</translation>
         </message>
     </context>
     <context>
@@ -633,7 +633,7 @@
         </message>
         <message>
             <source>Blend</source>
-            <translation>重ね合わせ</translation>
+            <translation>ブレンド</translation>
         </message>
         <message>
             <source>Difference</source>
@@ -644,15 +644,15 @@
         <name>ExportSpec</name>
         <message>
             <source>Source A is unavailable.</source>
-            <translation>素材Aを利用できません。</translation>
+            <translation>素材Aを読み込めません。</translation>
         </message>
         <message>
             <source>Source B is unavailable.</source>
-            <translation>素材Bを利用できません。</translation>
+            <translation>素材Bを読み込めません。</translation>
         </message>
         <message>
             <source>External Audio is unavailable.</source>
-            <translation>外部音声を利用できません。</translation>
+            <translation>外部音声を読み込めません。</translation>
         </message>
         <message>
             <source>Choose an output destination.</source>
@@ -668,7 +668,7 @@
         </message>
         <message>
             <source>Choose an image-sequence filename prefix.</source>
-            <translation>連番画像のファイル名の先頭に付ける文字列を指定してください。</translation>
+            <translation>連番のファイル名を指定してください。番号は自動で付きます。</translation>
         </message>
         <message>
             <source>The export cannot overwrite source media.</source>
@@ -676,7 +676,7 @@
         </message>
         <message>
             <source>The active review range is invalid.</source>
-            <translation>現在のレビュー範囲が無効です。</translation>
+            <translation>書き出し範囲が無効です。</translation>
         </message>
         <message>
             <source>The requested frames are outside Source A.</source>
@@ -688,7 +688,7 @@
         </message>
         <message>
             <source>No compatible H.264 encoder is available.</source>
-            <translation>使用できるH.264エンコーダーがありません。</translation>
+            <translation>利用できるH.264エンコーダーがありません。</translation>
         </message>
         <message>
             <source>Source A</source>
@@ -715,23 +715,23 @@
         </message>
         <message>
             <source>No compatible H.264 encoder is available.</source>
-            <translation>使用できるH.264エンコーダーがありません。</translation>
+            <translation>利用できるH.264エンコーダーがありません。</translation>
         </message>
         <message>
             <source>Unable to allocate the video encoder.</source>
-            <translation>映像エンコーダーを用意できません。</translation>
+            <translation>映像エンコーダーを準備できませんでした。</translation>
         </message>
         <message>
             <source>Unable to open H.264 encoder: %1</source>
-            <translation>H.264エンコーダーを開けません（%1）。</translation>
+            <translation>H.264エンコーダーを起動できませんでした（%1）。</translation>
         </message>
         <message>
             <source>Unable to allocate the AAC encoder.</source>
-            <translation>AACエンコーダーを用意できません。</translation>
+            <translation>AACエンコーダーを準備できませんでした。</translation>
         </message>
         <message>
             <source>Unable to open AAC encoder: %1</source>
-            <translation>AACエンコーダーを開けません（%1）。</translation>
+            <translation>AACエンコーダーを起動できませんでした（%1）。</translation>
         </message>
         <message>
             <source>Unable to create the temporary output file.</source>
@@ -743,7 +743,7 @@
         </message>
         <message>
             <source>Unable to mux MP4 packet: %1</source>
-            <translation>MP4のパケットを多重化できません（%1）。</translation>
+            <translation>映像・音声データをMP4にまとめる処理に失敗しました（%1）。</translation>
         </message>
         <message>
             <source>Unable to convert an export frame to yuv420p.</source>
@@ -778,15 +778,15 @@
         </message>
         <message>
             <source>The file has no video stream ATK Player can decode.</source>
-            <translation>ATK Playerでデコードできる映像が含まれていません。</translation>
+            <translation>ATK Playerで再生できる映像がありません。</translation>
         </message>
         <message>
             <source>Out of memory while preparing the decoder.</source>
-            <translation>デコーダーを準備するためのメモリが不足しています。</translation>
+            <translation>デコーダー用のメモリが不足しています。</translation>
         </message>
         <message>
             <source>No decoder available for this video codec.</source>
-            <translation>この映像形式のデコーダーが見つかりません。</translation>
+            <translation>この映像コーデックに対応するデコーダーがありません。</translation>
         </message>
         <message>
             <source>Out of memory allocating the video decoder.</source>
@@ -802,11 +802,11 @@
         </message>
         <message>
             <source>No decoder available for this audio codec.</source>
-            <translation>この音声形式のデコーダーが見つかりません。</translation>
+            <translation>この音声コーデックに対応するデコーダーがありません。</translation>
         </message>
         <message>
             <source>This FFmpeg build cannot read images.</source>
-            <translation>この構成のFFmpegでは画像を読み込めません。</translation>
+            <translation>お使いのFFmpegでは画像を読み込めません。</translation>
         </message>
         <message>
             <source>Could not open image: %1</source>
@@ -818,7 +818,7 @@
         </message>
         <message>
             <source>The image contains no picture ATK Player can decode.</source>
-            <translation>ATK Playerでデコードできる画像が含まれていません。</translation>
+            <translation>ATK Playerで表示できる画像がありません。</translation>
         </message>
         <message>
             <source>No decoder available for this image format.</source>
@@ -842,7 +842,7 @@
         </message>
         <message>
             <source>The image has no pixels.</source>
-            <translation>画像に画素データがありません。</translation>
+            <translation>画像にピクセルデータがありません。</translation>
         </message>
         <message>
             <source>Out of memory converting the image.</source>
@@ -850,11 +850,11 @@
         </message>
         <message>
             <source>Pixel format conversion produced no output.</source>
-            <translation>ピクセル形式を変換できませんでした。</translation>
+            <translation>ピクセルフォーマットを変換できませんでした。</translation>
         </message>
         <message>
             <source>The image sequence frame range is invalid.</source>
-            <translation>連番画像のコマ範囲が無効です。</translation>
+            <translation>連番画像の範囲が無効です。</translation>
         </message>
         <message>
             <source>No frames of the image sequence were found: %1</source>
@@ -862,7 +862,7 @@
         </message>
         <message>
             <source>No media is open.</source>
-            <translation>メディアが開かれていません。</translation>
+            <translation>メディアを開いてください。</translation>
         </message>
         <message>
             <source>Error reading media: %1</source>
@@ -882,11 +882,11 @@
         </message>
         <message>
             <source>Could not unpack the decoded video frame.</source>
-            <translation>デコードした映像の画素を展開できませんでした。</translation>
+            <translation>デコードしたフレームの画像データを展開できませんでした。</translation>
         </message>
         <message>
             <source>Could not create the pixel format converter.</source>
-            <translation>ピクセル形式の変換を準備できませんでした。</translation>
+            <translation>ピクセルフォーマットの変換を準備できませんでした。</translation>
         </message>
         <message>
             <source>Out of memory allocating a video frame.</source>
@@ -910,7 +910,7 @@
         </message>
         <message>
             <source>Decoder produced no video frame within the step limit.</source>
-            <translation>処理回数の上限までに映像フレームを取得できませんでした。</translation>
+            <translation>処理回数が上限に達し、映像フレームを取得できませんでした。</translation>
         </message>
         <message>
             <source>Seek failed: %1</source>
@@ -922,15 +922,15 @@
         </message>
         <message>
             <source>Frame %1 is past the end of the media.</source>
-            <translation>コマ %1 は素材の末尾を越えています。</translation>
+            <translation>フレーム番号 %1 は素材の範囲外です。</translation>
         </message>
         <message>
             <source>Could not reach frame %1 within the step limit.</source>
-            <translation>処理回数の上限までにコマ %1 に到達できませんでした。</translation>
+            <translation>処理回数が上限に達し、フレーム番号 %1 まで移動できませんでした。</translation>
         </message>
         <message>
             <source>Could not decode frame %1.</source>
-            <translation>コマ %1 をデコードできませんでした。</translation>
+            <translation>フレーム番号 %1 をデコードできませんでした。</translation>
         </message>
     </context>
     <context>
@@ -945,7 +945,7 @@
         </message>
         <message>
             <source>%1 missing</source>
-            <translation>抜け %1コマ</translation>
+            <translation>欠番 %1コマ</translation>
         </message>
         <message>
             <source>Still image</source>
@@ -1015,7 +1015,7 @@
         </message>
         <message>
             <source>A source has invalid footage markers.</source>
-            <translation>素材に不正な尺マーカーが含まれています。</translation>
+            <translation>尺マーカーのデータが無効です。</translation>
         </message>
         <message>
             <source>A source has invalid annotation data.</source>
@@ -1045,7 +1045,7 @@
         </message>
         <message>
             <source>Drawings, notes and burn-ins</source>
-            <translation>描き込み・メモ・焼き込み</translation>
+            <translation>焼き込み設定</translation>
         </message>
         <message>
             <source>Export</source>
@@ -1083,7 +1083,7 @@
         </message>
         <message>
             <source>The PDF did not come out right (it could not be read back).</source>
-            <translation>作成したPDFを読み直せませんでした。</translation>
+            <translation>保存したPDFを開いて確認できませんでした。</translation>
         </message>
         <message>
             <source>The PDF did not come out right (%1).</source>
@@ -1127,14 +1127,14 @@
         </message>
         <message>
             <source> Nothing was saved.</source>
-            <translation> 保存は行われませんでした。</translation>
+            <translation> 保存を中止しました。</translation>
         </message>
     </context>
     <context>
         <name>Roster</name>
         <message>
             <source>The list is empty.</source>
-            <translation>リストが空です。</translation>
+            <translation>担当者リストが空です。</translation>
         </message>
         <message>
             <source>Column %1</source>
@@ -1146,7 +1146,7 @@
         </message>
         <message>
             <source>The workbook has no readable first sheet.</source>
-            <translation>ブックの先頭シートを読み取れません。</translation>
+            <translation>Excelの最初のシートを読み込めませんでした。</translation>
         </message>
         <message>
             <source>The sheet could not be read: %1</source>
@@ -1170,7 +1170,7 @@
         </message>
         <message>
             <source>The file is too large to be a team list.</source>
-            <translation>名簿として読み込めるファイルサイズを超えています。</translation>
+            <translation>ファイルが大きすぎるため、担当者リストを読み込めません。</translation>
         </message>
         <message>
             <source>This file is a web page saved with an Excel name. Open it in Excel and use File &gt; Save As to save it as Excel Workbook (.xlsx) or CSV.</source>
@@ -1224,7 +1224,7 @@ Extract the entire folder to a writable location and start the player again.</so
         </message>
         <message>
             <source>Finalizing…</source>
-            <translation>書き出しを完了しています…</translation>
+            <translation>書き出しの最終処理中…</translation>
         </message>
         <message>
             <source>Unable to write PNG: %1</source>
@@ -1292,7 +1292,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Select: click a drawing or text to select it, drag to move it, Delete to remove it, double-click text to edit it</source>
-            <translation>描き込みや文字をクリックして選択、ドラッグで移動、Deleteで削除。文字はダブルクリックで編集できます。</translation>
+            <translation>描き込みやテキストをクリックして選択し、ドラッグで移動、Deleteで削除します。テキストはダブルクリックで編集できます。</translation>
         </message>
         <message>
             <source>Pencil</source>
@@ -1300,7 +1300,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Pencil: grainy, pressure sets width and darkness</source>
-            <translation>鉛筆はザラついた線を描きます。筆圧で太さと濃さが変わります。</translation>
+            <translation>鉛筆でざらついた線を描きます。筆圧で太さと濃さが変わります。</translation>
         </message>
         <message>
             <source>Pen</source>
@@ -1308,7 +1308,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Pen: smooth ink, pressure sets width</source>
-            <translation>ペンは滑らかな線を描きます。筆圧で太さが変わります。</translation>
+            <translation>ペンで滑らかな線を描きます。筆圧で太さが変わります。</translation>
         </message>
         <message>
             <source>Brush</source>
@@ -1316,7 +1316,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Brush: soft edge, pressure sets width and opacity</source>
-            <translation>ブラシは輪郭の柔らかい線を描きます。筆圧で太さと不透明度が変わります。</translation>
+            <translation>ブラシで輪郭の柔らかい線を描きます。筆圧で太さと不透明度が変わります。</translation>
         </message>
         <message>
             <source>Marker</source>
@@ -1324,7 +1324,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Marker: flat, even, translucent</source>
-            <translation>マーカーは均一な太さの半透明の線を描きます。</translation>
+            <translation>マーカーで太さが均一な半透明の線を描きます。</translation>
         </message>
         <message>
             <source>Custom</source>
@@ -1332,7 +1332,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Custom brush: paints with an imported brush tip (for example from a Photoshop .abr set)</source>
-            <translation>Photoshopのブラシセット（.abr）などから読み込んだブラシ先端で描きます。</translation>
+            <translation>Photoshopブラシ（.abr）などから読み込んだブラシ先端の画像を使って描きます。</translation>
         </message>
         <message>
             <source>Choose brush</source>
@@ -1348,7 +1348,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Erase area</source>
-            <translation>なぞった部分を消す</translation>
+            <translation>なぞった部分だけ消す</translation>
         </message>
         <message>
             <source>Erase stroke</source>
@@ -1356,7 +1356,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Erase area removes only the ink under the eraser; Erase stroke removes every stroke it touches</source>
-            <translation>「なぞった部分を消す」は消しゴムが通った部分だけを消し、「線ごと消す」は触れた線全体を消します。</translation>
+            <translation>［なぞった部分だけ消す］は線の一部を消せます。［線ごと消す］は触れた線を丸ごと消します。</translation>
         </message>
         <message>
             <source>Arrow</source>
@@ -1364,7 +1364,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Rect</source>
-            <translation>四角</translation>
+            <translation>長方形</translation>
         </message>
         <message>
             <source>Rectangle</source>
@@ -1376,7 +1376,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Line</source>
-            <translation>線</translation>
+            <translation>直線</translation>
         </message>
         <message>
             <source>Straight line</source>
@@ -1384,11 +1384,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Text</source>
-            <translation>文字</translation>
+            <translation>テキスト</translation>
         </message>
         <message>
             <source>Text: click to type at a point, or drag a box for text that wraps. Ctrl+Enter or click away to finish, Esc to cancel</source>
-            <translation>クリックで文字入力、ドラッグで折り返し用の枠を作成。Ctrl+Enterまたは枠外をクリックして確定、Escでキャンセルします。</translation>
+            <translation>クリックでテキストを入力します。ドラッグで枠を作ると、枠の幅で折り返します。Ctrl+Enterか枠外のクリックで確定、Escでキャンセルします。</translation>
         </message>
         <message>
             <source>Custom...</source>
@@ -1436,7 +1436,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Smooths shaky lines; higher values lag behind the pointer more</source>
-            <translation>線のブレを抑えます。値を上げるほど描画がペンの動きより遅れます。</translation>
+            <translation>線のブレを抑えます。値を上げるほどペンの動きに対して線が遅れて表示されます。</translation>
         </message>
         <message>
             <source>Stabiliser</source>
@@ -1444,15 +1444,15 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Trace</source>
-            <translation>トレース</translation>
+            <translation>下絵を薄く表示</translation>
         </message>
         <message>
             <source>Tracing paper: fade the picture so drawings stand out (T). The arrow sets how strong it is.</source>
-            <translation>映像を薄くして描き込みを見やすくします（T）。矢印から濃さを調整できます。</translation>
+            <translation>下絵を薄く表示（T）。元の映像に白を重ねて描き込みを見やすくします。横の矢印で白の濃さを調整できます。</translation>
         </message>
         <message>
             <source>Trace opacity</source>
-            <translation>トレース用紙の不透明度</translation>
+            <translation>白の不透明度</translation>
         </message>
         <message>
             <source>Off</source>
@@ -1460,15 +1460,15 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Ghost</source>
-            <translation>透かし</translation>
+            <translation>オニオンスキン</translation>
         </message>
         <message>
             <source>Ghost drawings from earlier frames (red) and later frames (green) (G). The arrow sets how many frames each way.</source>
-            <translation>前の描き込みを赤、後の描き込みを緑で透かして表示します（G）。矢印から前後のコマ数を設定できます。</translation>
+            <translation>オニオンスキン（G）。前のコマの描き込みを赤、後のコマの描き込みを緑で透かして表示します。横の矢印でコマ数を設定できます。</translation>
         </message>
         <message>
             <source>Ghost drawings</source>
-            <translation>描き込みの透かし表示</translation>
+            <translation>オニオンスキン</translation>
         </message>
         <message>
             <source>Frames before</source>
@@ -1484,15 +1484,15 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Ghost every drawing within that many frames</source>
-            <translation>指定したコマ数の範囲内にある描き込みをすべて透かして表示します。</translation>
+            <translation>指定したコマ数の範囲にある描き込みをすべて表示します。</translation>
         </message>
         <message>
             <source>Count drawn frames</source>
-            <translation>描き込みのあるコマ数で指定</translation>
+            <translation>描き込みのあるコマだけ数える</translation>
         </message>
         <message>
             <source>Ghost that many drawn frames each way, however far apart</source>
-            <translation>コマの間隔にかかわらず、描き込みのあるコマを前後に指定数だけ透かして表示します。</translation>
+            <translation>描き込みのないコマを飛ばし、前後それぞれ指定したコマ数だけ表示します。</translation>
         </message>
         <message>
             <source>Tint (red before, green after)</source>
@@ -1500,11 +1500,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Tracing paper on at %1% (T). The arrow sets how strong it is.</source>
-            <translation>トレース用紙の不透明度は%1%です（T）。矢印から調整できます。</translation>
+            <translation>下絵を薄く表示（T）。白の不透明度は%1%です。横の矢印で調整できます。</translation>
         </message>
         <message>
             <source>Ghost drawings from %1 frame(s) before (red) and %2 after (green) (G). The arrow sets how many.</source>
-            <translation>前%1コマを赤、後%2コマを緑で透かして表示します（G）。矢印からコマ数を設定できます。</translation>
+            <translation>オニオンスキン（G）。前%1コマ、後%2コマの描き込みを透かして表示します。横の矢印でコマ数と色分けを設定できます。</translation>
         </message>
         <message>
             <source>Choose a brush</source>
@@ -1520,7 +1520,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Choose brush (now: %1), or import Photoshop brushes (.abr)</source>
-            <translation>ブラシを選択（現在は%1）またはPhotoshopブラシ（.abr）を読み込みます。</translation>
+            <translation>現在のブラシは「%1」です。別のブラシを選ぶか、Photoshopブラシ（.abr）を読み込めます。</translation>
         </message>
         <message>
             <source>Import Photoshop brushes (.abr) for the Custom tool</source>
@@ -1551,7 +1551,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Select clips (Shift or Ctrl to pick several), then move them with the arrows, drag them, or type the number to move them to (or double-click a number). Sort reorders the whole playlist. Nothing changes until you apply.</source>
-            <translation>クリップを選択し、矢印、ドラッグ、移動先の番号入力で並べ替えます。ShiftまたはCtrlで複数選択できます。番号のダブルクリックでも編集できます。並べ替えはリスト全体が対象で、［適用］を押すまで反映されません。</translation>
+            <translation>クリップを選び、矢印ボタンかドラッグで移動します。ShiftやCtrlで複数選択できます。移動先の番号を入力するか、番号をダブルクリックしても移動できます。［並べ替え］はリスト全体が対象です。［適用］で確定します。</translation>
         </message>
         <message>
             <source>Sort by</source>
@@ -1567,11 +1567,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>File date (oldest first)</source>
-            <translation>ファイルの日時（古い順）</translation>
+            <translation>更新日時（古い順）</translation>
         </message>
         <message>
             <source>File date (newest first)</source>
-            <translation>ファイルの日時（新しい順）</translation>
+            <translation>更新日時（新しい順）</translation>
         </message>
         <message>
             <source>Length (shortest first)</source>
@@ -1583,11 +1583,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Category (grouped, in category order)</source>
-            <translation>カテゴリ（カテゴリの順にまとめる）</translation>
+            <translation>カテゴリ順</translation>
         </message>
         <message>
             <source>Review status (still to do first)</source>
-            <translation>レビュー状況（未確認を先に）</translation>
+            <translation>レビュー状況（未確認が先）</translation>
         </message>
         <message>
             <source>Reverse order</source>
@@ -1595,7 +1595,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Clips in playlist order</source>
-            <translation>プレイリスト順のクリップ</translation>
+            <translation>プレイリストの並び順</translation>
         </message>
         <message>
             <source>#</source>
@@ -1611,7 +1611,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>File date</source>
-            <translation>ファイルの日時</translation>
+            <translation>更新日時</translation>
         </message>
         <message>
             <source>Length</source>
@@ -1655,7 +1655,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Set for Selected</source>
-            <translation>選択項目に設定</translation>
+            <translation>選択したクリップに適用</translation>
         </message>
         <message>
             <source>File the selected clips under this category</source>
@@ -1667,7 +1667,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Make a category, such as a class section, a shot type or a priority</source>
-            <translation>クラス、カットの種類、優先度などのカテゴリを作成します。</translation>
+            <translation>カットの種類や優先度などでクリップを分類するためのカテゴリを作成します。</translation>
         </message>
         <message>
             <source>Rename…</source>
@@ -1706,11 +1706,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         <name>atk::ui::BatchNotesPdfDialog</name>
         <message>
             <source>Export Notes PDFs for Playlist</source>
-            <translation>プレイリストのメモをPDFに一括書き出し</translation>
+            <translation>メモをPDFに一括書き出し</translation>
         </message>
         <message>
             <source>Clips (one PDF each)</source>
-            <translation>クリップ（1本につき1つのPDF）</translation>
+            <translation>クリップ（1本ごとにPDFを作成）</translation>
         </message>
         <message>
             <source>Select All</source>
@@ -1742,7 +1742,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Paper</source>
-            <translation>用紙</translation>
+            <translation>用紙サイズ</translation>
         </message>
         <message>
             <source>Content</source>
@@ -1754,7 +1754,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Off: only the pictures with their drawings, each captioned with its frame and timecode. Frames with notes but no drawings are left out.</source>
-            <translation>オフにすると、描き込みのある絵にコマ番号とタイムコードを付けて出力します。メモだけのコマは除きます。</translation>
+            <translation>オフにすると、描き込みのあるコマだけをコマ番号・タイムコード付きで書き出します。メモだけのコマは含みません。</translation>
         </message>
         <message>
             <source>Include resolved notes</source>
@@ -1766,11 +1766,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
-            <translation>ビューアーのトレース用紙と同じように、描き込みの下の映像を薄くします。</translation>
+            <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
         </message>
         <message>
             <source>Tracing paper</source>
-            <translation>トレース用紙</translation>
+            <translation>下絵を薄く表示</translation>
         </message>
         <message>
             <source>Open the folder when it is done</source>
@@ -1782,11 +1782,11 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Export Notes PDFs to</source>
-            <translation>メモのPDFの書き出し先</translation>
+            <translation>PDFの保存先を選択</translation>
         </message>
         <message>
             <source>nothing to list</source>
-            <translation>項目なし</translation>
+            <translation>メモ・描き込みなし</translation>
         </message>
         <message numerus="yes">
             <source>%n frame(s)</source>
@@ -1801,7 +1801,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         <message numerus="yes">
             <source>%n PDF(s) will be saved, one per clip.</source>
             <translation>
-                <numerusform>クリップごとに1つ、合計%n件のPDFを保存します。</numerusform>
+                <numerusform>クリップごとにPDFを1つずつ、合計%n件保存します。</numerusform>
             </translation>
         </message>
     </context>
@@ -1809,15 +1809,15 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         <name>atk::ui::BatchRenameDialog</name>
         <message>
             <source>Sure (ID)</source>
-            <translation>確実（ID）</translation>
+            <translation>ID一致</translation>
         </message>
         <message>
             <source>Sure</source>
-            <translation>確実</translation>
+            <translation>有力候補</translation>
         </message>
         <message>
             <source>Likely</source>
-            <translation>有力</translation>
+            <translation>候補</translation>
         </message>
         <message>
             <source>Check</source>
@@ -1825,7 +1825,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>No match</source>
-            <translation>一致なし</translation>
+            <translation>候補なし</translation>
         </message>
         <message>
             <source>(none)</source>
@@ -1833,19 +1833,19 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Rename Clips from Team List</source>
-            <translation>名簿を使ってクリップ名を変更</translation>
+            <translation>担当者リストで一括リネーム</translation>
         </message>
         <message>
             <source>Team, class or staff list (CSV or Excel)</source>
-            <translation>チーム・クラス・スタッフの名簿（CSVまたはExcel）</translation>
+            <translation>担当者リスト（CSV・Excelなど）</translation>
         </message>
         <message>
             <source>No list chosen.</source>
-            <translation>名簿が選択されていません。</translation>
+            <translation>リスト未選択</translation>
         </message>
         <message>
             <source>Choose List…</source>
-            <translation>名簿を選択…</translation>
+            <translation>リストを選択…</translation>
         </message>
         <message>
             <source>First row has the column names</source>
@@ -1869,7 +1869,7 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Clips and the people they are matched to</source>
-            <translation>クリップと対応する担当者</translation>
+            <translation>クリップと担当者の照合結果</translation>
         </message>
         <message>
             <source>#</source>
@@ -1885,66 +1885,68 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         </message>
         <message>
             <source>Match</source>
-            <translation>一致度</translation>
+            <translation>照合結果</translation>
         </message>
         <message>
             <source>New name</source>
-            <translation>新しい名前</translation>
+            <translation>変更後の名前</translation>
         </message>
         <message>
             <source>Name pattern</source>
-            <translation>名前の書式</translation>
+            <translation>名前のテンプレート</translation>
         </message>
         <message>
             <source>Fill-ins: {last} {first} {full} {id} {order:02} {original} {review} {date} {col:Column name}. The file extension is kept.</source>
-            <translation>使用できる項目は {last} {first} {full} {id} {order:02} {original} {review} {date} {col:Column name} です。拡張子はそのまま残ります。</translation>
+            <translation>{last}（姓）　{first}（名）　{full}（氏名）　{id}（ID）　{order:02}（2桁の番号）
+{original}（元の名前）　{review}（レビュー名）　{date}（日付）　{col:Column name}（任意の列）
+拡張子は元のままです。</translation>
         </message>
         <message>
             <source>Rename the files on disk too (checked first, and can be undone).</source>
-            <translation>ディスク上のファイル名も変更します（事前に確認でき、元に戻せます）。</translation>
+            <translation>元ファイルもリネームする（実行前に確認でき、後から元に戻せます）</translation>
         </message>
         <message>
             <source>Put the review in team-list order (clips with no match go last)</source>
-            <translation>名簿の順に並べる（一致しないクリップは末尾へ）</translation>
+            <translation>担当者リスト順に並べ替える（担当者のいないクリップは末尾へ）</translation>
         </message>
         <message>
             <source>Undo Last Rename</source>
-            <translation>前回の名前変更を元に戻す</translation>
+            <translation>前回のリネームを元に戻す</translation>
         </message>
         <message>
             <source>Rename</source>
-            <translation>名前を変更</translation>
+            <translation>リネーム</translation>
         </message>
         <message>
             <source>Rename Files</source>
-            <translation>ファイル名を変更</translation>
+            <translation>ファイルをリネーム</translation>
         </message>
         <message numerus="yes">
             <source>Rename %n file(s) on disk?
 
 A record is kept in the folder so you can undo this later from this window.</source>
             <translation>
-                <numerusform>ディスク上の%n件のファイル名を変更しますか？
+                <numerusform>元ファイル%n件をリネームしますか？
 
-フォルダーに変更履歴が保存されるので、後からこの画面で元に戻せます。</numerusform>
+同じフォルダーに履歴が残るので、後からこの画面で元に戻せます。</numerusform>
             </translation>
         </message>
         <message>
             <source>No earlier rename in this folder to undo</source>
-            <translation>このフォルダーには元に戻せる名前の変更がありません。</translation>
+            <translation>このフォルダーには元に戻せるリネーム履歴がありません。</translation>
         </message>
         <message>
             <source>Put back the file names from the last rename in this folder</source>
-            <translation>このフォルダーで前回変更したファイル名を元に戻します。</translation>
+            <translation>このフォルダーで前回リネームしたファイルを元の名前に戻します。</translation>
         </message>
         <message>
             <source>Team List</source>
-            <translation>名簿</translation>
+            <translation>担当者リスト</translation>
         </message>
         <message>
             <source>The list could not be read:
 %1</source>
-            <translation>名簿を読み込めませんでした。
+            <translation>担当者リストを読み込めませんでした。
 %1</translation>
         </message>
         <message numerus="yes">
@@ -1961,15 +1963,15 @@ A record is kept in the folder so you can undo this later from this window.</sou
         </message>
         <message>
             <source>Choose the Team List</source>
-            <translation>名簿を選択</translation>
+            <translation>担当者リストを選択</translation>
         </message>
         <message>
             <source>Team lists (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv);;All Files (*)</source>
-            <translation>名簿 (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv);;すべてのファイル (*)</translation>
+            <translation>担当者リスト (*.csv *.xlsx *.xlsm *.xls *.txt *.tsv);;すべてのファイル (*)</translation>
         </message>
         <message>
             <source>(no match: keep as is)</source>
-            <translation>（一致なし・変更しない）</translation>
+            <translation>（割り当てなし・変更しない）</translation>
         </message>
         <message>
             <source>Chosen by you</source>
@@ -1977,11 +1979,11 @@ A record is kept in the folder so you can undo this later from this window.</sou
         </message>
         <message>
             <source>Second clip for %1</source>
-            <translation>%1 さんの2本目のクリップ</translation>
+            <translation>%1 さんの2本目</translation>
         </message>
         <message>
             <source>%1 already has another clip in this review. Each person gets one clip; pick them here to give this one their name instead.</source>
-            <translation>%1 さんにはすでに別のクリップが割り当てられています。1人につき1本です。こちらを割り当てるには、ここで担当者を選んでください。</translation>
+            <translation>%1 さんには別のクリップが割り当てられています。割り当ては1人1本です。こちらに変更するには、［担当者］列で選び直してください。</translation>
         </message>
         <message>
             <source>(unchanged)</source>
@@ -1989,59 +1991,59 @@ A record is kept in the folder so you can undo this later from this window.</sou
         </message>
         <message>
             <source>Image sequences keep their file names; only the shown name changes.</source>
-            <translation>連番画像は表示名だけを変更し、ファイル名を維持します。</translation>
+            <translation>連番画像は表示名だけ変わります。元のファイル名はそのままです。</translation>
         </message>
         <message>
             <source>Everyone on the list has a clip.</source>
-            <translation>名簿の全員にクリップが割り当てられています。</translation>
+            <translation>リストの全員にクリップが割り当てられています。</translation>
         </message>
         <message>
             <source>No clip found for: %1</source>
-            <translation>クリップが見つかりません（%1）。</translation>
+            <translation>クリップ未割り当て　%1</translation>
         </message>
         <message>
             <source>Choose a team list to match the clips to.</source>
-            <translation>クリップに対応付ける名簿を選んでください。</translation>
+            <translation>ファイル名と照合する担当者リストを選んでください。</translation>
         </message>
         <message>
             <source>No clip is matched to anyone yet. Pick people in the Person column.</source>
-            <translation>担当者が決まっていません。［担当者］列で選択してください。</translation>
+            <translation>担当者が未指定です。［担当者］列で選んでください。</translation>
         </message>
         <message>
             <source>Enter a pattern for the new names.</source>
-            <translation>新しい名前の書式を入力してください。</translation>
+            <translation>名前のテンプレートを入力してください。</translation>
         </message>
         <message numerus="yes">
             <source>%n file(s) cannot be renamed as shown. Change the pattern or the matches.</source>
             <translation>
-                <numerusform>表示どおりに名前を変更できないファイルが%n件あります。書式か担当者の対応を変更してください。</numerusform>
+                <numerusform>このままでは%n件のファイルをリネームできません。テンプレートか担当者の割り当てを変更してください。</numerusform>
             </translation>
         </message>
         <message numerus="yes">
             <source>%n file(s) will be renamed on disk.</source>
             <translation>
-                <numerusform>ディスク上の%n件のファイル名を変更します。</numerusform>
+                <numerusform>元ファイル%n件をリネームします。</numerusform>
             </translation>
         </message>
         <message numerus="yes">
             <source>%n clip(s) will be shown under new names. The files stay as they are.</source>
             <translation>
-                <numerusform>%n本のクリップの表示名を変更します。ファイル名はそのままです。</numerusform>
+                <numerusform>クリップ%n本の表示名だけを変更します。元のファイル名は変わりません。</numerusform>
             </translation>
         </message>
         <message numerus="yes">
             <source>%n image sequence(s) keep their file names.</source>
             <translation>
-                <numerusform>%n組の連番画像のファイル名はそのままです。</numerusform>
+                <numerusform>連番画像%n組のファイル名は変わりません。</numerusform>
             </translation>
         </message>
         <message>
             <source>Apply Names</source>
-            <translation>名前を適用</translation>
+            <translation>表示名を変更</translation>
         </message>
         <message>
             <source>Change display names only. The files are not changed.</source>
-            <translation>表示名だけを変更します。ファイル名は変わりません。</translation>
+            <translation>表示名だけを変更する（元のファイル名はそのまま）</translation>
         </message>
     </context>
     <context>
@@ -2074,7 +2076,7 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
         </message>
         <message>
             <source>Use Current Review Range</source>
-            <translation>現在のレビュー範囲を使用</translation>
+            <translation>現在の再生範囲を使う</translation>
         </message>
         <message>
             <source>Add Range Bookmark</source>
@@ -2150,7 +2152,7 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
         </message>
         <message>
             <source>Start must be before End (at least two frames).</source>
-            <translation>開始は終了より前にしてください（2コマ以上）。</translation>
+            <translation>終了コマは開始コマより後にしてください（2コマ以上）。</translation>
         </message>
     </context>
     <context>
@@ -2204,7 +2206,7 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
         </message>
         <message>
             <source>Drawings on their frames</source>
-            <translation>各コマの描き込み</translation>
+            <translation>描き込み</translation>
         </message>
         <message>
             <source>Frame notes</source>
@@ -2212,7 +2214,7 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
         </message>
         <message>
             <source>At each drawing or note:</source>
-            <translation>描き込み・メモがあるコマ</translation>
+            <translation>描き込み・メモの表示方法</translation>
         </message>
         <message>
             <source>Play through</source>
@@ -2220,19 +2222,19 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
         </message>
         <message>
             <source>Keep it on screen for</source>
-            <translation>表示し続ける長さ</translation>
+            <translation>描き込み・メモをホールド</translation>
         </message>
         <message>
             <source>Freeze the picture for</source>
-            <translation>静止させる長さ</translation>
+            <translation>映像をフリーズ</translation>
         </message>
         <message>
             <source>Play through: each drawing shows on its own frame only.
 Keep on screen: the drawing and note stay up while the video keeps playing.
 Freeze: the picture stops on the drawn frame, then plays on (the video gets longer).</source>
-            <translation>そのまま再生すると、描き込みは該当するコマだけに表示されます。
-表示し続けると、動画の再生中も描き込みとメモが残ります。
-静止させると、描き込みのあるコマで映像を止めてから再生を再開します。動画の尺は長くなります。</translation>
+            <translation>［そのまま再生］は指示を入れたコマだけに表示します。
+［描き込み・メモをホールド］は映像を進めながら、指示を表示する時間を指定したコマ数だけ延ばします。
+［映像をフリーズ］は指示のあるコマで映像を止めます。止めた分だけ動画の尺が長くなります。</translation>
         </message>
         <message>
             <source> frames</source>
@@ -2240,7 +2242,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Tracing paper:</source>
-            <translation>トレース用紙</translation>
+            <translation>下絵を薄く表示</translation>
         </message>
         <message>
             <source>Off</source>
@@ -2248,7 +2250,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Fade the picture under the drawings, as tracing paper does in the viewer</source>
-            <translation>ビューアーのトレース用紙と同じように、描き込みの下の映像を薄くします。</translation>
+            <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
         </message>
     </context>
     <context>
@@ -2331,7 +2333,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Blend</source>
-            <translation>重ね合わせ</translation>
+            <translation>ブレンド</translation>
         </message>
         <message>
             <source>Difference</source>
@@ -2355,7 +2357,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Positive values advance B later into its source timeline relative to A. Time is authoritative; frames use Source A's rational rate.</source>
-            <translation>正の値にすると、Aの同じ位置に対してBのより先のコマを表示します。時間を基準に、素材Aのフレームレートでコマ数を換算します。</translation>
+            <translation>+1Fにすると、Bの1コマ先の映像を表示します。コマ数はAのフレームレートで換算します。</translation>
         </message>
         <message>
             <source>AUDIO OFFSET</source>
@@ -2363,7 +2365,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Positive values advance External Audio later into its source timeline relative to A. Time is authoritative; frames use Source A's rational rate.</source>
-            <translation>正の値にすると、Aの同じ位置に対して外部音声のより先の部分を鳴らします。時間を基準に、素材Aのフレームレートでコマ数を換算します。</translation>
+            <translation>+1Fにすると、外部音声の1コマ先の音を鳴らします。コマ数はAのフレームレートで換算します。</translation>
         </message>
         <message>
             <source>Wipe position</source>
@@ -2371,7 +2373,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Blend amount</source>
-            <translation>重ねる割合</translation>
+            <translation>ブレンド率</translation>
         </message>
         <message>
             <source>A (No Audio)</source>
@@ -2397,11 +2399,11 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         <name>atk::ui::ExportDialog</name>
         <message>
             <source>Export Review</source>
-            <translation>レビューを書き出す</translation>
+            <translation>レビュー動画を書き出す</translation>
         </message>
         <message>
             <source>Single source</source>
-            <translation>単一素材</translation>
+            <translation>クリップ単体</translation>
         </message>
         <message>
             <source>Export Review Video</source>
@@ -2421,7 +2423,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Save to</source>
-            <translation>保存先</translation>
+            <translation>出力ファイル</translation>
         </message>
         <message>
             <source>Set Save Location…</source>
@@ -2429,7 +2431,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Choose a folder for this project's exports. It is remembered in the project, so you do not have to browse to it each time.</source>
-            <translation>このプロジェクトの書き出し先フォルダーを選びます。保存先はプロジェクトに記録され、毎回選ぶ必要はありません。</translation>
+            <translation>このプロジェクトで使う書き出し先を選びます。プロジェクトを保存すると、次回から同じフォルダーを使えます。</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -2441,7 +2443,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Project folder</source>
-            <translation>プロジェクトの保存先</translation>
+            <translation>標準の保存先</translation>
         </message>
         <message>
             <source>Format</source>
@@ -2457,19 +2459,19 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>No compatible H.264 encoder is available in this FFmpeg build.</source>
-            <translation>この構成のFFmpegでは使用できるH.264エンコーダーがありません。</translation>
+            <translation>お使いのFFmpegではH.264で書き出せません。</translation>
         </message>
         <message>
             <source>Drawings, notes and burn-ins</source>
-            <translation>描き込み・メモ・焼き込み</translation>
+            <translation>焼き込み設定</translation>
         </message>
         <message>
             <source>Remember these choices for this review</source>
-            <translation>このレビューの設定を記憶する</translation>
+            <translation>この設定をレビューに保存</translation>
         </message>
         <message>
             <source>Every export of this review or playlist starts from these choices, until another review or clip is opened. Saved with the project.</source>
-            <translation>別のレビューやクリップを開くまで、レビューとプレイリストの書き出しにこの設定を使います。設定はプロジェクトに保存されます。</translation>
+            <translation>レビューやプレイリストの書き出しにこの設定を使います。別のレビューやクリップを開くまで有効です。プロジェクトを保存すると設定も残ります。</translation>
         </message>
         <message>
             <source>Use Defaults</source>
@@ -2497,7 +2499,7 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         </message>
         <message>
             <source>Not set: exports go beside the project</source>
-            <translation>未設定（プロジェクトと同じ場所に書き出します）</translation>
+            <translation>プロジェクトと同じフォルダー</translation>
         </message>
         <message>
             <source>%1 (not found)</source>
@@ -2530,7 +2532,7 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Finishing…</source>
-            <translation>完了処理中…</translation>
+            <translation>書き出しの最終処理中…</translation>
         </message>
         <message numerus="yes">
             <source>About %n second(s) left</source>
@@ -2620,11 +2622,11 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>First frame in the visible review range. Playback is constrained to this range.</source>
-            <translation>レビュー範囲の先頭のコマです。この範囲内で再生します。</translation>
+            <translation>タイムラインに表示する最初のコマです。再生もこの範囲内に限られます。</translation>
         </message>
         <message>
             <source>Last frame in the visible review range. Playback is constrained to this range.</source>
-            <translation>レビュー範囲の最後のコマです。この範囲内で再生します。</translation>
+            <translation>タイムラインに表示する最後のコマです。再生もこの範囲内に限られます。</translation>
         </message>
         <message>
             <source>[ In</source>
@@ -2672,15 +2674,15 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Fit</source>
-            <translation>全体</translation>
+            <translation>フィット</translation>
         </message>
         <message>
             <source>Copy the selected drawing, or everything on this frame</source>
-            <translation>選択中の描き込み、またはこのコマの内容すべてをコピーします。</translation>
+            <translation>選択中の描き込みをコピーします。何も選んでいないときは、このコマの描き込みとメモをすべてコピーします。</translation>
         </message>
         <message>
             <source>Cut the selected drawing, or everything on this frame</source>
-            <translation>選択中の描き込み、またはこのコマの内容すべてを切り取ります。</translation>
+            <translation>選択中の描き込みを切り取ります。何も選んでいないときは、このコマの描き込みとメモをすべて切り取ります。</translation>
         </message>
         <message>
             <source>Paste copied drawings and notes onto this frame</source>
@@ -2704,11 +2706,11 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Fit %1</source>
-            <translation>全体 %1</translation>
+            <translation>フィット %1</translation>
         </message>
         <message>
             <source>Normal speed</source>
-            <translation>標準速度</translation>
+            <translation>等速再生</translation>
         </message>
         <message>
             <source>Playing at %1 (%2x), without sound</source>
@@ -2716,7 +2718,7 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>This drawing could not be added (frame limit reached).</source>
-            <translation>描き込みを追加できませんでした。1コマの上限に達しています。</translation>
+            <translation>このコマに追加できる描き込みの上限に達しました。</translation>
         </message>
         <message>
             <source>The note could not be added.</source>
@@ -2724,7 +2726,7 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Fit %1%</source>
-            <translation>全体 %1%</translation>
+            <translation>フィット %1%</translation>
         </message>
         <message>
             <source>Analyzing audio...</source>
@@ -2776,35 +2778,35 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Tracing paper %1%</source>
-            <translation>トレース用紙 %1%</translation>
+            <translation>下絵を薄く表示（白の不透明度 %1%）</translation>
         </message>
         <message>
             <source>Tracing paper off</source>
-            <translation>トレース用紙をオフにしました</translation>
+            <translation>［下絵を薄く表示］をオフにしました</translation>
         </message>
         <message>
             <source>Ghosting %1 frames back, %2 forward</source>
-            <translation>透かし表示　前%1コマ・後%2コマ</translation>
+            <translation>オニオンスキン　前%1コマ・後%2コマ</translation>
         </message>
         <message>
             <source>Ghosting off</source>
-            <translation>透かし表示をオフにしました</translation>
+            <translation>オニオンスキンをオフにしました</translation>
         </message>
         <message>
             <source>Drag markers on: drag a marker under the timeline to move that frame's notes and drawings; hold Ctrl to copy.</source>
-            <translation>マーカー移動がオンです。タイムライン下のマーカーをドラッグすると、そのコマのメモと描き込みが移動します。Ctrlを押しながらドラッグするとコピーできます。</translation>
+            <translation>タイムライン下のマーカーをドラッグすると、そのコマのメモと描き込みが移動します。Ctrl＋ドラッグでコピーできます。</translation>
         </message>
         <message>
             <source>Drag markers off</source>
-            <translation>マーカー移動をオフにしました</translation>
+            <translation>メモと描き込みのドラッグ移動をオフにしました</translation>
         </message>
         <message>
             <source>Audio scrubbing on</source>
-            <translation>ドラッグ中の音声をオンにしました</translation>
+            <translation>音声スクラブをオンにしました</translation>
         </message>
         <message>
             <source>Audio scrubbing off</source>
-            <translation>ドラッグ中の音声をオフにしました</translation>
+            <translation>音声スクラブをオフにしました</translation>
         </message>
         <message>
             <source>Frame-step audio on</source>
@@ -2856,7 +2858,7 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>End of comparison</source>
-            <translation>比較終了</translation>
+            <translation>比較範囲の末尾</translation>
         </message>
         <message>
             <source>End of playlist</source>
@@ -2903,7 +2905,7 @@ Kept once the project is saved.</source>
         <message numerus="yes">
             <source>%n frame(s) missing; they will hold the previous frame.</source>
             <translation>
-                <numerusform>%nコマ抜けています。抜けた部分は直前の絵を表示します。</numerusform>
+                <numerusform>欠番が%nコマあります。欠番の間は直前の絵を表示します。</numerusform>
             </translation>
         </message>
         <message>
@@ -2920,7 +2922,7 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Playback rate for %1:</source>
-            <translation>%1 の再生フレームレート</translation>
+            <translation>%1 のフレームレート</translation>
         </message>
         <message>
             <source>Untitled project</source>
@@ -2932,13 +2934,13 @@ Kept once the project is saved.</source>
         </message>
         <message>
             <source>Unfinished Rename</source>
-            <translation>名前の変更が未完了です</translation>
+            <translation>リネームが中断されました</translation>
         </message>
         <message>
             <source>A rename of clips in this folder did not finish (the computer may have shut down part way).
 
 Put the original file names back?</source>
-            <translation>このフォルダー内のクリップ名の変更が完了していません。途中でPCが終了した可能性があります。
+            <translation>このフォルダーにリネームが途中で止まったファイルがあります。処理中にPCが終了した可能性があります。
 
 元のファイル名に戻しますか？</translation>
         </message>
@@ -2950,7 +2952,7 @@ Put the original file names back?</source>
         </message>
         <message>
             <source>Rename Clips from Team List</source>
-            <translation>名簿を使ってクリップ名を変更</translation>
+            <translation>担当者リストで一括リネーム</translation>
         </message>
         <message>
             <source>Open a review, or add clips to the playlist, first.</source>
@@ -2958,35 +2960,35 @@ Put the original file names back?</source>
         </message>
         <message>
             <source>The last rename was undone.</source>
-            <translation>前回の名前変更を元に戻しました。</translation>
+            <translation>前回のリネームを元に戻しました。</translation>
         </message>
         <message>
             <source>Undo Rename</source>
-            <translation>名前の変更を元に戻す</translation>
+            <translation>リネームを元に戻す</translation>
         </message>
         <message>
             <source>Rename Clips</source>
-            <translation>クリップ名を変更</translation>
+            <translation>クリップをリネーム</translation>
         </message>
         <message>
             <source>Nothing was renamed.
 
 %1</source>
-            <translation>名前は変更されませんでした。
+            <translation>リネームしませんでした。
 
 %1</translation>
         </message>
         <message>
             <source>Files renamed. Undo is in the same window.</source>
-            <translation>ファイル名を変更しました。同じ画面で元に戻せます。</translation>
+            <translation>元ファイルをリネームしました。同じ画面で元に戻せます。</translation>
         </message>
         <message>
             <source>Some new names cannot be used; nothing was renamed.</source>
-            <translation>使用できない名前が含まれているため、変更を中止しました。</translation>
+            <translation>使えないファイル名が含まれているため、リネームを中止しました。</translation>
         </message>
         <message>
             <source>The rename record could not be read.</source>
-            <translation>名前の変更履歴を読み取れませんでした。</translation>
+            <translation>リネーム履歴を読み込めませんでした。</translation>
         </message>
         <message>
             <source>Open Review</source>
@@ -3048,7 +3050,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>In and out points on (frames %1 to %2). Click to turn them off and play the whole clip%3.</source>
-            <translation>イン点・アウト点が有効です（%1～%2コマ目）。クリックすると解除してクリップ全体を再生します%3。</translation>
+            <translation>イン点・アウト点が有効です（%1～%2コマ目）。クリックすると一時的に無効にしてクリップ全体を再生します%3。</translation>
         </message>
         <message>
             <source>In and out points off: the whole clip plays. Click to turn them back on (frames %1 to %2)%3.</source>
@@ -3150,7 +3152,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Export Review</source>
-            <translation>レビューを書き出す</translation>
+            <translation>レビュー動画を書き出す</translation>
         </message>
         <message>
             <source>Replace the existing file?
@@ -3220,7 +3222,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Export Review Notes</source>
-            <translation>レビューメモを書き出す</translation>
+            <translation>メモをPDFに書き出す</translation>
         </message>
         <message>
             <source>Exporting notes PDF</source>
@@ -3246,11 +3248,11 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>from %1</source>
-            <translation>%1 より</translation>
+            <translation>作成日時　%1</translation>
         </message>
         <message>
             <source>Export Notes PDFs for Playlist</source>
-            <translation>プレイリストのメモをPDFに一括書き出し</translation>
+            <translation>メモをPDFに一括書き出し</translation>
         </message>
         <message>
             <source>The playlist is empty.</source>
@@ -3298,7 +3300,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>%1: nothing to list</source>
-            <translation>%1 に出力する項目はありません</translation>
+            <translation>%1 には書き出せるメモや描き込みがありません</translation>
         </message>
         <message>
             <source>%1: the media cannot be read</source>
@@ -3338,7 +3340,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>A/B Comparison requires two available media sources.</source>
-            <translation>A/B比較には使用可能な素材が2つ必要です。</translation>
+            <translation>A/B比較には、再生できる素材が2つ必要です。</translation>
         </message>
         <message>
             <source>B
@@ -3382,15 +3384,15 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Drawings show on their own frame only</source>
-            <translation>描き込んだコマだけに表示します</translation>
+            <translation>ホールドをオフにしました。描き込んだコマだけに表示します</translation>
         </message>
         <message>
             <source>Holding drawings: drawing on a held frame adds to the held drawing</source>
-            <translation>描き込みを継続表示中のコマでは、表示中の絵に描き足します</translation>
+            <translation>ホールド中は、表示されている描き込みに描き足します</translation>
         </message>
         <message>
             <source>Holding drawings: drawing on a held frame starts a new drawing there</source>
-            <translation>描き込みを継続表示中のコマでは、そのコマから新しく描き始めます</translation>
+            <translation>ホールド中でも、描き始めたコマから新しい描き込みになります</translation>
         </message>
         <message>
             <source>No drawings on this clip.</source>
@@ -3474,7 +3476,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Nothing to %1 on this frame.</source>
-            <translation>このコマには%1対象がありません。</translation>
+            <translation>このコマには%1描き込みやメモがありません。</translation>
         </message>
         <message>
             <source>cut</source>
@@ -3502,11 +3504,11 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Nothing to paste. Copy a drawing, a note or a frame first.</source>
-            <translation>貼り付ける内容がありません。先に描き込み、メモ、コマのいずれかをコピーしてください。</translation>
+            <translation>貼り付ける内容がありません。先に描き込みかメモをコピーしてください。</translation>
         </message>
         <message>
             <source>The copied drawings and notes could not be pasted (frame limit reached).</source>
-            <translation>コマの上限に達したため、コピーした描き込みとメモを貼り付けられませんでした。</translation>
+            <translation>このコマに追加できる件数を超えるため、描き込みとメモを貼り付けられませんでした。</translation>
         </message>
         <message>
             <source>Pasted %1 onto frame %2.</source>
@@ -3514,7 +3516,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Frame %1's notes and drawings could not be %2 to frame %3 (frame limit reached).</source>
-            <translation>コマの上限に達したため、%1コマ目のメモと描き込みを%3コマ目に%2できませんでした。</translation>
+            <translation>1コマに追加できる件数を超えるため、%1コマ目のメモと描き込みを%3コマ目に%2できませんでした。</translation>
         </message>
         <message>
             <source>copied</source>
@@ -3534,7 +3536,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>The selected notes and drawings could not be %1 %2 frames (frame limit reached).</source>
-            <translation>コマの上限に達したため、選択したメモと描き込みを%2コマ分%1できませんでした。</translation>
+            <translation>1コマに追加できる件数を超えるため、選択したメモと描き込みを%2コマ分%1できませんでした。</translation>
         </message>
         <message>
             <source>1 frame's notes and drawings</source>
@@ -3554,11 +3556,11 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Could not open the replacement media: %1</source>
-            <translation>差し替え素材を開けませんでした：%1</translation>
+            <translation>差し替え用の素材を開けませんでした（%1）。</translation>
         </message>
         <message>
             <source>Clip display names changed. The files are unchanged.</source>
-            <translation>クリップの表示名を変更しました。ファイル名は変わりません。</translation>
+            <translation>クリップの表示名を変更しました。元のファイル名は変わりません。</translation>
         </message>
         <message>
             <source>Add footage marker</source>
@@ -3593,7 +3595,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Source:</source>
-            <translation>素材</translation>
+            <translation>ファイル名</translation>
         </message>
         <message>
             <source>Type:</source>
@@ -3605,11 +3607,11 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Normal Size:</source>
-            <translation>元のサイズ</translation>
+            <translation>元の解像度</translation>
         </message>
         <message>
             <source>Current Size:</source>
-            <translation>現在のサイズ</translation>
+            <translation>表示サイズ</translation>
         </message>
         <message>
             <source>VIDEO</source>
@@ -3629,7 +3631,7 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Pixel Format:</source>
-            <translation>ピクセル形式</translation>
+            <translation>ピクセルフォーマット</translation>
         </message>
         <message>
             <source>AUDIO</source>
@@ -3637,11 +3639,11 @@ Remove the review from the library?</source>
         </message>
         <message>
             <source>Channels:</source>
-            <translation>チャンネル</translation>
+            <translation>チャンネル数</translation>
         </message>
         <message>
             <source>Sample Rate:</source>
-            <translation>サンプリング周波数</translation>
+            <translation>サンプルレート</translation>
         </message>
         <message>
             <source>Copy Info</source>
@@ -3658,7 +3660,7 @@ Remove the review from the library?</source>
         <message numerus="yes">
             <source>Image sequence (%n missing)</source>
             <translation>
-                <numerusform>連番画像（%nコマ抜け）</numerusform>
+                <numerusform>連番画像（欠番%nコマ）</numerusform>
             </translation>
         </message>
         <message>
@@ -3703,23 +3705,23 @@ Channels: %11
 Sample Rate: %12</source>
             <translation>ATK Player JP メディア情報
 
-ファイル：%1
-種類：%2
-長さ：%3
-元のサイズ：%4
-表示サイズ：%5
+ファイル名　%1
+種類　%2
+尺　%3
+元の解像度　%4
+表示サイズ　%5
 
 映像
-コーデック：%6
-総コマ数：%7
-フレームレート：%8
-ピクセル形式：%9
-デコーダー：%13
+コーデック　%6
+総コマ数　%7
+フレームレート　%8
+ピクセルフォーマット　%9
+デコーダー　%13
 
 音声
-コーデック：%10
-チャンネル数：%11
-サンプルレート：%12</translation>
+コーデック　%10
+チャンネル数　%11
+サンプルレート　%12</translation>
         </message>
     </context>
     <context>
@@ -3730,7 +3732,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Choose a folder of clips. Each clip you tick becomes an item in the review, in the order shown; drag to change it. Notes and drawings are saved in a project file in that folder.</source>
-            <translation>クリップのフォルダーを選んでください。チェックしたクリップが表示順に追加されます。ドラッグで並べ替えられます。メモと描き込みは同じフォルダー内のプロジェクトファイルに保存されます。</translation>
+            <translation>クリップが入ったフォルダーを選びます。チェックしたクリップが上から順に追加されます。ドラッグで並べ替えられます。メモと描き込みは同じフォルダーのプロジェクトファイルに保存されます。</translation>
         </message>
         <message>
             <source>Folder</source>
@@ -3738,7 +3740,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Folder of clips</source>
-            <translation>クリップのフォルダー</translation>
+            <translation>クリップのあるフォルダー</translation>
         </message>
         <message>
             <source>Browse…</source>
@@ -3778,7 +3780,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Choose the Folder of Clips</source>
-            <translation>クリップのフォルダーを選択</translation>
+            <translation>クリップのあるフォルダーを選択</translation>
         </message>
         <message>
             <source>Choose the folder that holds the clips.</source>
@@ -3847,7 +3849,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Show all notes, only this frame's, or only open or resolved notes</source>
-            <translation>すべてのメモ、このコマのメモ、未解決、解決済みのいずれかに絞り込みます。</translation>
+            <translation>現在のコマのメモだけを表示したり、未解決・解決済みで絞り込んだりできます。</translation>
         </message>
         <message>
             <source>Notes on this clip</source>
@@ -3859,7 +3861,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Search notes and authors</source>
-            <translation>メモと投稿者を検索</translation>
+            <translation>メモの本文や記入者名で検索</translation>
         </message>
         <message>
             <source>Notes</source>
@@ -3879,11 +3881,11 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Posting as</source>
-            <translation>投稿者</translation>
+            <translation>記入者</translation>
         </message>
         <message>
             <source>Reviewer name</source>
-            <translation>レビュー担当者名</translation>
+            <translation>メモの記入者名</translation>
         </message>
         <message>
             <source>Your name</source>
@@ -3895,7 +3897,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Save a Review Notes PDF: each drawn or noted frame with its notes</source>
-            <translation>描き込みやメモがあるコマとそのメモをPDFに保存します。</translation>
+            <translation>描き込みやメモのあるコマを、メモと一緒にPDFに書き出します。</translation>
         </message>
         <message>
             <source>Export Video…</source>
@@ -3903,7 +3905,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Save an MP4 with the drawings and notes burned in on their frames</source>
-            <translation>各コマに描き込みとメモを焼き込んだMP4を保存します。</translation>
+            <translation>各コマに描き込みとメモを焼き込んで、MP4で書き出します。</translation>
         </message>
         <message>
             <source>Sorted by frame. Click for newest first.</source>
@@ -4028,11 +4030,11 @@ Write one below…</source>
         </message>
         <message>
             <source>Audio Scrub</source>
-            <translation>ドラッグ中に音を鳴らす</translation>
+            <translation>音声スクラブ（ドラッグ時）</translation>
         </message>
         <message>
             <source>Frame-Step Audio</source>
-            <translation>コマ送り・コマ戻しで1コマ分の音を鳴らす</translation>
+            <translation>コマ送り・コマ戻しの音声</translation>
         </message>
         <message>
             <source>Snap to Bookmarks</source>
@@ -4056,7 +4058,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Apply to images added from now on. Existing sources keep their own duration and rate (Sources panel → Frame Rate...), so saved bookmarks stay valid.</source>
-            <translation>今後追加する画像に適用します。既存の素材はブックマークの位置を保つため、現在の尺とフレームレートを維持します。個別の変更は素材パネルの［フレームレート］から行えます。</translation>
+            <translation>新しく追加する画像に適用します。追加済みの画像はブックマークの位置がずれないように、尺とフレームレートを維持します。個別に変更するには、プレイリストで右クリックして［フレームレート］を選びます。</translation>
         </message>
         <message>
             <source>Review</source>
@@ -4064,7 +4066,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Show frame number / seconds + frames</source>
-            <translation>通しコマ数／秒＋コマを表示する</translation>
+            <translation>尺カウンターを表示（コマ数／秒＋コマ）</translation>
         </message>
         <message>
             <source>Start at 1</source>
@@ -4112,7 +4114,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Loopback port</source>
-            <translation>ループバックポート</translation>
+            <translation>ポート番号</translation>
         </message>
         <message>
             <source>Status</source>
@@ -4144,7 +4146,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Clear</source>
-            <translation>クリア</translation>
+            <translation>割り当てを解除</translation>
         </message>
         <message>
             <source>Reset Selected</source>
@@ -4188,7 +4190,7 @@ Write one below…</source>
         </message>
         <message>
             <source>At 24 fps, frame 24 reads 024 / 01+00. The display offset applies before the first footage marker or when there are no markers. F starts a new cut at 1 or 0.</source>
-            <translation>24 fps の24コマ目は 024 / 01+00 です。表示オフセットは、最初の尺マーカーより前と、尺マーカーがない素材に適用されます。F で追加する尺マーカーは、開始番号の設定に応じて1または0から始まります。</translation>
+            <translation>24 fps、1始まりの場合、24コマ目は 024 / 01+00 です。表示オフセットは最初の尺マーカーより前と、マーカーのない素材に適用されます。F で付けた尺マーカーは、開始番号に応じて1または0から数えます。</translation>
         </message>
         <message>
             <source>Preview (frame 24 at 24 fps)</source>
@@ -4247,7 +4249,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Rename clips from a team list</source>
-            <translation>名簿を使ってクリップ名を変更</translation>
+            <translation>担当者リストで一括リネーム</translation>
         </message>
         <message>
             <source>Show the clip's folder</source>
@@ -4255,7 +4257,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Open the folder holding the clip in the viewer, with the clip selected</source>
-            <translation>表示中のクリップを選択した状態で、保存先フォルダーを開きます。</translation>
+            <translation>現在のクリップを選択した状態で、元ファイルのフォルダーを開きます。</translation>
         </message>
         <message>
             <source>Open Folder</source>
@@ -4310,7 +4312,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Make a review from a folder of clips</source>
-            <translation>クリップのフォルダーからレビューを作成</translation>
+            <translation>クリップのあるフォルダーからレビューを作成</translation>
         </message>
         <message>
             <source>Search reviews</source>
@@ -4356,7 +4358,7 @@ Already have review projects? Click Add Existing to list them.</source>
         </message>
         <message>
             <source>opened %1</source>
-            <translation>最終表示 %1</translation>
+            <translation>最後に開いた日　%1</translation>
         </message>
         <message>
             <source>Unstar</source>
@@ -4372,7 +4374,7 @@ Already have review projects? Click Add Existing to list them.</source>
         </message>
         <message>
             <source>Open</source>
-            <translation>未解決</translation>
+            <translation>開く</translation>
         </message>
         <message>
             <source>Show Folder</source>
@@ -4431,7 +4433,7 @@ The clips and the review's project file stay where they are; you can open the pr
         </message>
         <message>
             <source>Paper</source>
-            <translation>用紙</translation>
+            <translation>用紙サイズ</translation>
         </message>
         <message>
             <source>Content</source>
@@ -4443,7 +4445,7 @@ The clips and the review's project file stay where they are; you can open the pr
         </message>
         <message>
             <source>Off: only the pictures with their drawings, each captioned with its frame and timecode. Frames with notes but no drawings are left out.</source>
-            <translation>オフにすると、描き込みのある絵にコマ番号とタイムコードを付けて出力します。メモだけのコマは除きます。</translation>
+            <translation>オフにすると、描き込みのあるコマだけをコマ番号・タイムコード付きで書き出します。メモだけのコマは含みません。</translation>
         </message>
         <message>
             <source>Include resolved notes</source>
@@ -4455,11 +4457,11 @@ The clips and the review's project file stay where they are; you can open the pr
         </message>
         <message>
             <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
-            <translation>ビューアーのトレース用紙と同じように、描き込みの下の映像を薄くします。</translation>
+            <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
         </message>
         <message>
             <source>Tracing paper</source>
-            <translation>トレース用紙</translation>
+            <translation>下絵を薄く表示</translation>
         </message>
         <message>
             <source>Open the PDF when it is done</source>
@@ -4471,7 +4473,7 @@ The clips and the review's project file stay where they are; you can open the pr
         </message>
         <message>
             <source>Export Review Notes</source>
-            <translation>レビューメモを書き出す</translation>
+            <translation>メモをPDFに書き出す</translation>
         </message>
         <message>
             <source>PDF Document (*.pdf)</source>
@@ -4488,7 +4490,7 @@ The clips and the review's project file stay where they are; you can open the pr
         <message numerus="yes">
             <source>%n frame(s) will be listed.</source>
             <translation>
-                <numerusform>%nコマを掲載します。</numerusform>
+                <numerusform>%nコマを書き出します。</numerusform>
             </translation>
         </message>
     </context>
@@ -4520,19 +4522,19 @@ The clips and the review's project file stay where they are; you can open the pr
         </message>
         <message>
             <source>Remove selected playlist item</source>
-            <translation>選択した項目をプレイリストから削除</translation>
+            <translation>選択したクリップをプレイリストから外す</translation>
         </message>
         <message>
             <source>Move selected item up</source>
-            <translation>選択した項目を上へ移動</translation>
+            <translation>選択したクリップを上へ移動</translation>
         </message>
         <message>
             <source>Move selected item down</source>
-            <translation>選択した項目を下へ移動</translation>
+            <translation>選択したクリップを下へ移動</translation>
         </message>
         <message>
             <source>Arrange the playlist: move several clips at once, sort by name, date or length, and file clips under categories</source>
-            <translation>複数クリップの移動、名前・日時・尺での並べ替え、カテゴリへの分類ができます。</translation>
+            <translation>クリップをまとめて移動したり、名前・更新日時・尺で並べ替えたり、カテゴリに分けたりできます。</translation>
         </message>
         <message>
             <source>No clips in playlist.
@@ -4570,7 +4572,7 @@ Drop clips here, or click + to add media.</source>
         </message>
         <message>
             <source>Remove</source>
-            <translation>削除</translation>
+            <translation>プレイリストから外す</translation>
         </message>
         <message>
             <source>New Category</source>
@@ -4586,7 +4588,7 @@ Drop clips here, or click + to add media.</source>
         </message>
         <message>
             <source>Probing…</source>
-            <translation>調べています…</translation>
+            <translation>確認中…</translation>
         </message>
         <message>
             <source>Missing</source>
@@ -4636,7 +4638,7 @@ Drop clips here, or click + to add media.</source>
         <name>atk::ui::TimelineRangeSlider</name>
         <message>
             <source>Drag handles to resize the review range. Drag centre to pan. Double-click to show the full clip.</source>
-            <translation>両端をドラッグするとレビュー範囲を変更できます。中央をドラッグして範囲を移動、ダブルクリックでクリップ全体を表示します。</translation>
+            <translation>両端をドラッグしてタイムラインの表示範囲を変更します。中央をドラッグすると範囲が移動し、ダブルクリックするとクリップ全体が表示されます。</translation>
         </message>
     </context>
     <context>
@@ -4657,17 +4659,17 @@ Drop clips here, or click + to add media.</source>
             <source>Notes or drawings on this frame.
 Drag to move them to another frame; hold Ctrl to copy.
 Shift+drag across the timeline to select several markers and move them together.</source>
-            <translation>このコマにはメモまたは描き込みがあります。
-ドラッグで他のコマに移動、Ctrlを押しながらドラッグでコピーします。
-タイムライン上でShiftを押しながらドラッグすると、複数のマーカーを選んでまとめて移動できます。</translation>
+            <translation>このコマにメモや描き込みがあります。
+ドラッグで移動、Ctrl＋ドラッグでコピーできます。
+タイムライン上でShift＋ドラッグすると、複数のマーカーを選んでまとめて移動できます。</translation>
         </message>
         <message>
             <source>Notes or drawings on this frame. Click to go there.
 Turn on Drag Markers to move them to another frame.
 Shift+drag across the timeline to select several markers and move them together.</source>
-            <translation>このコマにはメモまたは描き込みがあります。クリックすると移動します。
-他のコマに移すには［マーカーをドラッグして移動］をオンにしてください。
-タイムライン上でShiftを押しながらドラッグすると、複数のマーカーを選んでまとめて移動できます。</translation>
+            <translation>クリックするとメモや描き込みのあるコマに移動します。
+別のコマに移すには［メモと描き込みをドラッグで移動］をオンにします。
+タイムライン上でShift＋ドラッグすると、複数のマーカーを選んでまとめて移動できます。</translation>
         </message>
         <message>
             <source>1 marker</source>
@@ -4679,19 +4681,19 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Copy %1 %2</source>
-            <translation>%1をコピー %2</translation>
+            <translation>%1をコピー（%2コマ）</translation>
         </message>
         <message>
             <source>Move %1 %2</source>
-            <translation>%1を移動 %2</translation>
+            <translation>%1を移動（%2コマ）</translation>
         </message>
         <message>
             <source>Copy to %1</source>
-            <translation>%1にコピー</translation>
+            <translation>%1コマ目にコピー</translation>
         </message>
         <message>
             <source>Move to %1</source>
-            <translation>%1に移動</translation>
+            <translation>%1コマ目に移動</translation>
         </message>
         <message>
             <source>Cut</source>
@@ -4766,15 +4768,15 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Hold drawings until the next drawing. The arrow chooses whether drawing on a held frame adds to the held drawing or starts a new one.</source>
-            <translation>次の描き込みがあるコマまで描き込みを表示します。矢印から、表示中の絵に描き足すか、新しく描き始めるかを選べます。</translation>
+            <translation>次の描き込みの直前まで、同じ描き込みを表示します。横の矢印で、表示中の絵に描き足すか、そのコマから新しく描くかを選べます。</translation>
         </message>
         <message>
             <source>Hold drawings</source>
-            <translation>描き込みの継続表示</translation>
+            <translation>描き込みをホールド</translation>
         </message>
         <message>
             <source>Drag markers: move a frame's notes and drawings by dragging its marker under the timeline</source>
-            <translation>タイムライン下のマーカーをドラッグして、そのコマのメモと描き込みを移動します。</translation>
+            <translation>タイムライン下のマーカーをドラッグして、そのコマのメモと描き込みを移動します。Ctrl＋ドラッグでコピーできます。</translation>
         </message>
         <message>
             <source>Flip canvas</source>
@@ -4798,11 +4800,11 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Fit</source>
-            <translation>全体</translation>
+            <translation>フィット</translation>
         </message>
         <message>
             <source>Fit the picture to the viewer</source>
-            <translation>映像をビューアーに合わせる</translation>
+            <translation>ビューアーにフィット</translation>
         </message>
         <message>
             <source>Video full screen</source>
@@ -4838,11 +4840,11 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Playback speed: normal</source>
-            <translation>再生速度は標準です</translation>
+            <translation>等速再生です</translation>
         </message>
         <message>
             <source>Playback speed: %1x of normal, without sound</source>
-            <translation>再生速度は標準の%1倍です。音声は再生されません。</translation>
+            <translation>%1倍速です。音声は再生されません。</translation>
         </message>
         <message>
             <source>%1x  (%2)</source>
@@ -4865,7 +4867,7 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Show or hide contents</source>
-            <translation>目次を表示／非表示</translation>
+            <translation>目次を開く／閉じる</translation>
         </message>
         <message>
             <source>Contents</source>
@@ -4877,27 +4879,27 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Search the guide  (Ctrl+F)</source>
-            <translation>マニュアル内を検索  (Ctrl+F)</translation>
+            <translation>検索（Ctrl+F）</translation>
         </message>
         <message>
             <source>Previous match (Shift+F3)</source>
-            <translation>前の検索結果 (Shift+F3)</translation>
+            <translation>前の検索結果（Shift+F3）</translation>
         </message>
         <message>
             <source>Next match (F3)</source>
-            <translation>次の検索結果 (F3)</translation>
+            <translation>次の検索結果（F3）</translation>
         </message>
         <message>
             <source>Smaller text (Ctrl+-)</source>
-            <translation>文字を小さくする (Ctrl+-)</translation>
+            <translation>文字を小さくする（Ctrl+-）</translation>
         </message>
         <message>
             <source>Reset text size (Ctrl+0)</source>
-            <translation>文字の大きさを戻す (Ctrl+0)</translation>
+            <translation>文字サイズを元に戻す（Ctrl+0）</translation>
         </message>
         <message>
             <source>Larger text (Ctrl++)</source>
-            <translation>文字を大きくする (Ctrl++)</translation>
+            <translation>文字を大きくする（Ctrl++）</translation>
         </message>
         <message>
             <source>User Guide (Japanese)</source>
@@ -4951,7 +4953,7 @@ Shift+drag across the timeline to select several markers and move them together.
         </message>
         <message>
             <source>Open media</source>
-            <translation>素材を開く</translation>
+            <translation>メディアを開く</translation>
         </message>
         <message>
             <source>Step back or forward with one frame of audio</source>

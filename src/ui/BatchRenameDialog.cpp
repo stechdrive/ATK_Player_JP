@@ -130,11 +130,11 @@ BatchRenameDialog::BatchRenameDialog(QVector<Clip> clips, QString reviewName, QS
     m_template = new QLineEdit(nameTemplate.isEmpty() ? QStringLiteral("{last}_{first}") : nameTemplate, this);
     m_template->setObjectName(QStringLiteral("BatchRenameTemplate"));
     m_template->setAccessibleName(tr("Name pattern"));
-    form->addRow(tr("New name"), m_template);
+    form->addRow(tr("Name pattern"), m_template);
     auto* help = new QLabel(tr("Fill-ins: {last} {first} {full} {id} {order:02} {original} {review} {date} "
                                "{col:Column name}. The file extension is kept."),
                             this);
-    help->setProperty("atkRole", "placeholder");
+    help->setTextInteractionFlags(Qt::TextSelectableByMouse);
     help->setWordWrap(true);
     form->addRow(QString(), help);
     root->addLayout(form);

@@ -55,6 +55,9 @@ signals:
     /// A zoom level (100 = actual size) was picked from the zoom menu.
     void zoomPercentRequested(qreal percent);
 
+protected:
+    void showEvent(QShowEvent* event) override;
+
 private:
     QToolButton* makeCommandButton(commands::CommandId id,
                                    const QIcon& icon,

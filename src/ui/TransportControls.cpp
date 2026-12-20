@@ -27,12 +27,15 @@ namespace {
 /// Gives a text-beside-icon button the width of its widest label, so the
 /// label changing (a new frame rate, a zoom level) never changes the bar's
 /// size and with it the window's minimum width.
-void fixWidthForText(QToolButton* button, const QString& widest)
+void fixWidthForText(QToolButton* button, const QString& sample, const QString& alternative = {})
 {
     button->ensurePolished();
     const QFontMetrics metrics(button->font());
-    const int width = button->iconSize().width() + metrics.horizontalAdvance(widest) + 28;
     const auto label = button->text();
+    // The translated label (e.g. Fit) can be wider than the numeric sample.
+    const auto& widest = metrics.horizontalAdvance(alternative) > metrics.horizontalAdvance(sample)
+        ? alternative : sample;
+    const int width = button->iconSize().width() + metrics.horizontalAdvance(widest) + 28;
     button->setText(widest);
     button->setFixedWidth(std::max(width, button->sizeHint().width() + 4));
     button->setText(label);
@@ -46,7 +49,7 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
 {
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(8, 6, 8, 6);
-    layout->setSpacing(4);
+    layout->setSpacing(2);
 
     m_playIcon = icons::icon(QStringLiteral("play"));
     m_pauseIcon = icons::icon(QStringLiteral("pause"));
@@ -64,9 +67,9 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
         auto* line = new QWidget(this);
         line->setFixedSize(1, 20);
         line->setStyleSheet(QStringLiteral("background-color: %1;").arg(theme::controlHover().name()));
-        layout->addSpacing(10);
+        layout->addSpacing(theme::metrics::spacingSmall);
         layout->addWidget(line);
-        layout->addSpacing(10);
+        layout->addSpacing(theme::metrics::spacingSmall);
     };
     separator();
     layout->addWidget(makeCommandButton(commands::CommandId::SetRangeIn,
@@ -118,7 +121,6 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
         m_speedActions.append(action);
     }
     m_speedButton->setMenu(speedMenu);
-    fixWidthForText(m_speedButton, tr("%1fps").arg(QStringLiteral("99.999")));
     layout->addWidget(m_speedButton);
 
     // The transport itself, larger than the tools around it so it is easy to
@@ -202,7 +204,6 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
     }
     m_zoomButton->setMenu(zoomMenu);
     setZoomText(tr("Fit"));
-    fixWidthForText(m_zoomButton, QStringLiteral("800%"));
     layout->addWidget(m_zoomButton);
     layout->addWidget(makeCommandButton(commands::CommandId::ZoomFit,
         icons::icon(QStringLiteral("scan")), tr("Fit the picture to the viewer")));
@@ -238,6 +239,15 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
 
     setPlaying(false);
     setPlaybackSpeed(1.0, {});
+}
+
+void TransportControls::showEvent(QShowEvent* event)
+{
+    QWidget::showEvent(event);
+    // The application stylesheet resets the buttons' minimum width when
+    // the player is reparented. Measure them after the final style is applied.
+    fixWidthForText(m_speedButton, tr("%1fps").arg(QStringLiteral("999.999")));
+    fixWidthForText(m_zoomButton, QStringLiteral("800%"), tr("Fit"));
 }
 
 QString TransportControls::speedLabel(double speed, const media::FrameRate& rate)

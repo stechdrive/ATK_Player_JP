@@ -32,6 +32,32 @@ class UserGuideTests(unittest.TestCase):
         self.assertNotRegex(self.html, re.compile(
             r"<(?:script|link|iframe|object|embed)\b|\bsrc\s*=|@import\b|url\s*\(", re.I))
 
+    def test_bracketed_labels_match_the_japanese_ui(self):
+        catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
+        # The guide omits menu accelerators, ellipses, and explanatory
+        # parentheses after some checkbox labels. [ and ] are the In/Out keys.
+        labels = set()
+        for translation in catalog.iter("translation"):
+            label = re.sub(r"\(&[A-Z]\)", "", "".join(translation.itertext()))
+            label = label.strip("[] ").rstrip("…")
+            labels.update((label, label.partition("（")[0]))
+        # Icon, Qt's standard OK button, and language-switch instructions.
+        labels.update(("＋", "OK", "General", "日本語"))
+        article = "".join(self.body.find("main").itertext())
+        referenced = set(re.findall(r"［([^［］]+)］", article))
+        self.assertTrue(referenced)
+        self.assertEqual(referenced - labels, set())
+
+    def test_japanese_substitutions_and_file_filters(self):
+        catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
+        tokens = re.compile(r"%L?(?:\d+|n)|\{[^{}\n]+\}|\*\.\w+|;;")
+        for message in catalog.iter("message"):
+            source = message.findtext("source")
+            translation = message.find("translation")
+            with self.subTest(source=source):
+                for target in translation.findall("numerusform") or [translation]:
+                    self.assertCountEqual(tokens.findall(source), tokens.findall(target.text or ""))
+
     def test_reader_uses_the_standalone_document(self):
         resource = ROOT / "src" / "ui" / "atk_resources.qrc"
         qrc = ET.parse(resource)
