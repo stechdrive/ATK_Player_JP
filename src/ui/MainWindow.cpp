@@ -1295,6 +1295,10 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::NextFrame:
         m_playback->stepForward();
         return;
+    case CommandId::StepBackFiveFrames:
+    case CommandId::StepForwardFiveFrames:
+        m_playback->stepByFrames(id == CommandId::StepBackFiveFrames ? -5 : 5);
+        return;
     case CommandId::FirstFrame:
         m_playback->goToStart();
         return;
@@ -1994,6 +1998,8 @@ void MainWindow::updateTransportEnabled()
                                           commands::CommandId::Stop,
                                           commands::CommandId::PreviousFrame,
                                           commands::CommandId::NextFrame,
+                                          commands::CommandId::StepBackFiveFrames,
+                                          commands::CommandId::StepForwardFiveFrames,
                                           commands::CommandId::FirstFrame,
                                           commands::CommandId::LastFrame,
                                           commands::CommandId::ToggleLoop }) {

@@ -1222,10 +1222,11 @@ bool PlaybackController::navigationIsActive() const
 void PlaybackController::anchorNavigationToCurrentFrameIfIdle()
 {
     // A completed playback/seek/scrub sequence may have moved the presented
-    // frame far from the last logical step target. Start a new navigation run
-    // from what is actually on screen. Once active, retain the future logical
-    // target so rapid repeated inputs can accumulate ahead of presentation.
-    if (!navigationIsActive()) resetNavigationTarget();
+    // frame far from the last logical step target. An outstanding seek (e.g.
+    // a marker jump) already set the logical target, even if the viewer still
+    // shows the old picture. Keep that target for keys pressed in the meantime.
+    const bool pendingSeek = m_state == PlayerState::Seeking && m_pendingSeekFrame >= 0;
+    if (!pendingSeek && !navigationIsActive()) resetNavigationTarget();
 }
 
 int PlaybackController::computeLookaheadFrames() const
@@ -1907,39 +1908,41 @@ void PlaybackController::finishScrubIfReady()
 
 void PlaybackController::stepForward()
 {
-    // Stepping owns the review sink, independently of normal playback.
-    if (m_state == PlayerState::Playing) {
-        pause();
-    }
-    anchorNavigationToCurrentFrameIfIdle();
-    const int64_t target = m_navigationFrame + 1;
-    if (target > navigableLastFrame() && navigableLastFrame() >= 0) {
-        return;
-    }
-    emit authoritativeNavigationStarted();
-    m_navigationFrame = target;
-    qCDebug(log::playback) << "Step input ns" << monotonicNowNs()
-                           << "forward displayed" << m_timeline->currentFrame()
-                           << "logical target" << m_navigationFrame;
-    enqueueNavigationTarget(target);
+    stepByFrames(1);
 }
 
 void PlaybackController::stepBackward()
 {
-    if (m_state == PlayerState::Playing) {
-        pause();
-    }
+    stepByFrames(-1);
+}
+
+void PlaybackController::stepByFrames(int delta)
+{
+    if (delta == 0 || m_timeline->frameCount() <= 0) return;
+    if (m_state == PlayerState::Playing) pause();
     anchorNavigationToCurrentFrameIfIdle();
-    const int64_t target = m_navigationFrame - 1;
-    if (target < m_timeline->viewport().startFrame()) {
-        return;
-    }
+
+    // Clamp the distance before adding it. Near an edge a five-frame step
+    // reaches the last available picture, and a further press stays silent.
+    const auto& viewport = m_timeline->viewport();
+    const auto distance = std::clamp<int64_t>(delta, viewport.startFrame() - m_navigationFrame,
+                                              viewport.endFrame() - m_navigationFrame);
+    if (distance == 0 || (distance > 0) != (delta > 0)) return;
+
     emit authoritativeNavigationStarted();
-    m_navigationFrame = target;
+    m_navigationFrame += distance;
+    m_resumeAfterSeek = false;
+    m_finishAfterSeek = false;
+    if (delta < -1 || delta > 1) {
+        // A held fast-step key can outpace a long-GOP decoder. Accumulate all
+        // key presses in the logical target, but only queue the latest one
+        // behind the in-flight decode so the viewer can keep making progress.
+        m_navigationDecodeTargets.clear();
+    }
     qCDebug(log::playback) << "Step input ns" << monotonicNowNs()
-                           << "backward displayed" << m_timeline->currentFrame()
+                           << "delta" << delta << "displayed" << m_timeline->currentFrame()
                            << "logical target" << m_navigationFrame;
-    enqueueNavigationTarget(target);
+    enqueueNavigationTarget(m_navigationFrame);
 }
 
 void PlaybackController::goToStart()

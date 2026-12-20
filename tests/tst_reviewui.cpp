@@ -672,6 +672,12 @@ void TestReviewUi::quickFootageMarker()
     QTest::keyClick(composer, Qt::Key_F, Qt::ShiftModifier);
     QVERIFY(!editor());
     QCOMPARE(composer->toPlainText().toUpper(), QStringLiteral("F"));
+    QTest::keyClick(composer, Qt::Key_Left, Qt::ShiftModifier);
+    QCOMPARE(composer->textCursor().selectedText().toUpper(), QStringLiteral("F"));
+    QCOMPARE(playback->navigationFrame(), 24);
+    QTest::keyClick(composer, Qt::Key_Right, Qt::ShiftModifier);
+    QVERIFY(!composer->textCursor().hasSelection());
+    QCOMPARE(playback->navigationFrame(), 24);
 }
 
 void TestReviewUi::counterIsIndependentOfImageTransform()
@@ -839,6 +845,24 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     QVERIFY(!requests.last().at(1).toBool());
     QCOMPARE(requests.last().at(0).toLongLong(), playback->currentVideoFrame().ptsUs);
     capture(window, QStringLiteral("player-024"));
+    auto* back = window.findChild<QAction*>(QStringLiteral("playback.stepBackFive"));
+    auto* forward = window.findChild<QAction*>(QStringLiteral("playback.stepForwardFive"));
+    QVERIFY(back && forward && back->isEnabled() && forward->isEnabled());
+    QCOMPARE(back->text(), QStringLiteral("5コマ戻す"));
+    QCOMPARE(forward->text(), QStringLiteral("5コマ進める"));
+    QVERIFY(back->autoRepeat() && forward->autoRepeat());
+    requests.clear();
+    QTest::keyClick(&window, Qt::Key_Right, Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 28, 5000);
+    QCOMPARE(number->value(), 29);
+    QCOMPARE(requests.size(), 1);
+    QCOMPARE(requests.last().at(0).toLongLong(), playback->currentVideoFrame().ptsUs);
+    capture(window, QStringLiteral("player-029"));
+    QTest::keyClick(&window, Qt::Key_Left, Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 23, 5000);
+    QCOMPARE(number->value(), 24);
+    QCOMPARE(requests.size(), 2);
+    QCOMPARE(requests.last().at(0).toLongLong(), playback->currentVideoFrame().ptsUs);
     window.findChild<QAction*>(QStringLiteral("help.userGuide"))->trigger();
     QTRY_VERIFY(visibleGuide());
     QCOMPARE(playback->currentVideoFrame().frameIndex, 23);
@@ -890,7 +914,11 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     QVERIFY(previewed);
     QCOMPARE(playback->currentVideoFrame().frameIndex, 52);
     QCOMPARE(ui::ApplicationSettings(dir.filePath(QStringLiteral("settings.ini"))).footageOverlay().offset, 0);
-    full->trigger();
+    // Let the closing Preferences dialog hand keyboard focus back to the
+    // player before entering the video-only window via its shortcut.
+    window.activateWindow();
+    QTRY_COMPARE_WITH_TIMEOUT(QApplication::activeWindow(), &window, 1500);
+    QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier | Qt::ShiftModifier);
     QTRY_VERIFY(window.isVideoFullScreen());
     auto* video = window.findChild<QWidget*>(QStringLiteral("VideoFullscreenWindow"));
     QVERIFY(video);
@@ -899,6 +927,12 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     QVERIFY(video->grab().toImage() != before);
     counter->trigger();
     QCOMPARE(playback->currentVideoFrame().frameIndex, 52);
+    QTRY_COMPARE_WITH_TIMEOUT(QApplication::activeWindow(), video, 1500);
+    QTest::keyClick(window.viewerA(), Qt::Key_Left, Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 47, 5000);
+    QTest::keyClick(window.viewerA(), Qt::Key_Right, Qt::ShiftModifier);
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 52, 5000);
+    QVERIFY(window.isVideoFullScreen());
     full->trigger();
     QTRY_VERIFY(!window.isVideoFullScreen());
 }

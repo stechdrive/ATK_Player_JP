@@ -74,6 +74,8 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
         if (sequence == QKeySequence(Qt::Key_Down)) return QStringLiteral("↓");
         if (sequence == QKeySequence(Qt::Key_Left)) return QStringLiteral("←");
         if (sequence == QKeySequence(Qt::Key_Right)) return QStringLiteral("→");
+        if (sequence == QKeySequence(Qt::ShiftModifier | Qt::Key_Left)) return QStringLiteral("Shift+←");
+        if (sequence == QKeySequence(Qt::ShiftModifier | Qt::Key_Right)) return QStringLiteral("Shift+→");
         return sequence.toString(QKeySequence::NativeText);
     };
     auto* shortcuts = new QGridLayout();
@@ -91,6 +93,8 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
     addHint(shortcut(CommandId::OpenMedia), tr("Open media"));
     addHint(shortcut(CommandId::PreviousFrame) + QStringLiteral("  /  ") + shortcut(CommandId::NextFrame),
             tr("Step back or forward with one frame of audio"));
+    addHint(shortcut(CommandId::StepBackFiveFrames) + QStringLiteral("  /  ") + shortcut(CommandId::StepForwardFiveFrames),
+            tr("Step back or forward 5 frames"));
     addHint(shortcut(CommandId::ToggleFootageCounter), tr("Show or hide the footage counter"));
     addHint(shortcut(CommandId::AddFootageMarker) + QStringLiteral("  /  ") + shortcut(CommandId::AdjustFootageOffset),
             tr("Add a footage marker / specify the frame number"));

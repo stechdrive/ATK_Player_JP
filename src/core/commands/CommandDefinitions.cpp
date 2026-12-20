@@ -74,6 +74,8 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::Stop,               "playback.stop",         QT_TRANSLATE_NOOP("Command", "Stop"),                 C::Playback, "Esc",          false },
     CommandDefinition{ CommandId::PreviousFrame,      "playback.previousFrame",QT_TRANSLATE_NOOP("Command", "Previous Frame"),       C::Playback, "Left",         false },
     CommandDefinition{ CommandId::NextFrame,          "playback.nextFrame",    QT_TRANSLATE_NOOP("Command", "Next Frame"),           C::Playback, "Right",        false },
+    CommandDefinition{ CommandId::StepBackFiveFrames, "playback.stepBackFive", QT_TRANSLATE_NOOP("Command", "Step Back 5 Frames"),  C::Playback, "Shift+Left",   false },
+    CommandDefinition{ CommandId::StepForwardFiveFrames, "playback.stepForwardFive", QT_TRANSLATE_NOOP("Command", "Step Forward 5 Frames"), C::Playback, "Shift+Right", false },
     CommandDefinition{ CommandId::FirstFrame,         "playback.firstFrame",   QT_TRANSLATE_NOOP("Command", "First Frame"),          C::Playback, "Home",         false },
     CommandDefinition{ CommandId::LastFrame,          "playback.lastFrame",    QT_TRANSLATE_NOOP("Command", "Last Frame"),           C::Playback, "End",          false },
     CommandDefinition{ CommandId::ToggleLoop,         "playback.toggleLoop",   QT_TRANSLATE_NOOP("Command", "Loop"),                 C::Playback, "L",            true  },

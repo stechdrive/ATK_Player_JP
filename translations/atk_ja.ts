@@ -283,6 +283,14 @@
             <translation>コマ送り</translation>
         </message>
         <message>
+            <source>Step Back 5 Frames</source>
+            <translation>5コマ戻す</translation>
+        </message>
+        <message>
+            <source>Step Forward 5 Frames</source>
+            <translation>5コマ進める</translation>
+        </message>
+        <message>
             <source>First Frame</source>
             <translation>先頭のコマ</translation>
         </message>
@@ -4948,6 +4956,10 @@ Shift+drag across the timeline to select several markers and move them together.
         <message>
             <source>Step back or forward with one frame of audio</source>
             <translation>コマ戻し・コマ送りで移動先の1コマ分の音を聞く</translation>
+        </message>
+        <message>
+            <source>Step back or forward 5 frames</source>
+            <translation>5コマずつ戻す・進める</translation>
         </message>
         <message>
             <source>Show or hide the footage counter</source>

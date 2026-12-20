@@ -83,6 +83,8 @@ private slots:
     void realTimePlaybackCrossesLoopBoundary();
     void frameStepAudioUsesExactTargetAndDirection();
     void variableRateStepsFollowDecodedPictures();
+    void fiveFrameStepsRespectVisibleEdgesAndPause();
+    void fastStepRepeatsAccumulateWithoutDecodeBacklog();
     void automaticRangeStartMatchesManualSeekEpoch();
     void stoppedRangeMutationReanchorsAtCurrentFrame();
     void ordinaryPauseResumeKeepsEpochClean();
@@ -242,6 +244,96 @@ void TestPlaybackInteraction::variableRateStepsFollowDecodedPictures()
     playback.stepBackward();
     QCOMPARE(playback.navigationFrame(), 0);
     QVERIFY(requests.isEmpty());
+
+    // Five decoded pictures can span different lengths of time on this clip.
+    // Only the landing picture may be presented and heard in either direction.
+    playback.setReverseStepSound(true);
+    QSignalSpy shown(&playback, &PlaybackController::frameChanged);
+    for (int target : {5, 10, 11, 6, 1, 0}) {
+        const bool backwards = target < playback.currentFrame();
+        playback.stepByFrames(backwards ? -5 : 5);
+        QCOMPARE(playback.navigationFrame(), target);
+        QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, target, 3000);
+        QCOMPARE(playback.currentVideoFrame().ptsUs, 50000 * (target + target / 2));
+        QCOMPARE(shown.size(), 1);
+        shown.clear();
+        QCOMPARE(requests.size(), 1);
+        const auto audio = requests.takeFirst();
+        QCOMPARE(audio.at(0).toLongLong(), playback.currentVideoFrame().ptsUs);
+        QCOMPARE(audio.at(1).toBool(), backwards);
+    }
+}
+
+void TestPlaybackInteraction::fiveFrameStepsRespectVisibleEdgesAndPause()
+{
+    Fixture fixture;
+    QVERIFY(fixture.open());
+    auto& playback = fixture.playback;
+    playback.setMuted(true);
+    playback.play();
+    QTRY_VERIFY_WITH_TIMEOUT(fixture.timeline.currentFrame() >= 6, 5000);
+    const auto displayed = fixture.timeline.currentFrame();
+    playback.stepByFrames(-5);
+    QVERIFY(!playback.isPlaying());
+    QCOMPARE(playback.navigationFrame(), displayed - 5);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, displayed - 5, 5000);
+
+    fixture.timeline.setViewportRange(40, 59);
+    playback.seekFrame(57);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 57, 5000);
+    playback.setMuted(false);
+    playback.setFrameStepAudioEnabled(true);
+    QSignalSpy requests(&playback, &PlaybackController::reviewAudioRequested);
+    QSignalSpy navigation(&playback, &PlaybackController::authoritativeNavigationStarted);
+    playback.stepByFrames(5);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 59);
+    playback.stepByFrames(5);
+    playback.stepByFrames(0);
+    QCOMPARE(playback.navigationFrame(), 59);
+    QCOMPARE(navigation.size(), 1);
+    QCOMPARE(requests.size(), 1);
+    playback.setFrameStepAudioEnabled(false);
+    for (int i = 0; i < 5; ++i) playback.stepByFrames(-5);
+    QCOMPARE(playback.navigationFrame(), 40);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 40);
+    QCOMPARE(navigation.size(), 5);
+    QCOMPARE(requests.size(), 1);
+}
+
+void TestPlaybackInteraction::fastStepRepeatsAccumulateWithoutDecodeBacklog()
+{
+    Fixture fixture;
+    QVERIFY(fixture.open());
+    auto& playback = fixture.playback;
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 0);
+    QSignalSpy decode(&playback, &PlaybackController::requestFrame);
+    for (int i = 0; i < 20; ++i) playback.stepByFrames(5);
+    for (int i = 0; i < 4; ++i) playback.stepByFrames(-5);
+    QCOMPARE(playback.navigationFrame(), 80);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 80, 5000);
+    QVERIFY(decode.size() <= 2); // In flight plus the newest target.
+
+    playback.stepByFrames(-5);
+    playback.stepBackward();
+    playback.stepByFrames(5);
+    playback.stepForward();
+    playback.stepForward();
+    QCOMPARE(playback.navigationFrame(), 81);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 81);
+
+    playback.stepByFrames(5);
+    playback.stepByFrames(5);
+    playback.seekFrame(37);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 37);
+    playback.stepByFrames(-5);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 32);
+
+    // A seek to a cut followed immediately by Shift+Left must be relative
+    // to that cut, even when its first picture has not yet been decoded.
+    playback.seekFrame(137);
+    playback.stepByFrames(-5);
+    QCOMPARE(playback.navigationFrame(), 132);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 132, 5000);
 }
 
 void TestPlaybackInteraction::automaticRangeStartMatchesManualSeekEpoch()

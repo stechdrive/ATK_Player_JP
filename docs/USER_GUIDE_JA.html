@@ -105,7 +105,8 @@ a { color:var(--accent); text-underline-offset:.2em }
 <li>再生中に <code>Space</code> で一時停止し、もう一度押して再生します。メモなどの入力中は空白が入るので、映像をクリックしてから押してください。</li>
 </ul>
 <h3>目的の絵を探す</h3>
-<p>タイムラインをクリックするとその位置へ移動します。再生ヘッド上の数字を見ながらドラッグすると大まかに探せます。最後は <code>←</code> と <code>→</code> で合わせます。<code>Home</code> は先頭、<code>End</code> は末尾です。下段には10秒ずつ戻す・進めるボタンもあります。</p>
+<p>タイムラインをクリックするとその位置へ移動します。再生ヘッド上の数字を見ながらドラッグすると大まかに探せます。<strong><code>Shift+←</code> と <code>Shift+→</code> で5コマずつ</strong>戻したり進めたりできます。長押しで連続して移動し、最後は <code>←</code> と <code>→</code> で1コマずつ合わせます。<code>Home</code> は先頭、<code>End</code> は末尾です。下段には10秒ずつ戻す・進めるボタンもあります。</p>
+<p>例えば、24コマ目で <code>Shift+→</code> を押すと29コマ目、そこから <code>Shift+←</code> を押すと24コマ目に戻ります。再生中は一時停止して移動します。表示範囲の端まで5コマに満たないときは、端で止まります。メモなどの文字入力中はこれらのキーで文字を選択できます。</p>
 <p>黄色のコマ番号は素材の先頭が1です。クリックして番号を入力し、<code>Enter</code> で確定します。<strong>尺カウンターの開始番号やオフセットを変えても、この入力欄は素材の番号を使います。</strong></p>
 <h3>絵を大きく見る</h3>
 <table width="100%">
@@ -165,6 +166,7 @@ a { color:var(--accent); text-underline-offset:.2em }
 <p>口パクや効果音の入りを探すときは、タイムラインをドラッグしておおよその位置をつかみ、一時停止して左右の矢印キーで境目を決めます。</p>
 <table width="100%">
 <tr><th>操作</th><th>聞こえる音</th></tr>
+<tr><td>5コマ移動 <code>Shift+←</code> ／ <code>Shift+→</code></td><td>コマ送り音がオンのとき、移動先の1コマ分だけが鳴ります。途中で飛ばした絵の音は鳴りません。</td></tr>
 <tr><td>コマ送り <code>→</code></td><td>進んだ先の絵が表示される間の音。23コマ目から24コマ目に進めば24コマ目の音です。</td></tr>
 <tr><td>コマ戻し <code>←</code></td><td>戻った先の絵の音。25コマ目から24コマ目に戻っても24コマ目の音です。初期設定では、その1コマの音を順方向に鳴らします。</td></tr>
 <tr><td>ドラッグ</td><td>再生ヘッド付近から約80ミリ秒の音を続けて鳴らします。逆向きに動かすと音も逆向きになります。</td></tr>
@@ -448,7 +450,8 @@ a { color:var(--accent); text-underline-offset:.2em }
 <table width="100%">
 <tr><th>キー</th><th>操作</th></tr>
 <tr><td><code>Space</code> ／ <code>Esc</code></td><td>再生・一時停止 ／ 停止。映像の全画面表示中は Esc で解除します。</td></tr>
-<tr><td><code>←</code> ／ <code>→</code></td><td>コマ戻し ／ コマ送り</td></tr>
+<tr><td><code>←</code> ／ <code>→</code></td><td>1コマ戻す ／ 1コマ進める</td></tr>
+<tr><td><code>Shift+←</code> ／ <code>Shift+→</code></td><td>5コマ戻す ／ 5コマ進める（長押しで連続移動）</td></tr>
 <tr><td><code>Home</code> ／ <code>End</code></td><td>先頭 ／ 末尾</td></tr>
 <tr><td><code>L</code> ／ <code>[</code> ／ <code>]</code> ／ <code>&#92;</code></td><td>ループ切り替え ／ イン点 ／ アウト点 ／ 範囲の有効・無効</td></tr>
 <tr><td><code>&lt;</code> ／ <code>&gt;</code> ／ <code>K</code></td><td>遅くする ／ 速くする ／ 標準速度</td></tr>

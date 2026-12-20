@@ -143,6 +143,9 @@ public:
     void endScrub(int64_t frame);
     void stepForward();
     void stepBackward();
+    /// Step in presentation order, pausing playback. One target per input,
+    /// with review audio only for frames actually presented.
+    void stepByFrames(int delta);
     void goToStart();
     void goToEnd();
 

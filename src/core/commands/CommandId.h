@@ -57,6 +57,8 @@ enum class CommandId {
     Stop,
     PreviousFrame,
     NextFrame,
+    StepBackFiveFrames,
+    StepForwardFiveFrames,
     FirstFrame,
     LastFrame,
     ToggleLoop,

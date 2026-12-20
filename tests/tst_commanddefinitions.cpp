@@ -100,6 +100,8 @@ void TestCommandDefinitions::requiredDefaultShortcuts_data()
     QTest::newRow("play/pause")     << "playback.playPause"     << "Space";
     QTest::newRow("previous frame") << "playback.previousFrame" << "Left";
     QTest::newRow("next frame")     << "playback.nextFrame"     << "Right";
+    QTest::newRow("back five")     << "playback.stepBackFive" << "Shift+Left";
+    QTest::newRow("forward five")  << "playback.stepForwardFive" << "Shift+Right";
     QTest::newRow("first frame")    << "playback.firstFrame"    << "Home";
     QTest::newRow("last frame")     << "playback.lastFrame"     << "End";
     QTest::newRow("loop")           << "playback.toggleLoop"    << "L";

@@ -432,6 +432,15 @@ void TestFootageMarkers::editsAndNavigation()
     QCOMPARE(audio.size(), 0);
     QCOMPARE(grains.size(), 0);
     model->fitViewport();
+    // From the next cut, go five pictures back without waiting for the jump.
+    key(Qt::Key_Down);
+    key(Qt::Key_Left, Qt::ShiftModifier);
+    QTRY_COMPARE(current(), 85);
+    QCOMPARE(markers.active(current())->frame, 60);
+    key(Qt::Key_Right, Qt::ShiftModifier);
+    QTRY_COMPARE(current(), 90);
+    QCOMPARE(markers.active(current())->frame, 90);
+    QCOMPARE(markers.items().size(), 3);
     QTest::mouseClick(ruler, Qt::LeftButton, {}, point(12));
     QTRY_COMPARE(current(), 12);
     capture(window, QStringLiteral("player-markers"));
