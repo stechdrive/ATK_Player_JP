@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   package:
+    # JP publishes an audited portable ZIP with packaging/windows/publish_portable.py.
+    if: github.repository == 'dshepstone/ATK_Player'
     name: Build Windows x64 MSI
     runs-on: windows-2022
 

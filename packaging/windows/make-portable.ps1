@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory)] [string]$BuildDirectory,
     [Parameter(Mandatory)] [string]$Destination,
     [string]$RuntimeDirectory,
-    [string]$SamplePath
+    [string]$SamplePath,
+    [switch]$PublicRelease
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +23,15 @@ if ($cache -notmatch '(?m)^CMAKE_COMMAND:INTERNAL=([^\r\n]+)') { throw 'CMake no
 $cmake = $Matches[1]
 $dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination).TrimEnd('\','/')
 $zip = "$dest.zip"
+if ($PublicRelease) {
+    if ($SamplePath) { throw 'Public ZIPs cannot include local media.' }
+    $version = (Get-Item -LiteralPath "$build/bin/ATKPlayer.exe").VersionInfo.ProductVersion
+    if ($version -notmatch '^\d+\.\d+\.\d+-jp\.\d+$' -or
+        (Split-Path -Leaf $dest) -cne "ATK-Player-JP-$version-Windows-x64") {
+        throw 'Use a versioned ATK-Player-JP-<version>-Windows-x64 destination.'
+    }
+    $zip = Join-Path (Split-Path -Parent $dest) 'ATK-Player-JP-Windows-x64.zip'
+}
 foreach ($target in $dest, $zip, "$zip.sha256") {
     if (Test-Path -LiteralPath $target) { throw "Choose an unused destination. Already exists: $target" }
 }
@@ -110,6 +120,10 @@ if ($unexpected) { throw "Unexpected payload: $($unexpected.Name -join ', ')" }
 [IO.Compression.ZipFile]::CreateFromDirectory($dest, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
 $hash = (Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
 Set-Content -LiteralPath "$zip.sha256" -Encoding utf8 -Value "$hash  $([IO.Path]::GetFileName($zip))"
+if ($PublicRelease) {
+    & python -B -X utf8 "$PSScriptRoot/publish_portable.py" $version $zip
+    if ($LASTEXITCODE) { throw 'Public archive audit failed. Do not upload this ZIP.' }
+}
 Write-Host "Player: $dest/ATKPlayer.exe"
 Write-Host "Archive: $zip"
 Write-Host "SHA-256: $hash"

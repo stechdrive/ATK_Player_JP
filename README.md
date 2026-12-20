@@ -2,7 +2,34 @@
 
 [David Shepstone の ATK Player](https://github.com/dshepstone/ATK_Player) をもとに、stechdrive がアニメの映像チェック用に改修した非公式の日本語版です。[原版 0.6.1 のコミット](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) までの履歴を引き継いでいます。
 
-**このリポジトリで公開しているのは JP 版のソースコードです。** Windows 用の実行ファイルやポータブル ZIP は含みません。
+## Windows 11 用ダウンロード（64 ビット・ポータブル版）
+
+**[最新版の ZIP をダウンロード](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip)**　｜　[バージョン・SHA-256 を確認](https://github.com/stechdrive/ATK_Player_JP/releases/latest)
+
+1. [JP 版の最新リリース](https://github.com/stechdrive/ATK_Player_JP/releases/latest) で、配布元が `stechdrive/ATK_Player_JP` であることを確認します。**Assets**（添付ファイル）を開き、[ATK-Player-JP-Windows-x64.zip](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip) を保存します。`.sha256` は照合用のテキストで、`Source code` は開発用です。
+2. 下の手順で ZIP の SHA-256 を確認してから、ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
+3. 展開したフォルダー内の **`ATKPlayer.exe`** をダブルクリックします。インストールや管理者権限は不要です。起動後は **F1** で日本語マニュアルを開けます。
+
+### ダウンロードした ZIP の確認
+
+エクスプローラーで、ZIP を保存したフォルダーを開きます。上部のアドレスバーに `powershell` と入力して Enter を押し、開いた画面に次の1行を貼り付けて Enter を押します。
+
+```powershell
+(Get-FileHash -LiteralPath '.\ATK-Player-JP-Windows-x64.zip' -Algorithm SHA256).Hash
+```
+
+表示された64文字がリリースページの **SHA-256** とすべて一致することを確認します。英字の大文字・小文字は区別しません。一致しない場合は起動しないでください。この確認でわかるのは配布された ZIP と同じ内容かどうかです。
+
+### 「Windows によって PC が保護されました」と表示されたら
+
+JP 版の `ATKPlayer.exe` にはデジタル署名がないため、初回起動時に Microsoft Defender SmartScreen の警告が出ることがあります。
+
+- 配布元と SHA-256 を確認し、信頼できると判断した場合だけ、**［詳細情報］** を選びます。アプリ名が **`ATKPlayer.exe`** であることを確認し、**［実行］** を選びます。発行元は「不明な発行元」と表示されることがあります。
+- **［実行］がない、会社の制限がある、ウイルスを検出した、判断に迷う** ときは中止してください。Windows の保護機能はオフにせず、会社の PC では管理者に確認してください。
+
+更新時は別のフォルダーに展開し、アプリを終了してから旧版の `data` を移します。別の人に渡すときは履歴やサムネイルが残らないよう、ダウンロードした未使用の ZIP を渡してください。Releases には最新版だけを掲載します。過去のソースは Git の履歴とタグから確認できます。
+
+参考　[Microsoft の SmartScreen 解説](https://learn.microsoft.com/ja-jp/windows/apps/package-and-deploy/smartscreen-reputation) ・ [Get-FileHash](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.utility/get-filehash)
 
 ## JP 版でできること
 
@@ -23,7 +50,7 @@ Windows での再生処理を見直し、ハードウェアデコードを選べ
 
 原作は David Shepstone、JP 版の改修は stechdrive です。原作と改修分はともに [MIT ライセンス](LICENSE) です。アイコンや依存ライブラリには[それぞれのライセンス](docs/THIRD_PARTY_LICENSES.md)が適用されます。JP 版独自の不具合は、原版の窓口への報告をお控えください。
 
-ATK Player JP is an unofficial Japanese edition maintained by stechdrive for animation review. It is based on [ATK Player 0.6.1 by David Shepstone](https://github.com/dshepstone/ATK_Player). This repository publishes the modified source code under MIT. The original project's downloads and support channels cover the original edition.
+ATK Player JP is an unofficial Japanese edition maintained by stechdrive for animation review. It is based on [ATK Player 0.6.1 by David Shepstone](https://github.com/dshepstone/ATK_Player). The modified source code is available under MIT. [Releases](https://github.com/stechdrive/ATK_Player_JP/releases/latest) contains the latest unsigned Windows x64 portable build. The original project's downloads and support channels cover the original edition.
 
 <details>
 <summary>原版の説明を読む（英語） / Original project overview</summary>
