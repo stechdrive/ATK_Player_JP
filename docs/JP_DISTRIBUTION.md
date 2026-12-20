@@ -56,7 +56,7 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 2. `licenses/dependencies` に対応するソース一式、パッチ、ビルド設定、著作権表記、部品表とハッシュ一覧を用意する。受取人が確実に利用できるよう本体と一緒に渡す。最新版のダウンロード URL だけで済ませない。[Qt の LGPL 条件](https://www.qt.io/development/open-source-lgpl-obligations) と [FFmpeg の配布チェックリスト](https://ffmpeg.org/legal.html) を参照。
 3. 利用者が互換 DLL を入れ替えて動かせる構成を保つ。LGPL ライブラリの変更をデバッグするためのリバースエンジニアリングを社内規則・配布条件で一律に禁じない。個人の改修コードを公開 GitHub に置く必要はない。
 4. 同梱した Microsoft Visual C++ ランタイムも更新時に見直す。開発環境がない別の PC での起動、動画・静止画・音声、書き出しは別途確認する。社外提供や商品化を検討する際は H.264・AAC 等の特許条件、署名や社内の審査を確認する。[FFmpeg の特許に関する説明](https://ffmpeg.org/legal.html)
-5. 今回の試用 MOV は動作確認用に生成した素材。配布する場合は不要なサンプル、制作素材、ビルドマシンの絶対パス、個人情報の混入を確認する。FFmpeg のビルド設定にはローカルパスが含まれる。配布用の作成時は個人情報を含まないビルド場所を選ぶ。
+5. 公開 ZIP には検証用の動画を含めない。制作素材、ビルドマシンの絶対パス、個人情報が混入していないことを確認する。FFmpeg のビルド設定にはローカルパスが含まれる。配布用の作成時は個人情報を含まないビルド場所を選ぶ。
 
 ## 確認結果と再作成
 
@@ -71,14 +71,14 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 
 ```powershell
 $env:ATK_VCPKG_INSTALLED_DIR = "$PWD/build/portable-deps"
-cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.7"
+cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.8"
 cmake --build --preset windows-debug
 ctest --preset windows-debug --output-on-failure
 python -B -m unittest discover -s packaging/windows/tests
 python -X utf8 packaging/windows/prepare-dependency-materials.py --runtime-only `
     --qt-root "$env:QT_ROOT" --ffmpeg-runtime "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/bin" `
     --cache build/portable-cache --output build/portable-materials
-cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.7" `
+cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.8" `
     "-DATK_DEPENDENCY_MATERIALS_DIR=$PWD/build/portable-materials"
 cmake --build --preset windows-release
 ctest --preset windows-release --output-on-failure
@@ -97,10 +97,10 @@ ctest --preset windows-release --output-on-failure
 1. 公開先の履歴、今回の差分と作成者のメールアドレスを確認する。リポジトリ直下の `AGENTS.md` は本家由来の開発規約。端末ごとの設定、使った後のアプリ、制作素材、ビルド成果物を Git に入れない。
 2. FFmpeg と zlib にはビルドパスが残る。個人名や作業場所を含まない専用の作業領域で、固定バージョンの vcpkg を `R:\vcpkg`、依存先を `R:\deps` としてビルドする。このドライブ名は公開ビルド時の仮の名前で、利用者の PC には不要。過去のバイナリを流用しないように、依存ライブラリのビルド時は `$env:VCPKG_BINARY_SOURCES = 'clear'` を使う。既存のドライブや環境を上書きしない。
 3. 上の手順で Debug と Release を構成し、両方で全テストを実行する。依存ソースは必ず公開用の DLL に合わせて生成する。依存ライブラリ更新時は、公式キット・署名・ソース・ライセンス・個人情報の有無を確認し、[照合リスト](../packaging/windows/portable-vendor.sha256)とスクリプトの対象ファイルを見直す。署名済みの公式ファイルに記録されたベンダーのパスは変更しない。
-4. 公開専用の空の出力先を使う。次は `0.6.1-jp.7` の例で、更新時はバージョンとビルド先を合わせる。
+4. 公開専用の空の出力先を使う。次は `0.6.1-jp.8` の例で、更新時はバージョンとビルド先を合わせる。
 
 ```powershell
-$tag = '0.6.1-jp.7'
+$tag = '0.6.1-jp.8'
 $dir = "build/releases/$tag"
 $zip = "$dir/ATK-Player-JP-Windows-x64.zip"
 ./packaging/windows/make-portable.ps1 -BuildDirectory build/windows-release `

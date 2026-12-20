@@ -20,6 +20,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QTimer>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -49,6 +51,7 @@ private slots:
     void registryUpdatesActionsAtRuntime();
     void conflictDetectionIdentifiesStableCommand();
     void bracketKeysAreBrushSizeOnlyWhileDrawing();
+    void customKeysTakePrecedenceOverNewDefaults();
     void preferencesCancelDoesNotWriteSettings();
     void textEditingKeepsTypingShortcuts();
     void spacePlaysFromFieldsThatDoNotTypeIt();
@@ -354,8 +357,7 @@ void TestSettings::conflictDetectionIdentifiesStableCommand()
 void TestSettings::bracketKeysAreBrushSizeOnlyWhileDrawing()
 {
     using atk::commands::CommandId;
-    // [ and ] are the in and out points, and the brush size while drawing;
-    // sharing them is not a conflict in Preferences.
+    // Users can still explicitly configure shared keys in Preferences.
     QHash<QString, QString> shortcuts;
     shortcuts.insert(QStringLiteral("draw.brushSizeDown"), QStringLiteral("["));
     shortcuts.insert(QStringLiteral("playback.setRangeIn"), QStringLiteral("["));
@@ -368,6 +370,13 @@ void TestSettings::bracketKeysAreBrushSizeOnlyWhileDrawing()
     atk::ui::CommandRegistry registry;
     QAction* in = registry.action(CommandId::SetRangeIn);
     QAction* smaller = registry.action(CommandId::DecreaseBrushSize);
+    QCOMPARE(in->shortcut(), QKeySequence(QStringLiteral("I")));
+    QCOMPARE(smaller->shortcut(), QKeySequence(QStringLiteral("[")));
+    registry.setDrawing(true);
+    QCOMPARE(in->shortcutContext(), Qt::WindowShortcut);
+    QCOMPARE(smaller->shortcutContext(), Qt::WindowShortcut);
+    registry.setDrawing(false);
+    registry.applyShortcutOverrides(shortcuts);
     QCOMPARE(in->shortcut(), smaller->shortcut());
     QCOMPARE(in->shortcutContext(), Qt::WindowShortcut);
     QCOMPARE(smaller->shortcutContext(), Qt::WidgetShortcut);
@@ -379,6 +388,58 @@ void TestSettings::bracketKeysAreBrushSizeOnlyWhileDrawing()
     registry.setDrawing(false);
     QCOMPARE(in->shortcutContext(), Qt::WindowShortcut);
     QCOMPARE(smaller->shortcutContext(), Qt::WidgetShortcut);
+}
+
+void TestSettings::customKeysTakePrecedenceOverNewDefaults()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("keys.ini"));
+    ApplicationSettings settings(path);
+    QVERIFY(settings.setShortcutOverride(QStringLiteral("playback.addBookmark"), QStringLiteral("I")));
+    QVERIFY(settings.setShortcutOverride(QStringLiteral("view.zoomFit"), QStringLiteral("O")));
+    settings.sync();
+
+    CommandRegistry registry;
+    registry.applyShortcutOverrides(ApplicationSettings(path).shortcutOverrides());
+    QCOMPARE(registry.action(CommandId::AddBookmark)->shortcut(), QKeySequence(QStringLiteral("I")));
+    QCOMPARE(registry.action(CommandId::ZoomFit)->shortcut(), QKeySequence(QStringLiteral("O")));
+    QVERIFY(registry.action(CommandId::SetRangeIn)->shortcut().isEmpty());
+    QVERIFY(registry.action(CommandId::SetRangeOut)->shortcut().isEmpty());
+    QCOMPARE(settings.shortcutOverrides().size(), 2);
+
+    // Restoring the new default asks before taking a key from an existing command.
+    PreferencesDialog dialog(settings, registry);
+    auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("ShortcutTable"));
+    auto* reset = dialog.findChild<QPushButton*>(QStringLiteral("ResetSelectedShortcut"));
+    QVERIFY(table && reset);
+    const auto in = QStringLiteral("playback.setRangeIn");
+    const auto bookmark = QStringLiteral("playback.addBookmark");
+    for (int row = 0; row < table->rowCount(); ++row)
+        if (table->item(row, 0)->data(Qt::UserRole).toString() == in)
+            table->setCurrentCell(row, 0);
+    QVERIFY(table->currentItem());
+    QCOMPARE(table->currentItem()->data(Qt::UserRole).toString(), in);
+    for (auto answer : {QMessageBox::Cancel, QMessageBox::Yes}) {
+        bool asked = false;
+        QTimer::singleShot(0, &dialog, [&dialog, &asked, answer] {
+            if (auto* prompt = dialog.findChild<QMessageBox*>()) {
+                asked = true;
+                prompt->button(answer)->click();
+            }
+        });
+        reset->click();
+        QVERIFY(asked);
+        const bool accepted = answer == QMessageBox::Yes;
+        QCOMPARE(dialog.shortcuts().value(in), accepted ? QStringLiteral("I") : QString());
+        QCOMPARE(dialog.shortcuts().value(bookmark), accepted ? QString() : QStringLiteral("I"));
+    }
+
+    QVERIFY(settings.setShortcutOverride(QStringLiteral("playback.setRangeIn"), QStringLiteral("Alt+I")));
+    QVERIFY(settings.setShortcutOverride(QStringLiteral("playback.setRangeOut"), QString()));
+    registry.resetShortcutsToDefaults();
+    registry.applyShortcutOverrides(settings.shortcutOverrides());
+    QCOMPARE(registry.action(CommandId::SetRangeIn)->shortcut(), QKeySequence(QStringLiteral("Alt+I")));
+    QVERIFY(registry.action(CommandId::SetRangeOut)->shortcut().isEmpty());
 }
 
 void TestSettings::preferencesCancelDoesNotWriteSettings()
@@ -406,7 +467,9 @@ void TestSettings::textEditingKeepsTypingShortcuts()
     edit.setFocus();
     QSignalSpy triggered(&registry, &CommandRegistry::commandTriggered);
     QTest::keyClick(&edit, Qt::Key_B);
-    QCOMPARE(edit.text(), QStringLiteral("b"));
+    QTest::keyClick(&edit, Qt::Key_I);
+    QTest::keyClick(&edit, Qt::Key_O);
+    QCOMPARE(edit.text(), QStringLiteral("bio"));
     QCOMPARE(triggered.count(), 0);
 }
 

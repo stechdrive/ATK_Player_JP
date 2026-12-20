@@ -56,7 +56,13 @@ CommandRegistry::CommandRegistry(QObject* parent)
 
 bool CommandRegistry::eventFilter(QObject* watched, QEvent* event)
 {
-    Q_UNUSED(watched);
+    // WidgetShortcut normally keeps the inactive binding out of the lookup.
+    // A main window can itself have focus, though, and owns these actions.
+    // Ignore that final shortcut event without blocking menu or API triggers.
+    if (event->type() == QEvent::Shortcut && watched->parent() == this) {
+        const auto* command = qobject_cast<QAction*>(watched);
+        return command && command->shortcutContext() == Qt::WidgetShortcut;
+    }
     if (event->type() != QEvent::ShortcutOverride) return false;
     QWidget* focus = QApplication::focusWidget();
     auto* key = static_cast<QKeyEvent*>(event);
@@ -176,7 +182,20 @@ void CommandRegistry::applyShortcutOverrides(const QHash<QString, QString>& over
             qCWarning(log::ui) << "Ignoring shortcut override for unknown command" << it.key();
             continue;
         }
-        setShortcut(definition->id, QKeySequence(it.value()));
+        const auto shortcut = QKeySequence::fromString(it.value(), QKeySequence::PortableText);
+        // An older profile may already use a newly assigned default (e.g. I or O).
+        // Keep explicit assignments and clears. Never leave two active actions
+        // competing for the same key or change the user's stored preferences.
+        if (!shortcut.isEmpty()) {
+            for (const auto& other : commands::allCommands()) {
+                if (!other.defaultShortcut || overrides.contains(QString::fromLatin1(other.key))
+                    || commands::isDrawingShortcut(other.id) != commands::isDrawingShortcut(definition->id))
+                    continue;
+                if (auto* current = action(other.id); current && current->shortcut() == shortcut)
+                    current->setShortcut(QKeySequence());
+            }
+        }
+        setShortcut(definition->id, shortcut);
     }
 }
 
@@ -194,8 +213,7 @@ void CommandRegistry::applyShortcutContexts()
         if (!commands::isDrawingShortcut(id)) continue;
         if (QAction* a = action(id); a && !a->shortcut().isEmpty()) drawingKeys.push_back(a->shortcut());
     }
-    // A widget-only context on an action that lives in the window and menus
-    // never fires, so the shortcut is off without being forgotten.
+    // Keep inactive bindings visible in the menu and shortcut editor.
     for (const commands::CommandId id : m_order) {
         QAction* a = action(id);
         if (!a || a->shortcut().isEmpty()) continue;

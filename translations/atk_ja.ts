@@ -2667,16 +2667,16 @@ Kept once the project is saved.</source>
             <translation>タイムラインに表示する最後のコマです。再生もこの範囲内に限られます。</translation>
         </message>
         <message>
-            <source>[ In</source>
-            <translation>[ イン</translation>
+            <source>In</source>
+            <translation>イン</translation>
         </message>
         <message>
             <source>Set in point</source>
             <translation>イン点を設定</translation>
         </message>
         <message>
-            <source>Out ]</source>
-            <translation>アウト ]</translation>
+            <source>Out</source>
+            <translation>アウト</translation>
         </message>
         <message>
             <source>Set out point</source>
@@ -2783,20 +2783,20 @@ Kept once the project is saved.</source>
             <translation>%1コマ目にアウト点を設定しました</translation>
         </message>
         <message>
-            <source>In and out points cleared: the whole clip plays</source>
-            <translation>イン点・アウト点を解除しました。クリップ全体を再生します。</translation>
+            <source>In and out points cleared</source>
+            <translation>イン点・アウト点を解除しました。</translation>
         </message>
         <message>
-            <source>In and out points on: playing frames %1 to %2</source>
-            <translation>イン点・アウト点が有効です。%1～%2コマ目を再生します。</translation>
+            <source>In and out points on (frames %1 to %2)</source>
+            <translation>イン点・アウト点を有効にしました（%1～%2コマ目）。</translation>
         </message>
         <message>
-            <source>In and out points off: playing the whole clip</source>
-            <translation>イン点・アウト点が無効です。クリップ全体を再生します。</translation>
+            <source>In and out points off</source>
+            <translation>イン点・アウト点を無効にしました。</translation>
         </message>
         <message>
-            <source>No in and out points yet. Press [ and ] to set them.</source>
-            <translation>イン点・アウト点が未設定です。[ と ] で設定できます。</translation>
+            <source>Set the in and out points with the In and Out buttons first.</source>
+            <translation>先に［イン］と［アウト］で範囲を設定してください。</translation>
         </message>
         <message>
             <source>Bookmark added at frame %1</source>
@@ -3087,16 +3087,16 @@ Remove the review from the library?</source>
             <translation>オン</translation>
         </message>
         <message>
-            <source>In and out points on (frames %1 to %2). Click to turn them off and play the whole clip%3.</source>
-            <translation>イン点・アウト点が有効です（%1～%2コマ目）。クリックすると一時的に無効にしてクリップ全体を再生します%3。</translation>
+            <source>In and out points on (frames %1 to %2). Click to turn them off%3.</source>
+            <translation>イン点・アウト点が有効です（%1～%2コマ目）。クリックで一時的に無効にします%3。</translation>
         </message>
         <message>
-            <source>In and out points off: the whole clip plays. Click to turn them back on (frames %1 to %2)%3.</source>
-            <translation>クリップ全体を再生します。クリックするとイン点・アウト点（%1～%2コマ目）が有効になります%3。</translation>
+            <source>In and out points off. Click to turn them back on (frames %1 to %2)%3.</source>
+            <translation>イン点・アウト点は無効です。クリックで再び有効にします（%1～%2コマ目）%3。</translation>
         </message>
         <message>
-            <source>Turns the in and out points on and off%1. Set them first with [ and ].</source>
-            <translation>イン点・アウト点の有効／無効を切り替えます%1。先に [ と ] で設定してください。</translation>
+            <source>Turns the in and out points on and off%1. Set them first with In%2 and Out%3.</source>
+            <translation>イン点・アウト点の有効／無効を切り替えます%1。先に［イン］%2 と［アウト］%3 で設定してください。</translation>
         </message>
         <message>
             <source>Missing media: %1</source>

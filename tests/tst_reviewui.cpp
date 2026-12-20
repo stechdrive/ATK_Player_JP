@@ -47,6 +47,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QXmlStreamReader>
 #include <limits>
 
 using namespace atk;
@@ -69,6 +70,7 @@ private slots:
     void guideOpensBesidePlayer();
     void guideSearchAndNavigation();
     void guideChaptersAndLinks();
+    void guideShortcutTableMatchesDefaults();
     void renamePreviewUsesGuideExample();
     void japaneseHoldAndFreezeOptions();
     void imageExportOptions_data();
@@ -245,6 +247,10 @@ void TestReviewUi::guideSearchAndNavigation()
     const auto text = reader->toPlainText();
     QVERIFY(text.contains(QStringLiteral("024 / 01+00")));
     QVERIFY(text.contains(QStringLiteral("Ctrl+Shift+S")));
+    QVERIFY(text.contains(QStringLiteral("手持ちの動画")));
+    QVERIFY(text.contains(QStringLiteral("I でイン点")));
+    QVERIFY(text.contains(QStringLiteral("O でアウト点")));
+    QVERIFY(!text.contains(QStringLiteral("ATK_24fps_116F.mov")));
     auto link = reader->document()->find(QStringLiteral("尺の読み方"));
     QVERIFY(!link.isNull());
     link.setPosition(link.selectionStart() + 2);
@@ -319,6 +325,42 @@ void TestReviewUi::guideSearchAndNavigation()
     QCOMPARE(reader->toPlainText(), text);
     QTest::keyClick(reader, Qt::Key_W, Qt::ControlModifier);
     QTRY_VERIFY(!guide.isVisible());
+}
+
+void TestReviewUi::guideShortcutTableMatchesDefaults()
+{
+    QFile file(QStringLiteral(":/help/USER_GUIDE_JA.html"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QString html = QString::fromUtf8(file.readAll());
+    const auto start = html.indexOf(QStringLiteral("<main>"));
+    const auto end = html.indexOf(QStringLiteral("</main>"));
+    QVERIFY(start >= 0 && end > start);
+    QXmlStreamReader xml(html.mid(start, end + 7 - start));
+
+    // Only the tables list player shortcuts. The paragraph below describes
+    // keys local to the manual window, e.g. Ctrl+F for search.
+    QStringList documented;
+    bool keys = false;
+    bool cell = false;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && xml.name() == u"h2")
+            keys = xml.attributes().value(u"id") == u"keys";
+        if (xml.name() == u"td") cell = xml.isStartElement();
+        if (keys && cell && xml.isStartElement() && xml.name() == u"code") {
+            QString key = xml.readElementText();
+            key.replace(u'←', QStringLiteral("Left")).replace(u'→', QStringLiteral("Right"))
+                .replace(u'↑', QStringLiteral("Up")).replace(u'↓', QStringLiteral("Down"));
+            documented.append(key);
+        }
+    }
+    QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+    QStringList defaults;
+    for (const auto& command : commands::allCommands())
+        if (command.defaultShortcut) defaults.append(QString::fromLatin1(command.defaultShortcut));
+    defaults.sort();
+    documented.sort();
+    QCOMPARE(documented, defaults);
 }
 
 void TestReviewUi::guideChaptersAndLinks()
@@ -923,6 +965,10 @@ void TestReviewUi::quickFootageMarker()
     QTest::keyClick(composer, Qt::Key_Right, Qt::ShiftModifier);
     QVERIFY(!composer->textCursor().hasSelection());
     QCOMPARE(playback->navigationFrame(), 24);
+    const auto range = window.project()->entries().first().playbackRange;
+    QTest::keyClicks(composer, "io[]");
+    QCOMPARE(composer->toPlainText().toUpper(), QStringLiteral("FIO[]"));
+    QCOMPARE(window.project()->entries().first().playbackRange, range);
 }
 
 void TestReviewUi::counterIsIndependentOfImageTransform()
@@ -1066,7 +1112,7 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     auto* full = window.findChild<QAction*>(QStringLiteral("view.toggleVideoFullScreen"));
     QVERIFY(counter && full);
     QVERIFY(counter->isChecked());
-    // Follow the guide's opening exercise in the real frame-number field.
+    // Check the real frame-number field against the 24 fps counter example.
     auto* number = window.findChild<QSpinBox*>(QStringLiteral("CurrentFrameNumber"));
     QVERIFY(number && number->isEnabled());
     window.activateWindow();

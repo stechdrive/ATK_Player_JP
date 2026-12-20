@@ -32,10 +32,17 @@ class UserGuideTests(unittest.TestCase):
         self.assertNotRegex(self.html, re.compile(
             r"<(?:script|link|iframe|object|embed)\b|\bsrc\s*=|@import\b|url\s*\(", re.I))
 
+    def test_getting_started_uses_own_footage(self):
+        intro = ROOT / "packaging" / "windows" / "portable-ja.txt"
+        for text in ("".join(self.body.find("main").itertext()), intro.read_text(encoding="utf-8-sig")):
+            self.assertNotRegex(text, r"(?i)\bsamples\b|ATK_24fps_116F|付属の動画|試用\s*MOV|サンプル動画")
+            for term in ("手持ちの動画", "Ctrl+O", "Space", "イン点", "アウト点"):
+                self.assertIn(term, text)
+
     def test_bracketed_labels_match_the_japanese_ui(self):
         catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
         # The guide omits menu accelerators, ellipses, and explanatory
-        # parentheses after some checkbox labels. [ and ] are the In/Out keys.
+        # parentheses after some checkbox labels. ASCII [ and ] adjust the brush size.
         labels = set()
         for translation in catalog.iter("translation"):
             label = re.sub(r"\(&[A-Z]\)", "", "".join(translation.itertext()))

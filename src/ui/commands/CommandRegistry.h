@@ -46,11 +46,10 @@ public:
 
     /// Applies persisted overrides keyed by CommandDefinition::key. Unknown
     /// keys are ignored, so an override file from a newer build is harmless.
-    /// TODO(M2): call this from preferences once the shortcut editor exists.
+    /// An explicit binding takes precedence over a new default in the same context.
     void applyShortcutOverrides(const QHash<QString, QString>& overrides);
 
-    /// While drawing, the brush-size keys ([ and ]) are the brush size; at
-    /// other times they belong to whatever else shares them (in and out).
+    /// Enable brush-size shortcuts while drawing, including shared custom bindings.
     void setDrawing(bool drawing);
     bool isDrawing() const { return m_drawing; }
 

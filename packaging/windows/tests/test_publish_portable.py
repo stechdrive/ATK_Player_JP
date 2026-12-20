@@ -75,8 +75,14 @@ class ArchiveTests(unittest.TestCase):
         for keyword in ("すべて展開", "ATKPlayer.exe", "F1", "SmartScreen", "詳細情報", "［実行］"):
             self.assertIn(keyword, notes)
 
+    def test_range_keys_in_jp8_release_notes(self):
+        notes = p.release_notes("0.6.1-jp.8", HASHES[p.ZIP])
+        for term in ("**I**（イン点）", "**O**（アウト点）", "ブラシの太さ", "手持ちの動画"):
+            self.assertIn(term, notes)
+        self.assertNotIn("範囲指定の初期キー", p.release_notes(TAG, HASHES[p.ZIP]))
+
     def test_notes_keep_detailed_instructions_in_readme_only(self):
-        notes = p.release_notes(TAG, HASHES[p.ZIP])
+        notes = p.release_notes("0.6.1-jp.8", HASHES[p.ZIP])
         before, details = notes.split("<details>")
         folded, after = details.split("</details>")
         self.assertIn(HASHES[p.ZIP], folded)

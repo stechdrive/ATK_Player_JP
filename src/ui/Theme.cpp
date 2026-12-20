@@ -147,7 +147,7 @@ QToolButton#TransportPlayPauseButton {
 }
 QToolButton#TransportPlayPauseButton:hover   { background-color: %CONTROL_HOVER%; }
 QToolButton#TransportPlayPauseButton:pressed { background-color: %CONTROL_PRESSED%; }
-/* Set In [ and Set Out ]: compact pills beside the review range. */
+/* Compact In and Out buttons beside the review range. */
 QToolButton[atkRole="markButton"] {
     border-radius: 11px;
     padding: 2px 9px;

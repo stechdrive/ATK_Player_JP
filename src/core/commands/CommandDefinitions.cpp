@@ -13,14 +13,13 @@ using C = CommandCategory;
 // ---------------------------------------------------------------------------
 // The command table.
 //
-// Default shortcuts required by the Phase 0 specification:
-//   Space  Play/Pause      Home  First Frame     [  Set In Point
-//   Left   Previous Frame  End   Last Frame      ]  Set Out Point
+// Default playback shortcuts:
+//   Space  Play/Pause      Home  First Frame     I  Set In Point
+//   Left   Previous Frame  End   Last Frame      O  Set Out Point
 //   Right  Next Frame      L     Toggle Loop     B  Add Bookmark
 //   Esc    Stop / cancel the current temporary action
 //
-// [ and ] are shared: brush size while drawing (isDrawingShortcut), the in
-// and out points otherwise.
+// Brush size uses [ and ] only while drawing. I and O work in both modes.
 //
 // Adding a command means adding one row here; menus, shortcuts and the API
 // command surface all derive from this array.
@@ -94,8 +93,8 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::MovePlaylistItemUp, "playlist.moveUp",       QT_TRANSLATE_NOOP("Command", "Move Playlist Item Up"),C::Playback,nullptr,        false },
     CommandDefinition{ CommandId::MovePlaylistItemDown,"playlist.moveDown",    QT_TRANSLATE_NOOP("Command", "Move Playlist Item Down"),C::Playback,nullptr,      false },
     CommandDefinition{ CommandId::RelinkMedia,          "playlist.relink",      QT_TRANSLATE_NOOP("Command", "Relink Media..."),       C::Playback, nullptr,      false },
-    CommandDefinition{ CommandId::SetRangeIn,         "playback.setRangeIn",   QT_TRANSLATE_NOOP("Command", "Set In Point"),         C::Playback, "[",            false },
-    CommandDefinition{ CommandId::SetRangeOut,        "playback.setRangeOut",  QT_TRANSLATE_NOOP("Command", "Set Out Point"),        C::Playback, "]",            false },
+    CommandDefinition{ CommandId::SetRangeIn,         "playback.setRangeIn",   QT_TRANSLATE_NOOP("Command", "Set In Point"),         C::Playback, "I",            false },
+    CommandDefinition{ CommandId::SetRangeOut,        "playback.setRangeOut",  QT_TRANSLATE_NOOP("Command", "Set Out Point"),        C::Playback, "O",            false },
     CommandDefinition{ CommandId::ClearRange,         "playback.clearRange",   QT_TRANSLATE_NOOP("Command", "Clear In/Out Points"),  C::Playback, nullptr,        false },
     CommandDefinition{ CommandId::ToggleInOut,        "playback.toggleInOut",  QT_TRANSLATE_NOOP("Command", "In/Out Points On"),     C::Playback, "\\",           true  },
     CommandDefinition{ CommandId::AddBookmark,        "playback.addBookmark",  QT_TRANSLATE_NOOP("Command", "Add Bookmark"),         C::Playback, "B",            false },

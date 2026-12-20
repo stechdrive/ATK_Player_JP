@@ -188,7 +188,7 @@ public:
     /// category and the new order.
     void applyPlaylistArrangement(const QVector<ArrangePlaylistDialog::Clip>& clips,
                                   const QStringList& categories);
-    /// The Set In [ and Set Out ] buttons beside the review range (for tests).
+    /// The In and Out buttons beside the review range (for tests).
     QToolButton* setInButton() const { return m_setInButton; }
     QToolButton* setOutButton() const { return m_setOutButton; }
     QToolButton* inOutToggle() const { return m_inOutToggle; }
@@ -309,6 +309,7 @@ private:
     void arrangePlaylist();
     /// Shows on the Set In / Set Out buttons which marks are set and where.
     void syncInOutButtons();
+    void updateInOutToolTips();
     void exportReviewNotes();
     void exportReviewNotesBatch();
     exporter::ExportSpec notesPdfSpec(const project::SourceEntry& entry) const;

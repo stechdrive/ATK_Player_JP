@@ -137,18 +137,22 @@ def audit(tag, path):
 
 def release_notes(tag, checksum):
     # Keep the longer verification and update guide in the README.
+    highlight = ("範囲指定の初期キーを **I**（イン点）と **O**（アウト点）に変更しました。"
+                 "`[` と `]` は描き込み中のブラシの太さ専用です。"
+                 if tag == "0.6.1-jp.8" else
+                 "尺マーカー、音付きのコマ送り、A/B 比較、メモや描き込みを入れた PNG・JPG 書き出しに対応しています。")
     return f"""## Windows 11（64 ビット）ポータブル版
 
 **[ZIP をダウンロード]({URL}/releases/download/{tag}/{ZIP})**
 
-ATK Player JP は、アニメの映像チェック向けに stechdrive が改修した非公式日本語版です。尺マーカー、音付きのコマ送り、A/B 比較、メモや描き込みを入れた PNG・JPG 書き出しに対応しています。
+ATK Player JP は、アニメの映像チェック向けに stechdrive が改修した非公式日本語版です。{highlight}
 
 ### 使い始める
 
 1. ダウンロードした ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
 2. 展開したフォルダーの **`ATKPlayer.exe`** をダブルクリックします。
 
-インストールは不要です。起動後に **F1** を押すと、日本語の操作マニュアルが開きます。
+インストールは不要です。起動後に **F1** を押すと、手持ちの動画で操作を試せる日本語マニュアルが開きます。
 
 ### 「Windows によって PC が保護されました」と表示されたら
 

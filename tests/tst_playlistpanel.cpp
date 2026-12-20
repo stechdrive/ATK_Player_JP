@@ -2,6 +2,7 @@
 #include "media/MediaSource.h"
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
+#include "ui/AnnotationToolbar.h"
 #include "ui/ArrangePlaylistDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/PlaylistCardDelegate.h"
@@ -421,20 +422,39 @@ void TestPlaylistPanel::inOutButtonsMarkTheTimeline()
     QVERIFY(setOut && setOut->isVisible() && setOut->isEnabled());
     QCOMPARE(timelineWidget->inMarkX(), -1);
 
-    // The hotkeys are [ and ].
+    // A shortcut change must update the visible hints immediately.
     auto* commands = window.findChild<ui::CommandRegistry*>();
     QVERIFY(commands);
-    QCOMPARE(commands->action(commands::CommandId::SetRangeIn)->shortcut(), QKeySequence(QStringLiteral("[")));
-    QCOMPARE(commands->action(commands::CommandId::SetRangeOut)->shortcut(), QKeySequence(QStringLiteral("]")));
+    QCOMPARE(commands->action(commands::CommandId::SetRangeIn)->shortcut(), QKeySequence(QStringLiteral("I")));
+    QCOMPARE(commands->action(commands::CommandId::SetRangeOut)->shortcut(), QKeySequence(QStringLiteral("O")));
+    QVERIFY(setIn->toolTip().contains(QStringLiteral("(I)")));
+    QVERIFY(setOut->toolTip().contains(QStringLiteral("(O)")));
+    commands->setShortcut(commands::CommandId::SetRangeIn, QKeySequence(QStringLiteral("Alt+I")));
+    QVERIFY(setIn->toolTip().contains(QStringLiteral("Alt+I")));
+    QVERIFY(window.inOutToggle()->toolTip().contains(QStringLiteral("Alt+I")));
+    commands->resetShortcutsToDefaults();
+    QVERIFY(setIn->toolTip().contains(QStringLiteral("(I)")));
 
     // In on frame 11, out on frame 30: two marks on the timeline, which still
     // shows the whole clip, saved with the clip.
     window.playbackController()->seekFrame(10);
     QTRY_COMPARE_WITH_TIMEOUT(model->currentFrame(), qint64(10), 5000);
-    setIn->click();
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    window.setFocus();
+    auto* brush = window.findChild<ui::AnnotationToolbar*>();
+    QVERIFY(brush);
+    const auto initialSize = brush->settings().activeSizePixels();
+    QTest::keyClick(&window, Qt::Key_BracketLeft);
+    QCOMPARE(brush->settings().activeSizePixels(), initialSize);
+    QTest::keyClick(&window, Qt::Key_BracketRight);
+    QCOMPARE(brush->settings().activeSizePixels(), initialSize);
+    QVERIFY(!model->hasPlaybackMarks());
+    QTest::keyClick(&window, Qt::Key_I);
+    QCOMPARE(model->playbackRange().startFrame, qint64(10));
     window.playbackController()->seekFrame(29);
     QTRY_COMPARE_WITH_TIMEOUT(model->currentFrame(), qint64(29), 5000);
-    setOut->click();
+    QTest::keyClick(&window, Qt::Key_O);
     QCOMPARE(model->playbackRange(), (timeline::PlaybackRange{10, 29, true}));
     QCOMPARE(model->viewport().startFrame(), qint64(0));
     QCOMPARE(model->viewport().endFrame(), qint64(47));
@@ -445,6 +465,27 @@ void TestPlaylistPanel::inOutButtonsMarkTheTimeline()
     QVERIFY(setIn->property("markSet").toBool());
     QVERIFY(setIn->toolTip().contains(QStringLiteral("11")));
     QCOMPARE(window.project()->entries().at(0).playbackRange, (timeline::PlaybackRange{10, 29, true}));
+
+    // Drawing keeps I and O available. Brackets change the brush only.
+    QTest::keyClick(&window, Qt::Key_D);
+    QVERIFY(commands->isDrawing());
+    window.playbackController()->seekFrame(15);
+    QTRY_COMPARE_WITH_TIMEOUT(model->currentFrame(), qint64(15), 5000);
+    QTest::keyClick(&window, Qt::Key_BracketLeft);
+    QVERIFY(brush->settings().activeSizePixels() < initialSize);
+    QTest::keyClick(&window, Qt::Key_BracketRight);
+    QCOMPARE(brush->settings().activeSizePixels(), initialSize);
+    QCOMPARE(model->playbackRange(), (timeline::PlaybackRange{10, 29, true}));
+    QTest::keyClick(&window, Qt::Key_I);
+    QCOMPARE(model->playbackRange(), (timeline::PlaybackRange{15, 29, true}));
+    window.playbackController()->seekFrame(24);
+    QTRY_COMPARE_WITH_TIMEOUT(model->currentFrame(), qint64(24), 5000);
+    QTest::keyClick(&window, Qt::Key_O);
+    QCOMPARE(model->playbackRange(), (timeline::PlaybackRange{15, 24, true}));
+    QTest::keyClick(&window, Qt::Key_D);
+    window.playbackController()->seekFrame(10);
+    QTRY_COMPARE_WITH_TIMEOUT(model->currentFrame(), qint64(10), 5000);
+    setIn->click();
 
     // The playhead can still go past the out point, to set a later one.
     window.playbackController()->seekFrame(40);
@@ -467,6 +508,15 @@ void TestPlaylistPanel::inOutButtonsMarkTheTimeline()
     QVERIFY(toggle->isChecked());
     QCOMPARE(model->playbackRange(), (timeline::PlaybackRange{10, 40, true}));
     QCOMPARE(commands->action(commands::CommandId::ToggleInOut)->shortcut(), QKeySequence(QStringLiteral("\\")));
+
+    commands->setShortcut(commands::CommandId::ToggleInOut, QKeySequence(QStringLiteral("Alt+R")));
+    QVERIFY(toggle->toolTip().contains(QStringLiteral("Alt+R")));
+    QTest::keyClick(&window, Qt::Key_R, Qt::AltModifier);
+    QVERIFY(!toggle->isChecked());
+    QVERIFY(!model->hasPlaybackMarks() && model->hasKeptMarks());
+    QTest::keyClick(&window, Qt::Key_R, Qt::AltModifier);
+    QVERIFY(toggle->isChecked());
+    QCOMPARE(model->playbackRange(), (timeline::PlaybackRange{10, 40, true}));
 
     // Right-click on any of the buttons clears both marks.
     QAction* clear = commands->action(commands::CommandId::ClearRange);

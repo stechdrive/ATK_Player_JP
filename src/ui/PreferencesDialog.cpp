@@ -332,8 +332,7 @@ QString PreferencesDialog::conflictingCommand(const QHash<QString, QString>& sho
 {
     if (sequence.isEmpty()) return {};
     const QString portable = sequence.toString(QKeySequence::PortableText);
-    // A drawing-only key (brush size) may share a key with a command used
-    // when not drawing, such as [ and ] for the in and out points.
+    // Users may share a brush-size shortcut with a non-drawing command.
     const auto drawingOnly = [](const QString& key) {
         const commands::CommandDefinition* definition = commands::find(key);
         return definition && commands::isDrawingShortcut(definition->id);
@@ -416,10 +415,10 @@ void PreferencesDialog::resetSelectedShortcut()
     if (row < 0) return;
     const QString key = m_shortcutTable->item(row, 0)->data(Qt::UserRole).toString();
     const commands::CommandDefinition* definition = commands::find(key);
-    m_shortcuts[key] = definition && definition->defaultShortcut
-        ? QString::fromLatin1(definition->defaultShortcut) : QString();
-    updateShortcutRow(key);
-    loadSelectedShortcut();
+    // A newly introduced default may already be in use in an older profile.
+    assignSelectedShortcut(definition && definition->defaultShortcut
+        ? QKeySequence::fromString(QString::fromLatin1(definition->defaultShortcut), QKeySequence::PortableText)
+        : QKeySequence());
 }
 
 void PreferencesDialog::resetAllShortcuts()

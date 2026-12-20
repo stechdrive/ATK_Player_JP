@@ -464,7 +464,7 @@ void MainWindow::buildWidgets()
         configureFrameField(field);
         updateFrameFieldWidth(field, m_timeline->frameCount());
     }
-    // Set In [ and Set Out ]: each marks the current frame on the timeline,
+    // In and Out each mark the current frame on the timeline,
     // and playback keeps between the marks. Right-click either to clear them.
     auto makeMarkButton = [central](const QString& name, const QString& text, const QString& accessible) {
         auto* button = new QToolButton(central);
@@ -477,10 +477,9 @@ void MainWindow::buildWidgets()
         button->setContextMenuPolicy(Qt::CustomContextMenu);
         return button;
     };
-    m_setInButton = makeMarkButton(QStringLiteral("TimelineSetInButton"), tr("[ In"), tr("Set in point"));
-    m_setOutButton = makeMarkButton(QStringLiteral("TimelineSetOutButton"), tr("Out ]"), tr("Set out point"));
-    // On/off for the marks: off hides them and plays the whole clip, keeping
-    // them to switch back on.
+    m_setInButton = makeMarkButton(QStringLiteral("TimelineSetInButton"), tr("In"), tr("Set in point"));
+    m_setOutButton = makeMarkButton(QStringLiteral("TimelineSetOutButton"), tr("Out"), tr("Set out point"));
+    // Disabling the marks preserves their positions and the timeline zoom.
     m_inOutToggle = makeMarkButton(QStringLiteral("TimelineInOutToggle"), tr("Off"), tr("In and out points on"));
     m_inOutToggle->setCheckable(true);
     m_inOutToggle->setMinimumWidth(42);
@@ -803,7 +802,10 @@ void MainWindow::buildMenus()
         QAction* action = m_commands->action(id);
         if (!action) continue;
         connect(button, &QToolButton::clicked, action, &QAction::trigger);
-        connect(action, &QAction::changed, button, [button, action] { button->setEnabled(action->isEnabled()); });
+        connect(action, &QAction::changed, button, [this, button, action] {
+            button->setEnabled(action->isEnabled());
+            updateInOutToolTips();
+        });
         button->setEnabled(action->isEnabled());
         if (!clearMarks) continue;
         connect(button, &QWidget::customContextMenuRequested, this, [button, clearMarks](const QPoint& at) {
@@ -814,6 +816,7 @@ void MainWindow::buildMenus()
     }
     if (QAction* toggle = m_commands->action(CommandId::ToggleInOut)) {
         connect(m_inOutToggle, &QToolButton::clicked, toggle, &QAction::trigger);
+        connect(toggle, &QAction::changed, this, &MainWindow::updateInOutToolTips);
         connect(m_inOutToggle, &QWidget::customContextMenuRequested, this, [this, clearMarks](const QPoint& at) {
             if (!clearMarks) return;
             QMenu menu(m_inOutToggle);
@@ -1334,19 +1337,19 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
     case CommandId::ClearRange:
         m_timeline->clearPlaybackRange();
-        statusBar()->showMessage(tr("In and out points cleared: the whole clip plays"), 2000);
+        statusBar()->showMessage(tr("In and out points cleared"), 2000);
         return;
     case CommandId::ToggleInOut:
         m_timeline->setPlaybackMarksEnabled(checked);
         syncInOutButtons();
         if (m_timeline->hasPlaybackMarks())
-            statusBar()->showMessage(tr("In and out points on: playing frames %1 to %2")
+            statusBar()->showMessage(tr("In and out points on (frames %1 to %2)")
                                          .arg(m_timeline->playbackRange().startFrame + 1)
                                          .arg(m_timeline->playbackRange().endFrame + 1), 3000);
         else if (m_timeline->hasKeptMarks())
-            statusBar()->showMessage(tr("In and out points off: playing the whole clip"), 3000);
+            statusBar()->showMessage(tr("In and out points off"), 3000);
         else
-            statusBar()->showMessage(tr("No in and out points yet. Press [ and ] to set them."), 3000);
+            statusBar()->showMessage(tr("Set the in and out points with the In and Out buttons first."), 3000);
         return;
     case CommandId::AddBookmark: {
         timeline::Bookmark bookmark;
@@ -2777,6 +2780,32 @@ void MainWindow::syncInOutButtons()
     if (!m_setInButton || !m_setOutButton || !m_inOutToggle) return;
     const bool marked = m_timeline->hasPlaybackMarks();
     const bool kept = m_timeline->hasKeptMarks();
+    for (QToolButton* button : {m_setInButton, m_setOutButton}) {
+        if (button->property("markSet").toBool() == marked) continue;
+        button->setProperty("markSet", marked);
+        button->style()->unpolish(button);
+        button->style()->polish(button);
+    }
+    if (QAction* clear = m_commands->action(CommandId::ClearRange)) clear->setEnabled(marked || kept);
+
+    m_inOutToggle->setChecked(marked);
+    m_inOutToggle->setText(marked ? tr("On") : tr("Off"));
+    if (QAction* toggle = m_commands->action(CommandId::ToggleInOut)) {
+        const QSignalBlocker blocker(toggle);
+        toggle->setChecked(marked);
+        toggle->setEnabled(marked || kept);
+    }
+    m_inOutToggle->setEnabled(marked || kept);
+    updateInOutToolTips();
+}
+
+// QAction::changed can precede triggered(). Only refresh the hints here so
+// we never overwrite the new check state with the previous timeline state.
+void MainWindow::updateInOutToolTips()
+{
+    if (!m_setInButton || !m_setOutButton || !m_inOutToggle) return;
+    const bool marked = m_timeline->hasPlaybackMarks();
+    const bool kept = m_timeline->hasKeptMarks();
     const timeline::PlaybackRange& range = m_timeline->playbackRange();
     auto shortcut = [this](CommandId id) {
         const QAction* action = m_commands->action(id);
@@ -2796,29 +2825,14 @@ void MainWindow::syncInOutButtons()
                 : tr("Set the out point to the current frame%1. Playback stops or loops here.")
                       .arg(shortcut(CommandId::SetRangeOut)))
         + (marked ? QLatin1Char('\n') + clearHint : QString()));
-    for (QToolButton* button : {m_setInButton, m_setOutButton}) {
-        if (button->property("markSet").toBool() == marked) continue;
-        button->setProperty("markSet", marked);
-        button->style()->unpolish(button);
-        button->style()->polish(button);
-    }
-    if (QAction* clear = m_commands->action(CommandId::ClearRange)) clear->setEnabled(marked || kept);
-
     const QString toggleKeys = shortcut(CommandId::ToggleInOut);
-    m_inOutToggle->setChecked(marked);
-    m_inOutToggle->setText(marked ? tr("On") : tr("Off"));
     m_inOutToggle->setToolTip(
-        marked ? tr("In and out points on (frames %1 to %2). Click to turn them off and play the whole clip%3.")
+        marked ? tr("In and out points on (frames %1 to %2). Click to turn them off%3.")
                      .arg(range.startFrame + 1).arg(range.endFrame + 1).arg(toggleKeys)
-        : kept ? tr("In and out points off: the whole clip plays. Click to turn them back on (frames %1 to %2)%3.")
+        : kept ? tr("In and out points off. Click to turn them back on (frames %1 to %2)%3.")
                      .arg(range.startFrame + 1).arg(range.endFrame + 1).arg(toggleKeys)
-               : tr("Turns the in and out points on and off%1. Set them first with [ and ].").arg(toggleKeys));
-    if (QAction* toggle = m_commands->action(CommandId::ToggleInOut)) {
-        const QSignalBlocker blocker(toggle);
-        toggle->setChecked(marked);
-        toggle->setEnabled(marked || kept);
-    }
-    m_inOutToggle->setEnabled(marked || kept);
+               : tr("Turns the in and out points on and off%1. Set them first with In%2 and Out%3.")
+                     .arg(toggleKeys, shortcut(CommandId::SetRangeIn), shortcut(CommandId::SetRangeOut)));
 }
 
 void MainWindow::restoreActiveReviewState()
