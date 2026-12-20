@@ -1,5 +1,7 @@
 # Code signing policy
 
+> **ATK Player JP** — The signing policy below applies to the [original ATK Player project](https://github.com/dshepstone/ATK_Player/blob/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af/CODE_SIGNING_POLICY.md). The [unofficial Japanese edition](README.md) is maintained separately by stechdrive.
+
 Official Windows releases of ATK Player are built from the public source code in this repository through the project's automated GitHub Actions build process.
 
 ATK Player is preparing to apply to SignPath Foundation for trusted Windows code signing. Approval has not been established, signing is not yet integrated, and current releases remain unsigned.

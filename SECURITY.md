@@ -1,5 +1,7 @@
 # Security Policy
 
+> **ATK Player JP** — The support and reporting information below applies to the [original ATK Player project](https://github.com/dshepstone/ATK_Player/blob/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af/SECURITY.md). The [unofficial Japanese edition](README.md) is maintained separately by stechdrive.
+
 ## Supported Versions
 
 Security fixes are currently applied to the latest public release of ATK Player.

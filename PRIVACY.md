@@ -1,5 +1,7 @@
 # ATK Player Privacy Policy
 
+> **ATK Player JP** — The privacy policy and contact information below apply to the [original ATK Player project](https://github.com/dshepstone/ATK_Player/blob/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af/PRIVACY.md). The [unofficial Japanese edition](README.md) is maintained separately by stechdrive.
+
 **Last Updated:** September 4, 2026
 
 ## Overview

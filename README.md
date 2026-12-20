@@ -1,15 +1,34 @@
 # ATK Player JP
 
-stechdrive による非公式の日本語改修版です。原作は David Shepstone の ATK Player 0.6.1。原作と改修分の両方に [MIT ライセンス](LICENSE) を適用します。
+[David Shepstone の ATK Player](https://github.com/dshepstone/ATK_Player) をもとに、stechdrive がアニメの映像チェック用に改修した非公式の日本語版です。[原版 0.6.1 のコミット](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) までの履歴を引き継いでいます。
 
-Windows 版は ZIP をすべて展開し、フォルダー直下の `ATKPlayer.exe` から起動できます。設定と履歴は `data` に保存します。持ち出すときはフォルダー全体をコピーしてください。
+**このリポジトリで公開しているのは JP 版のソースコードです。** Windows 用の実行ファイルやポータブル ZIP は含みません。
 
-- [日本語操作マニュアル](docs/USER_GUIDE_JA.html) はプレイヤーの **F1** または「ヘルプ → 操作マニュアル」から別ウィンドウで開けます。
-- [ポータブル版の起動・移動・更新と再ビルド](docs/JP_DISTRIBUTION.md)
-- [日本語版の使い方と検証結果](docs/JA_REVIEW.md)
-- [ポータブル版のはじめに](packaging/windows/portable-ja.txt)
+## JP 版でできること
 
-以下は原版の説明です。ダウンロード先やサポート窓口は原版のもので、JP 版の公開先はありません。
+- **日本語で操作**　メニューやツールチップを日本語化しました。**F1** で操作マニュアルを別ウィンドウに開けます。
+- **音を聞きながらコマ送り**　**← / →** で1コマ、**Shift + ← / →** で5コマ移動します。移動先の1コマ分の音を確認できます。
+- **カットごとの尺を確認**　**F7** でコマ数と秒＋コマを重ねて表示します。**F** で尺マーカーを置き、**Shift + F** で現在の絵を素材の何コマ目にするか指定します。**↑ / ↓** で前後のマーカーに移動できます。
+- **修正指示を画像で共有**　描き込みやメモを焼き込んだ1枚の画像や連番を、PNG または画質を調整できる JPG で書き出せます。
+
+Windows での再生処理を見直し、ハードウェアデコードを選べるようにしました。プレイリストに2本目の動画を追加したときの A/B 比較も修正しています。
+
+## 使い方とビルド
+
+- [日本語操作マニュアル（HTML）](docs/USER_GUIDE_JA.html) はダウンロードしてブラウザーでも読めます。
+- [Windows でのビルド手順](docs/BUILDING.md) ・ [JP 版のビルドとポータブル版の作成](docs/JP_DISTRIBUTION.md)
+- [改修内容と検証結果](docs/JA_REVIEW.md) ・ [作成したポータブル版の使い方](packaging/windows/portable-ja.txt)
+
+## 原作とライセンス
+
+原作は David Shepstone、JP 版の改修は stechdrive です。原作と改修分はともに [MIT ライセンス](LICENSE) です。アイコンや依存ライブラリには[それぞれのライセンス](docs/THIRD_PARTY_LICENSES.md)が適用されます。JP 版独自の不具合は、原版の窓口への報告をお控えください。
+
+ATK Player JP is an unofficial Japanese edition maintained by stechdrive for animation review. It is based on [ATK Player 0.6.1 by David Shepstone](https://github.com/dshepstone/ATK_Player). This repository publishes the modified source code under MIT. The original project's downloads and support channels cover the original edition.
+
+<details>
+<summary>原版の説明を読む（英語） / Original project overview</summary>
+
+以下の配布先、署名方針、サポート窓口は原版のものです。
 
 ## ATK Player
 
@@ -852,3 +871,5 @@ Copyright © 2026 David Shepstone.
 ATK Player is released under the **MIT License**.
 
 See [LICENSE](LICENSE) for the full licence text.
+
+</details>
