@@ -1,7 +1,9 @@
 #include "annotation/AnnotationImage.h"
+#include "media/ImageSource.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
+#include <QFileInfo>
 #include <QImageReader>
 
 namespace atk::annotation {
@@ -38,6 +40,14 @@ AnnotationImage AnnotationImage::fromImage(const QImage& image)
     QBuffer buffer(&png);
     if (!buffer.open(QIODevice::WriteOnly) || !plain.save(&buffer, "PNG")) return {};
     return make(plain, std::move(png));
+}
+
+AnnotationImage AnnotationImage::fromFile(const QString& path)
+{
+    // image2 reads a single packet. Bound the input as well as the decoded
+    // and embedded data, allowing up to 16 bits per channel in the source.
+    if (QFileInfo(path).size() > kMaxPixels * 8) return {};
+    return fromImage(media::readStillImageWithAlpha(path, kMaxPixels));
 }
 
 static QImage readPng(QByteArray& png)

@@ -93,6 +93,7 @@ private slots:
     void digitNameOpens();
     void decodesJpeg();
     void compositesAlphaOverBlack();
+    void referenceImagesKeepAlphaAndRespectLimits();
     void decodesExr();
     void hasNoAudio();
     void repeatedOpenCloseIsClean();
@@ -402,6 +403,29 @@ void TestStillImage::compositesAlphaOverBlack()
     // A fully transparent white picture shows the black canvas, not white.
     QCOMPARE(frame.image.pixel(0, 0), qRgb(0, 0, 0));
     QCOMPARE(frame.image.pixel(63, 35), qRgb(0, 0, 0));
+}
+
+void TestStillImage::referenceImagesKeepAlphaAndRespectLimits()
+{
+    const auto alpha = atk::media::readStillImageWithAlpha(alphaPng(), 1000000);
+    QCOMPARE(alpha.size(), QSize(64, 36));
+    QCOMPARE(alpha.pixelColor(0, 0).alpha(), 0);
+    QTemporaryDir dir;
+    const auto path = dir.filePath(QStringLiteral("透明パレット.png"));
+    QImage indexed(32, 32, QImage::Format_Indexed8);
+    indexed.setColorTable({qRgba(50, 70, 100, 121), qRgba(255, 0, 0, 0)});
+    indexed.fill(0);
+    indexed.setPixel(1, 0, 1);
+    QVERIFY(indexed.save(path));
+    const auto palette = atk::media::readStillImageWithAlpha(path, 1000000);
+    QCOMPARE(palette.size(), indexed.size());
+    QCOMPARE(palette.pixelColor(0, 0).alpha(), 121);
+    QCOMPARE(palette.pixelColor(1, 0).alpha(), 0);
+    QCOMPARE(atk::media::readStillImageWithAlpha(stillJpg(), 1000000).size(), QSize(320, 180));
+    QVERIFY(atk::media::readStillImageWithAlpha(stillPng(), 1024).isNull());
+    QVERIFY(atk::media::readStillImageWithAlpha(fixture("atk_sync_10s.mkv"), 1000000).isNull());
+    if (ATK_TEST_MEDIA_HAS_EXR)
+        QCOMPARE(atk::media::readStillImageWithAlpha(stillExr(), 1000000).size(), QSize(320, 180));
 }
 
 void TestStillImage::decodesExr()

@@ -232,8 +232,12 @@ and A/B comparison work as described in the README.
   eraser and select, with colour and size (`[` / `]`). Tracing paper (`T`),
   ghosts (`G`), Hold Drawings, Drag Markers and Flip Canvas (`H`) sit in the
   bottom bar; Flip Canvas is also on the drawing row.
-- **Paste an image** while drawing with `D`. Copy the picture itself, then
-  press `Ctrl+V` over the viewer or click **Paste Image**. The image is
+- **Add a reference image** while drawing with `D`. Choose **Insert Image
+  from File**, or copy a picture or one image file and press `Ctrl+V` over
+  the viewer or click **Paste Image**. This centres the image in the visible
+  picture. To position it directly, drop one image file onto the picture.
+  With drawing off, on the playlist, or with several files, dropping files
+  adds media to the playlist. The inserted reference image is
   selected immediately. Drag to move, drag a corner or side to resize, or
   drag the round handle to rotate. Hold `Shift` on corners to keep the
   aspect ratio or on the rotation handle to snap to 15 degrees. Hold `Alt`
@@ -254,6 +258,9 @@ and A/B comparison work as described in the README.
   where it was drawn. **Don't Hold Drawings** turns it off. Holding is a view
   setting: exports keep their own "keep on screen" choice.
 - **Adjust a drawing** with the select tool: click it to show its handles.
+  Choose a colour from the toolbar to recolour the selected stroke, shape or
+  text without retyping. Its size and opacity stay the same. Pasted images
+  and the colour of the next brush stroke are unaffected.
   Drag the square handles to resize it (`Shift` keeps its proportions, `Alt`
   resizes from the centre) and the round knob above it to rotate it (`Shift`
   snaps to 15°). Lines and arrows have a handle on each end; text resizes from
@@ -285,6 +292,13 @@ and A/B comparison work as described in the README.
 - The **Notes** panel (`F6`, or **Notes** at the top right) starts closed so
   the picture stays large. Notes can be searched and sorted; `Ctrl+.` and
   `Ctrl+,` jump between frames with notes or drawings.
+- Right-click a note and choose **Change Author** to correct one name. For a
+  project-wide correction, choose **Change Authors in Project** from the same
+  menu or use the person-and-pencil button at the top of the panel. Select
+  the old name and check the counts before applying the change. Exact matches
+  include filtered and resolved notes across all clips. Leave the new name
+  blank for anonymous notes. Your name for future posts stays the same.
+  `Ctrl+Z` undoes the entire change and `Ctrl+Shift+Z` redoes it.
 - Set each clip's **status** (Not reviewed, In review, Needs changes,
   Approved) in the review header. It shows on the playlist card and is saved
   in the project.

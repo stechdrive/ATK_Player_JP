@@ -35,6 +35,7 @@ private slots:
     void newEditClearsRedo();
     void undoHistoryIsBounded();
     void loadingClearsHistoryAndSeedsIds();
+    void projectEditsSurviveClipSwitchesWithoutReplaying();
     void limitsAreEnforced();
     void trimDropsFramesBeyondEnd();
     void signalsFireOncePerEdit();
@@ -52,6 +53,42 @@ private slots:
     void moveFrameContentRespectsLimits();
     void moveFramesContentShiftsAGroupWithOneUndo();
 };
+
+void TestAnnotationStore::projectEditsSurviveClipSwitchesWithoutReplaying()
+{
+    AnnotationStore store;
+    int calls = 0;
+    int value = 0;
+    auto push = [&](int amount) {
+        store.pushProjectEdit(QString::number(amount), [&, amount](bool forward) {
+            ++calls;
+            value += forward ? amount : -amount;
+            return true;
+        });
+    };
+    push(1);
+    QVERIFY(store.addItem(11, 0, stroke()));
+    push(2);
+    QCOMPARE(value, 3);
+    QVERIFY(store.undo());
+    QCOMPARE(value, 1);
+    store.setAnnotations({}, AnnotationStore::BindMode::SwitchClip);
+    QCOMPARE(calls, 3);
+    QCOMPARE(store.history().count(), 2);
+    QCOMPARE(store.history().index(), 1);
+    QVERIFY(store.undo());
+    QCOMPARE(value, 0);
+    QVERIFY(store.redo());
+    QVERIFY(store.redo());
+    QCOMPARE(value, 3);
+    QVERIFY(store.annotations().isEmpty());
+    QVERIFY(store.undo());
+    QVERIFY(store.addItem(0, 0, stroke()));
+    QVERIFY(!store.canRedo());
+    store.setAnnotations({});
+    QVERIFY(!store.canUndo());
+    QVERIFY(!store.canRedo());
+}
 
 void TestAnnotationStore::toolNamesRoundTripAndRejectUnknown()
 {

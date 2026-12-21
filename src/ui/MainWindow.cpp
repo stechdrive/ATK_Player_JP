@@ -977,6 +977,11 @@ void MainWindow::connectSignals()
                 m_annotations->removeItem(annotationEditFrame(frameIndex, false), id);
             });
     connect(m_annotationToolbar, &AnnotationToolbar::settingsChanged, this, &MainWindow::applyAnnotationTool);
+    connect(m_annotationToolbar, &AnnotationToolbar::selectedColorRequested, m_viewer, &ViewerWidget::setSelectedColor);
+    connect(m_viewer, &ViewerWidget::annotationSelectionChanged, this, [this] {
+        const auto item = m_viewer->selectedColorItem();
+        m_annotationToolbar->setSelectedColor(item ? item->color : QColor{});
+    });
     connect(m_annotationToolbar, &AnnotationToolbar::importBrushesRequested, this, &MainWindow::importBrushSet);
 
     // Notes panel: writes go through the same store as drawings, so they
@@ -992,6 +997,10 @@ void MainWindow::connectSignals()
     });
     connect(m_notesPanel, &NotesPanel::updateNoteRequested, this,
             [this](qint64 frame, const annotation::FrameNote& note) { m_annotations->updateNote(frame, note); });
+    connect(m_notesPanel, &NotesPanel::changeAuthorRequested, this,
+            [this](const annotation::FrameNote& note) { changeNoteAuthors(note.author, &note); });
+    connect(m_notesPanel, &NotesPanel::changeAuthorsRequested, this,
+            [this](const QString& name) { changeNoteAuthors(name); });
     connect(m_notesPanel, &NotesPanel::deleteNoteRequested, this,
             [this](qint64 frame, quint64 id) { m_annotations->removeNote(frame, id); });
     connect(m_notesPanel, &NotesPanel::copyNoteRequested, this, &MainWindow::copyNote);
@@ -2138,6 +2147,7 @@ void MainWindow::openMediaDialog()
 void MainWindow::beginProjectChange()
 {
     ++m_projectGeneration;
+    m_annotations->clearHistory();
     m_folderImport->cancelAll();
 }
 
@@ -3065,6 +3075,7 @@ void MainWindow::applyPlaylistArrangement(const QVector<ArrangePlaylistDialog::C
 
 bool MainWindow::confirmDiscardChanges()
 {
+    m_viewer->commitTextEdit();
     if (!m_project->needsSavePrompt()) return true;
     const auto choice = QMessageBox::warning(this, tr("Unsaved Project"),
         tr("Save changes to the current project?"),
@@ -3235,6 +3246,7 @@ void MainWindow::addExistingReviewDialog()
 
 bool MainWindow::saveProjectTo(const QString& path, bool saveAs, bool showError)
 {
+    m_viewer->commitTextEdit();
     saveActiveReviewState();
     const QString absolutePath = QFileInfo(path).absoluteFilePath();
     const QString fileName = QFileInfo(absolutePath).fileName();
@@ -3989,11 +4001,28 @@ void MainWindow::showWelcome()
     dialog->open();
 }
 
+void MainWindow::chooseReferenceImage()
+{
+    if (m_pendingImage || m_viewer->isDrawing() || m_viewer->isPanning()) return;
+    m_viewer->commitTextEdit();
+    if (!canEditImage()) return;
+    if (m_playback->isPlaying()) m_playback->pause();
+    const auto generation = m_projectGeneration;
+    const auto context = m_imagePasteContext;
+    const QString path = QFileDialog::getOpenFileName(this, AnnotationToolbar::tr("Insert Image from File"),
+        m_lastImageDirectory.isEmpty() ? m_lastMediaDirectory : m_lastImageDirectory,
+        tr("Image Files (%1)").arg(globList(media::stillImageExtensions())));
+    if (path.isEmpty() || generation != m_projectGeneration || context != m_imagePasteContext) return;
+    m_lastImageDirectory = QFileInfo(path).absolutePath();
+    startImageInsert(ImageInput::File, path);
+}
+
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
     bool hasFolder = false;
     const auto paths = droppedMediaPaths(event->mimeData(), &hasFolder);
-    if (hasFolder && (event->possibleActions() & Qt::CopyAction)) {
+    if ((hasFolder || (m_viewer->annotateMode() && paths.size() == 1 && media::isStillImagePath(paths.first())))
+        && (event->possibleActions() & Qt::CopyAction)) {
         event->setDropAction(Qt::CopyAction);
         event->accept();
     } else if (!hasFolder && (!paths.isEmpty() || (!droppedEdls(event->mimeData()).isEmpty()
@@ -4017,6 +4046,11 @@ void MainWindow::dragMoveEvent(QDragMoveEvent* event)
 
 void MainWindow::dropEvent(QDropEvent* event)
 {
+    handleFileDrop(this, event);
+}
+
+void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
+{
     const auto edls = droppedEdls(event->mimeData());
     if (!edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
         event->acceptProposedAction();
@@ -4034,6 +4068,25 @@ void MainWindow::dropEvent(QDropEvent* event)
         addPlaylistFolders(paths, event->modifiers().testFlag(Qt::ShiftModifier));
         return;
     }
+    // A single picture on the drawing surface is a reference. Playlists,
+    // mixed drops and sequences retain the normal media import behaviour.
+    if (m_viewer->annotateMode() && m_viewer->isVisible() && m_viewer->window() == host
+        && paths.size() == 1 && event->mimeData()->urls().size() == 1 && media::isStillImagePath(paths.first())) {
+        const QPointF point = m_viewer->mapFrom(host, event->position());
+        if (QRectF(m_viewer->rect()).contains(point)) {
+            // Do not fall through to media import during a gesture, an edit
+            // or a pending load. Explorer must never see a successful move.
+            if (!(event->possibleActions() & Qt::CopyAction) || m_pendingImage || !canEditImage()
+                || !m_viewer->transform().imageRect().contains(point)) {
+                event->ignore();
+                return;
+            }
+            event->setDropAction(Qt::CopyAction);
+            event->accept();
+            startImageInsert(ImageInput::File, paths.first(), m_viewer->widgetToNormalized(point));
+            return;
+        }
+    }
     event->acceptProposedAction();
     m_lastMediaDirectory = QFileInfo(paths.first()).absolutePath();
     addMediaFiles(paths);
@@ -4041,6 +4094,15 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_videoFullscreenWindow) {
+        // The detached viewer belongs to another top-level window.
+        switch (event->type()) {
+        case QEvent::DragEnter: dragEnterEvent(static_cast<QDragEnterEvent*>(event)); return true;
+        case QEvent::DragMove: dragMoveEvent(static_cast<QDragMoveEvent*>(event)); return true;
+        case QEvent::Drop: handleFileDrop(m_videoFullscreenWindow, static_cast<QDropEvent*>(event)); return true;
+        default: break;
+        }
+    }
     if (watched == m_viewer || watched == m_annotationToolbar) {
         switch (event->type()) {
         case QEvent::Resize:
@@ -4116,6 +4178,8 @@ void MainWindow::enterVideoFullScreen()
 
     if (!m_videoFullscreenWindow) {
         m_videoFullscreenWindow = new VideoFullscreenWindow(this);
+        m_videoFullscreenWindow->setAcceptDrops(true);
+        m_videoFullscreenWindow->installEventFilter(this);
         m_videoFullscreenWindow->installCommandActions(m_commands->allActions());
         connect(m_videoFullscreenWindow, &VideoFullscreenWindow::exitRequested,
                 this, &MainWindow::exitVideoFullScreen);
@@ -5070,7 +5134,8 @@ void MainWindow::bindAnnotationsToActiveSource()
         m_timelineWidget->clearMarkerSelection();
     }
     m_annotationSourceId = id;
-    m_annotations->setAnnotations(sourceData);
+    m_annotations->setAnnotations(sourceData, m_project->entries().isEmpty()
+        ? annotation::AnnotationStore::BindMode::Load : annotation::AnnotationStore::BindMode::SwitchClip);
     if (!valid && m_viewer->annotateMode()) setAnnotateMode(false);
     updateAnnotationActions();
 }
@@ -5388,7 +5453,7 @@ void MainWindow::pasteAnnotations()
     if (m_annotationSourceId.isNull() || m_displayedFrameIndex < 0) return;
     if (m_viewer->isDrawing() || m_viewer->isPanning() || m_viewer->isEditingText()) return;
     if (m_viewer->annotateMode() && m_clipboardHasImage && !m_preferInternalPaste) {
-        pasteClipboardImage();
+        startImageInsert(ImageInput::Clipboard);
         return;
     }
     if (m_annotationClipboard.isEmpty()) {

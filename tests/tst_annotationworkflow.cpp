@@ -24,12 +24,15 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
+#include <QColorDialog>
 #include <QMimeData>
 #include <QPainter>
 #include <QScopeGuard>
 #include <QSlider>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QContextMenuEvent>
+#include <QDialog>
 #include <QFile>
 #include <QDir>
 #include <QDateTime>
@@ -59,12 +62,13 @@ using atk::playback::PlayerState;
 namespace {
 QString fixturePath() { return QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_sync_10s.mkv"); }
 
-QString writeProject(QTemporaryDir& directory)
+QString writeProject(QTemporaryDir& directory, const atk::annotation::FrameAnnotation& frame = {})
 {
     atk::project::Project project;
     project.setName(QStringLiteral("Annotation workflow"));
     project.addSource(std::make_shared<atk::media::MediaSource>(fixturePath()));
     project.setActiveIndex(0);
+    if (!frame.isEmpty()) project.mutableEntries()[0].annotations.setFrame(frame);
     const QString path = directory.filePath(QStringLiteral("draw.atkproj"));
     return atk::project::ProjectSerializer::save(project, path).ok ? path : QString();
 }
@@ -110,8 +114,11 @@ private slots:
     void drawUndoRedoNavigateAndPersist();
     void brushSizeKeysStepTheToolbar();
     void typeEditMoveAndDeleteText();
+    void recolorSelectedTextAndSave();
+    void recolorHeldStrokesAndShapes();
     void importedBrushesAppearInTheToolbar();
     void notesPanelWritesNotesWhileDrawing();
+    void changeNoteAuthorsAcrossClips();
     void notesPanelExportsAReviewNotesPdf();
     void notesPdfsForPlaylistExportOnePerClip();
     void notesComposerBelongsToTheFrame();
@@ -254,6 +261,201 @@ void chooseTool(atk::ui::AnnotationToolbar* toolbar, const QString& label)
 }
 } // namespace
 
+void TestAnnotationWorkflow::recolorSelectedTextAndSave()
+{
+    using namespace atk::annotation;
+    AnnotationItem text;
+    text.tool = AnnotationTool::Text;
+    text.id = 18;
+    text.points = {{0.2f, 0.2f}, {0.8f, 0.5f}};
+    text.size = 0.031;
+    text.color = QColor(63, 71, 203, 170);
+    text.opacity = 0.48;
+    text.text = QStringLiteral("修正位置を確認");
+    FrameAnnotation frame;
+    frame.frame = 30;
+    frame.items = {text};
+    QTemporaryDir directory;
+    const QString path = writeProject(directory, frame);
+    QVERIFY(!path.isEmpty());
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.resize(1400, 900);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(openAt(window, path, frame.frame));
+    auto* viewer = window.viewerA();
+    auto* toolbar = window.findChild<atk::ui::AnnotationToolbar*>();
+    auto* color = window.findChild<QToolButton*>(QStringLiteral("ColorButton"));
+    QVERIFY(viewer && toolbar && color && color->menu());
+    QTRY_COMPARE(viewer->annotationFrame().items, frame.items);
+    viewer->setFocus();
+    QTest::keyClick(viewer, Qt::Key_D);
+    QTRY_VERIFY(viewer->annotateMode());
+    chooseTool(toolbar, QStringLiteral("Select"));
+    const auto brush = toolbar->settings();
+    const auto onText = AnnotationRenderer::itemBounds(viewer->transform().imageRect(), text).center().toPoint();
+    QTest::mouseClick(viewer, Qt::LeftButton, {}, onText);
+    QCOMPARE(viewer->selectedItemId(), text.id);
+    QVERIFY(!viewer->isEditingText());
+    QSignalSpy changed(viewer, &atk::ui::ViewerWidget::annotationItemChanged);
+    const auto swatches = color->menu()->actions();
+    QCOMPARE(swatches[0]->text(), brush.color.name());
+    auto expected = text;
+    expected.color = brush.color;
+    expected.color.setAlpha(text.color.alpha());
+    auto clickSwatch = [color](int index) {
+        auto* menu = color->menu();
+        QSignalSpy picked(menu, &QMenu::triggered);
+        QTimer::singleShot(25, menu, [menu, index] {
+            auto* action = menu->actions().at(index);
+            const QPoint point = menu->actionGeometry(action).center();
+            QTest::mouseMove(menu, point);
+            QTest::mouseClick(menu, Qt::LeftButton, {}, point);
+            menu->close();
+        });
+        QTest::mouseClick(color, Qt::LeftButton);
+        QTRY_COMPARE(picked.size(), 1);
+    };
+    clickSwatch(0); // even if the chosen colour is already the pen's default
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+    QCOMPARE(toolbar->settings(), brush);
+    QCOMPARE(color->text(), expected.color.name());
+    QCOMPARE(viewer->selectedItemId(), text.id);
+    QVERIFY(window.project()->isModified());
+    swatches[0]->trigger();
+    QCOMPARE(changed.count(), 1);
+    QTest::keyClick(viewer, Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(viewer->annotationFrame().items.first(), text);
+    QCOMPARE(color->text(), text.color.name());
+    QVERIFY(!command(window, "draw.undo")->isEnabled());
+    QTest::keyClick(viewer, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+    command(window, "file.saveProject")->trigger();
+    QVERIFY(!window.project()->isModified());
+    QVERIFY(openAt(window, path, frame.frame));
+    QTRY_COMPARE(viewer->annotationFrame().items.size(), 1);
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+
+    // Re-edit the same label. A live colour preview is cancellable. Saving
+    // with the editor still open commits the new colour, even with no typing.
+    if (!viewer->annotateMode()) command(window, "draw.annotateMode")->trigger();
+    chooseTool(toolbar, QStringLiteral("Text"));
+    QTest::mouseClick(viewer, Qt::LeftButton, {}, onText);
+    QVERIFY(viewer->isEditingText());
+    clickSwatch(2);
+    QCoreApplication::processEvents();
+    QVERIFY(viewer->isEditingText());
+    QTest::keyClick(viewer->textEditor(), Qt::Key_Escape);
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+    QVERIFY(!window.project()->isModified());
+    QTest::mouseClick(viewer, Qt::LeftButton, {}, onText);
+    QVERIFY(viewer->isEditingText());
+    clickSwatch(3);
+    expected.color = QColor(swatches[3]->text());
+    expected.color.setAlpha(text.color.alpha());
+    QVERIFY(viewer->isEditingText());
+    QTest::keyClick(viewer->textEditor(), Qt::Key_S, Qt::ControlModifier);
+    QVERIFY(!viewer->isEditingText());
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+    QVERIFY(openAt(window, path, frame.frame));
+    QTRY_COMPARE(viewer->annotationFrame().items.size(), 1);
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+
+    // Edit via Select's double-click as well. Opening the custom picker must
+    // neither finish the editor early nor overwrite the pen's default colour.
+    const bool previous = qApp->testAttribute(Qt::AA_DontUseNativeDialogs);
+    qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto restore = qScopeGuard([previous] { qApp->setAttribute(Qt::AA_DontUseNativeDialogs, previous); });
+    if (!viewer->annotateMode()) command(window, "draw.annotateMode")->trigger();
+    chooseTool(toolbar, QStringLiteral("Select"));
+    QTest::mouseDClick(viewer, Qt::LeftButton, {}, onText);
+    QVERIFY(viewer->isEditingText());
+    const QColor custom(65, 204, 133);
+    for (bool accept : {false, true}) {
+        bool opened = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* picker = qobject_cast<QColorDialog*>(QApplication::activeModalWidget());
+            QVERIFY(picker);
+            const auto close = qScopeGuard([picker] { if (picker->isVisible()) picker->reject(); });
+            opened = true;
+            QCOMPARE(picker->currentColor().rgb(), expected.color.rgb());
+            picker->setCurrentColor(custom);
+            if (accept) picker->accept();
+        });
+        swatches.last()->trigger();
+        QVERIFY(opened && viewer->isEditingText());
+        QCOMPARE(color->text(), accept ? custom.name() : expected.color.name());
+    }
+    QTest::keyClick(viewer->textEditor(), Qt::Key_Return, Qt::ControlModifier);
+    auto recolored = expected;
+    recolored.color = custom;
+    recolored.color.setAlpha(expected.color.alpha());
+    QCOMPARE(viewer->annotationFrame().items.first(), recolored);
+    QCOMPARE(toolbar->settings().color, brush.color);
+    command(window, "draw.undo")->trigger();
+    QCOMPARE(viewer->annotationFrame().items.first(), expected);
+}
+
+void TestAnnotationWorkflow::recolorHeldStrokesAndShapes()
+{
+    using namespace atk::annotation;
+    FrameAnnotation frame;
+    frame.frame = 30;
+    for (const auto tool : {AnnotationTool::Pencil, AnnotationTool::Pen, AnnotationTool::Brush,
+                            AnnotationTool::Marker, AnnotationTool::Stamp, AnnotationTool::Line,
+                            AnnotationTool::Arrow, AnnotationTool::Rectangle, AnnotationTool::Ellipse}) {
+        AnnotationItem item;
+        item.id = frame.items.size() + 1;
+        item.tool = tool;
+        item.size = 0.035;
+        item.opacity = 0.38;
+        item.textureSeed = 987;
+        item.points = {{0.12f, 0.13f, 0.4f}, {0.81f, 0.77f, 0.6f}};
+        if (tool == AnnotationTool::Stamp) item.brushId = QStringLiteral("brush-1");
+        if (tool == AnnotationTool::Rectangle || tool == AnnotationTool::Ellipse) item.rotation = 17.0;
+        frame.items.append(item);
+    }
+    QTemporaryDir directory;
+    const QString path = writeProject(directory, frame);
+    QVERIFY(!path.isEmpty());
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.resize(1400, 900);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(openAt(window, path, 35));
+    auto* viewer = window.viewerA();
+    auto* toolbar = window.findChild<atk::ui::AnnotationToolbar*>();
+    auto* color = window.findChild<QToolButton*>(QStringLiteral("ColorButton"));
+    QVERIFY(toolbar && color && color->menu());
+    command(window, "draw.annotateMode")->trigger();
+    command(window, "draw.holdAddNew")->trigger();
+    chooseTool(toolbar, QStringLiteral("Select"));
+    QTRY_COMPARE(viewer->annotationFrame().items, frame.items);
+    auto expected = frame.items;
+    auto* swatch = color->menu()->actions().at(4);
+    for (int i = 0; i < expected.size(); ++i) {
+        QVERIFY(viewer->selectItem(expected[i].id));
+        const auto before = expected;
+        command(window, "draw.brushSizeUp")->trigger();
+        QCOMPARE(viewer->annotationFrame().items, before);
+        swatch->trigger();
+        expected[i].color = QColor(swatch->text());
+        QCOMPARE(viewer->annotationFrame().items, expected);
+        command(window, "draw.undo")->trigger();
+        QCOMPARE(viewer->annotationFrame().items, before);
+        command(window, "draw.redo")->trigger();
+        QCOMPARE(viewer->annotationFrame().items, expected);
+    }
+    const auto& stored = window.project()->entries().at(0).annotations;
+    QCOMPARE(stored.frame(30).items, expected);
+    QVERIFY(!stored.hasFrame(35));
+    viewer->clearSelection();
+    swatch->trigger();
+    QCOMPARE(toolbar->settings().color, QColor(swatch->text()));
+    QCOMPARE(stored.frame(30).items, expected);
+}
+
 void TestAnnotationWorkflow::typeEditMoveAndDeleteText()
 {
     QTemporaryDir directory;
@@ -342,6 +544,215 @@ void TestAnnotationWorkflow::importedBrushesAppearInTheToolbar()
     // The choice is remembered.
     atk::ui::MainWindow next(directory.filePath(QStringLiteral("settings.ini")));
     QCOMPARE(next.findChild<atk::ui::ViewerWidget*>()->annotationTool().brushTipId, tip.id);
+}
+
+namespace {
+// Drive the actual context menu and modal dialog. Always dismiss the dialog
+// even if a check inside the callback fails.
+void editAuthors(atk::ui::NotesPanel* panel, const QString& actionName,
+                 const std::function<void(QDialog&)>& inspect)
+{
+    QTimer driver;
+    bool opened = false;
+    QObject::connect(&driver, &QTimer::timeout, panel, [&] {
+        if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+            auto* action = menu->findChild<QAction*>(actionName);
+            if (!action) { menu->close(); return; }
+            menu->setActiveAction(action);
+            QTest::keyClick(menu, Qt::Key_Return);
+        } else if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
+            driver.stop();
+            const auto cleanup = qScopeGuard([dialog] { if (dialog->isVisible()) dialog->reject(); });
+            QCOMPARE(dialog->objectName(), QStringLiteral("NoteAuthorDialog"));
+            opened = true;
+            inspect(*dialog);
+        }
+    });
+    driver.start(10);
+    if (actionName.isEmpty()) {
+        auto* button = panel->findChild<QToolButton*>(QStringLiteral("NotesChangeAuthors"));
+        QVERIFY(button && button->isVisible() && !button->icon().isNull());
+        QTest::mouseClick(button, Qt::LeftButton);
+    } else {
+        auto* list = panel->list();
+        QVERIFY(list->count() > 0);
+        const QPoint point = list->visualItemRect(list->item(0)).center();
+        QContextMenuEvent menu(QContextMenuEvent::Mouse, point, list->viewport()->mapToGlobal(point));
+        QApplication::sendEvent(list->viewport(), &menu);
+    }
+    QVERIFY(opened);
+}
+} // namespace
+
+void TestAnnotationWorkflow::changeNoteAuthorsAcrossClips()
+{
+    using namespace atk::annotation;
+    const auto restoreStyle = qScopeGuard([style = qApp->styleSheet()] { qApp->setStyleSheet(style); });
+    qApp->setStyleSheet(atk::ui::theme::styleSheet(true));
+    const QString output = qEnvironmentVariable("ATK_PROOF_DIR");
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("names.atkproj"));
+    const auto settings = directory.filePath(QStringLiteral("settings.ini"));
+    const auto from = QStringLiteral("作監");
+    const auto to = QStringLiteral("演出");
+    const auto reviewer = QStringLiteral("新規投稿者");
+    QSettings(settings, QSettings::IniFormat).setValue(QStringLiteral("review/reviewerName"), reviewer);
+    atk::project::Project source;
+    FrameAnnotation a;
+    a.frame = 30;
+    a.mediaTimeUs = 1250000;
+    a.notes = {{1, QStringLiteral("目の位置"), from, 1700000000001, false},
+               {2, QStringLiteral("タイミング"), from, 1700000000002, true},
+               {3, QStringLiteral("変更しない"), to, 1700000000003, true}};
+    FrameAnnotation b;
+    b.frame = 21;
+    b.notes = {{1, QStringLiteral("別のカット"), from, 1700000000004, true},
+               {2, QStringLiteral("変更しない"), from + QStringLiteral("補佐"), 1700000000005, false}};
+    for (const auto& frame : {a, b, FrameAnnotation{}}) {
+        source.addSource(std::make_shared<atk::media::MediaSource>(fixturePath()));
+        if (!frame.isEmpty()) source.mutableEntries().last().annotations.setFrame(frame);
+    }
+    source.setActiveIndex(0);
+    QVERIFY(atk::project::ProjectSerializer::save(source, path).ok);
+    atk::ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    atk::ui::MainWindow window(settings);
+    window.resize(1400, 900);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(openAt(window, path, 30));
+    auto* panel = window.findChild<atk::ui::NotesPanel*>();
+    QVERIFY(panel);
+    QTest::keyClick(window.viewerA(), Qt::Key_F6);
+    QTRY_VERIFY(panel->isVisible());
+    QTRY_COMPARE(panel->notes().size(), 3);
+    QCOMPARE(panel->reviewerName(), reviewer);
+    panel->setFilter(atk::ui::NotesPanel::Filter::Open);
+    panel->setSearchText(QStringLiteral("目の位置"));
+    panel->composer()->setPlainText(QStringLiteral("送信前の下書き"));
+    panel->composer()->setFocus();
+    QCOMPARE(panel->list()->count(), 1);
+    auto at = [&](int index, int frame) { return window.project()->entries().at(index).annotations.frame(frame); };
+    auto* undo = command(window, "draw.undo");
+    auto* redo = command(window, "draw.redo");
+
+    // Single note, then undo and redo without changing the reviewer or draft.
+    editAuthors(panel, QStringLiteral("NoteChangeAuthor"), [&](QDialog& dialog) {
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("記入者を変更"));
+        auto* previous = dialog.findChild<QComboBox*>(QStringLiteral("NoteAuthorFrom"));
+        auto* next = dialog.findChild<QLineEdit*>(QStringLiteral("NoteAuthorTo"));
+        auto* apply = dialog.findChild<QPushButton*>(QStringLiteral("NoteAuthorApply"));
+        QVERIFY(previous && next && apply && !previous->isEnabled());
+        QCOMPARE(previous->currentData().toString(), from);
+        QCOMPARE(next->maxLength(), AnnotationLimits::kMaxAuthorLength);
+        QVERIFY(!apply->isEnabled());
+        next->setText(QStringLiteral("  修正担当  "));
+        if (!output.isEmpty()) QVERIFY(dialog.grab().save(QDir(output).filePath(QStringLiteral("one-author.png"))));
+        QTest::mouseClick(apply, Qt::LeftButton);
+    });
+    auto single = a;
+    single.notes[0].author = QStringLiteral("修正担当");
+    QCOMPARE(at(0, 30), single);
+    QCOMPARE(at(1, 21), b);
+    QCOMPARE(panel->notes().first().note.author, single.notes.first().author);
+    QVERIFY(window.project()->isModified());
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow() && window.focusWidget());
+    QTest::keyClick(window.focusWidget(), Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(at(0, 30), a);
+    QTest::keyClick(window.focusWidget(), Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(at(0, 30), single);
+    undo->trigger();
+    QCOMPARE(at(0, 30), a);
+    QVERIFY(!window.project()->needsSavePrompt());
+
+    editAuthors(panel, QStringLiteral("NoteChangeAuthors"), [&](QDialog& dialog) {
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("記入者名を一括変更"));
+        auto* previous = dialog.findChild<QComboBox*>(QStringLiteral("NoteAuthorFrom"));
+        auto* count = dialog.findChild<QLabel*>(QStringLiteral("NoteAuthorCount"));
+        QVERIFY(previous && count && previous->isEnabled());
+        QCOMPARE(previous->currentData().toString(), from);
+        QCOMPARE(count->text(), QStringLiteral("対象は 2 クリップのメモ 3 件です。"));
+        if (!output.isEmpty()) {
+            QVERIFY(dialog.grab().save(QDir(output).filePath(QStringLiteral("all-authors.png"))));
+            QVERIFY(panel->grab().save(QDir(output).filePath(QStringLiteral("author-panel.png"))));
+        }
+        previous->setCurrentIndex(previous->findData(to));
+        QCOMPARE(count->text(), QStringLiteral("対象は 1 クリップのメモ 1 件です。"));
+        dialog.reject();
+    });
+    QVERIFY(!undo->isEnabled() && redo->isEnabled());
+    panel->setSearchText(QStringLiteral("該当ゼロ"));
+    QCOMPARE(panel->list()->count(), 0);
+    editAuthors(panel, {}, [&](QDialog& dialog) {
+        auto* previous = dialog.findChild<QComboBox*>(QStringLiteral("NoteAuthorFrom"));
+        auto* next = dialog.findChild<QLineEdit*>(QStringLiteral("NoteAuthorTo"));
+        auto* apply = dialog.findChild<QPushButton*>(QStringLiteral("NoteAuthorApply"));
+        QVERIFY(previous && next && apply);
+        previous->setCurrentIndex(previous->findData(from));
+        next->setText(to);
+        QTest::mouseClick(apply, Qt::LeftButton);
+    });
+    auto renamedA = a;
+    renamedA.notes[0].author = renamedA.notes[1].author = to;
+    auto renamedB = b;
+    renamedB.notes[0].author = to;
+    QCOMPARE(at(0, 30), renamedA);
+    QCOMPARE(at(1, 21), renamedB);
+    QCOMPARE(panel->reviewerName(), reviewer);
+    QCOMPARE(panel->composer()->toPlainText(), QStringLiteral("送信前の下書き"));
+    QVERIFY(!redo->isEnabled());
+    window.project()->setActiveIndex(1);
+    QTRY_COMPARE(panel->notes().size(), 2);
+    QCOMPARE(panel->notes().first().note.author, to);
+    QVERIFY(undo->isEnabled());
+    QSignalSpy undos(undo, &QAction::triggered);
+    window.activateWindow();
+    QTRY_VERIFY(window.isActiveWindow());
+    window.viewerA()->setFocus();
+    QTRY_VERIFY(window.viewerA()->hasFocus());
+    QTest::keyClick(window.viewerA(), Qt::Key_Z, Qt::ControlModifier);
+    QCOMPARE(undos.size(), 1);
+    QCOMPARE(at(0, 30), a);
+    QCOMPARE(at(1, 21), b);
+    QVERIFY(!undo->isEnabled());
+    window.project()->setActiveIndex(2);
+    QTest::keyClick(window.viewerA(), Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(at(0, 30), renamedA);
+    QCOMPARE(at(1, 21), renamedB);
+    QVERIFY(window.project()->entries().at(2).annotations.isEmpty());
+    window.project()->setActiveIndex(0);
+    command(window, "file.saveProject")->trigger();
+    QVERIFY(!window.project()->needsSavePrompt());
+    QVERIFY(openAt(window, path, 30));
+    QCOMPARE(at(0, 30), renamedA);
+    QCOMPARE(at(1, 21), renamedB);
+    QVERIFY(!undo->isEnabled() && !redo->isEnabled());
+    QCOMPARE(panel->reviewerName(), reviewer);
+    QCOMPARE(QSettings(settings, QSettings::IniFormat).value(QStringLiteral("review/reviewerName")).toString(), reviewer);
+
+    // A single correction can also clear the author. It must survive a reload
+    // and leave the name used to submit the next note untouched.
+    panel->setSearchText(QStringLiteral("目の位置"));
+    QTRY_COMPARE(panel->list()->count(), 1);
+    editAuthors(panel, QStringLiteral("NoteChangeAuthor"), [&](QDialog& dialog) {
+        auto* next = dialog.findChild<QLineEdit*>(QStringLiteral("NoteAuthorTo"));
+        auto* apply = dialog.findChild<QPushButton*>(QStringLiteral("NoteAuthorApply"));
+        QVERIFY(next && apply);
+        next->clear();
+        QCOMPARE(apply->text(), QStringLiteral("匿名に変更"));
+        QTest::mouseClick(apply, Qt::LeftButton);
+    });
+    renamedA.notes[0].author.clear();
+    QCOMPARE(at(0, 30), renamedA);
+    command(window, "file.saveProject")->trigger();
+    QVERIFY(openAt(window, path, 30));
+    QCOMPARE(at(0, 30), renamedA);
+    QCOMPARE(at(1, 21), renamedB);
+    panel->composer()->setPlainText(QStringLiteral("次のメモ"));
+    QTest::keyClick(panel->composer(), Qt::Key_Return);
+    QCOMPARE(at(0, 30).notes.size(), 4);
+    QCOMPARE(at(0, 30).notes.last().author, reviewer);
 }
 
 void TestAnnotationWorkflow::notesPanelWritesNotesWhileDrawing()
@@ -1293,6 +1704,12 @@ void TestAnnotationWorkflow::imagePasteTransformAndCopy()
     QTest::keyClick(viewer, Qt::Key_V, Qt::ControlModifier);
     QTRY_VERIFY(viewer->selectedImage().has_value());
     const auto original = *viewer->selectedImage();
+    auto* colors = toolbar->findChild<QToolButton*>(QStringLiteral("ColorButton"));
+    QVERIFY(colors && colors->menu());
+    QSignalSpy colorEdits(viewer, &atk::ui::ViewerWidget::annotationItemChanged);
+    colors->menu()->actions().at(2)->trigger();
+    QCOMPARE(colorEdits.count(), 0);
+    QCOMPARE(viewer->selectedImage().value(), original);
     QCOMPARE(original.image.pixels().size(), pixels.size());
     QCOMPARE(original.image.pixels().pixelColor(0, 0).alpha(), 220);
     QCOMPARE(viewer->annotationTool().tool, AnnotationTool::Select);

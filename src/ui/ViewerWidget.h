@@ -183,6 +183,9 @@ public:
     /// item; the selection is then unchanged.
     bool selectItem(quint64 id);
     void clearSelection();
+    /// Existing text being edited, or a selected stroke, shape or text label.
+    std::optional<annotation::AnnotationItem> selectedColorItem() const;
+    void setSelectedColor(const QColor& color);
     std::optional<annotation::AnnotationItem> selectedImage() const;
     void setSelectedImageOpacity(int percent);
 
@@ -219,7 +222,7 @@ signals:
     /// `frameIndex`. `imageSize` is the picture's size in image pixels.
     void annotationEraseRequested(qint64 frameIndex, const QVector<QPointF>& centers, qreal radius,
                                   const QSizeF& imageSize);
-    /// An existing item (same id) was moved or its text edited.
+    /// An existing item (same id) changed geometry, style or text.
     void annotationItemChanged(qint64 frameIndex, const atk::annotation::AnnotationItem& item);
     /// The selected item should be deleted (Delete / Backspace with Select).
     void annotationItemDeleteRequested(qint64 frameIndex, quint64 itemId);
@@ -270,8 +273,8 @@ private:
     };
     struct TextEditState {
         qint64 frameIndex = -1;
-        annotation::AnnotationItem item; // id 0 for new text
-        bool existing = false;
+        annotation::AnnotationItem item; // live draft, id 0 for new text
+        std::optional<annotation::AnnotationItem> original; // before any preview changes
     };
     void cancelStroke();
     quint64 itemAt(const QPointF& widgetPosition, bool textOnly) const;

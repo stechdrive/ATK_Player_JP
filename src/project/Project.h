@@ -7,6 +7,8 @@
 #include "timeline/FootageMarkers.h"
 #include "timeline/PlaybackRange.h"
 
+#include <QHash>
+#include <QMap>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -30,6 +32,13 @@ enum class ClipStatus { NotReviewed, InReview, NeedsChanges, Approved };
 QString clipStatusKey(ClipStatus status);
 /// The status for a key; NotReviewed for an empty or unknown one.
 ClipStatus clipStatusFromKey(const QString& key);
+
+/// Note IDs are unique within a clip. Also keep the creation time so a
+/// deleted note's reused ID cannot retarget an undo.
+struct NoteAuthorTargets {
+    QHash<QUuid, QHash<quint64, qint64>> notesByClip;
+    qsizetype count() const;
+};
 
 /// Per-source review state. Bookmarks and the in/out range belong to the source
 /// they were made against, not to the application, so switching between two
@@ -168,6 +177,10 @@ public:
     /// here), marks the project modified and emits annotationsChanged. Returns
     /// false for an unknown id; no change is made then.
     bool setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations);
+    /// Exact stored names (including anonymous), independent of panel filters.
+    QMap<QString, NoteAuthorTargets> noteAuthors() const;
+    /// Apply only to the captured notes, in any clip order. Undo swaps the names.
+    bool changeNoteAuthors(const NoteAuthorTargets& targets, const QString& from, const QString& to);
     /// Collect only referenced images. Paste and save enforce the same limits.
     bool collectAnnotationImages(annotation::AnnotationImages& images) const;
     bool changeFootageMarker(const QUuid& id, const std::optional<timeline::FootageMarker>& before,

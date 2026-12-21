@@ -34,6 +34,15 @@ namespace atk::ui {
 namespace {
 // Faster than a 120 Hz display refreshes, so pacing adds no visible delay.
 constexpr int kStrokePaintIntervalMs = 7;
+
+// The palette only edits RGB. Imported projects can store an additional
+// colour alpha independently of the item's opacity.
+bool recolor(annotation::AnnotationItem& item, const QColor& color)
+{
+    if (!color.isValid() || item.color.rgb() == color.rgb()) return false;
+    item.color.setRgb(color.red(), color.green(), color.blue(), item.color.alpha());
+    return true;
+}
 } // namespace
 
 ViewerWidget::ViewerWidget(QWidget* parent)
@@ -576,9 +585,9 @@ void ViewerWidget::setAnnotationFrame(const annotation::FrameAnnotation& frame)
     const quint64 hiddenBefore = m_hiddenItemId;
     m_annotationFrame = frame;
     // Any hidden item has now been replaced by the owner's updated data.
-    if (!m_textEdit || !m_textEdit->existing) m_hiddenItemId = 0;
+    if (!m_textEdit || !m_textEdit->original) m_hiddenItemId = 0;
     if (m_selectedItemId && !findItem(m_selectedItemId)) setSelectionId(0);
-    else if (m_selectedItemId && !sameItems) emit annotationSelectionChanged(); // undo/redo of opacity
+    else if (m_selectedItemId && !sameItems) emit annotationSelectionChanged(); // undo/redo of style
     if (m_hiddenItemId != hiddenBefore || !(sameItems || appended)) ++m_annotationGeneration;
     updateWhileDrawing(rect()); // the eraser sends a new frame per pen sample
 }
@@ -644,18 +653,19 @@ void ViewerWidget::setAnnotateMode(bool enabled)
 
 void ViewerWidget::setAnnotationTool(const annotation::AnnotationToolSettings& settings)
 {
-    const bool toolChanged = settings.tool != m_tool.tool;
+    const auto previous = m_tool;
     m_tool = settings;
-    if (toolChanged) {
+    if (m_tool.tool != previous.tool) {
         commitTextEdit();
         if (m_tool.tool != annotation::AnnotationTool::Select) clearSelection();
     } else if (m_textEdit) {
-        // Size, colour and opacity changes apply to the text being typed, so
-        // what is on screen is what will be committed.
-        const annotation::AnnotationItem styled = m_tool.makeItem(sourceImageHeight());
-        m_textEdit->item.size = styled.size;
-        m_textEdit->item.color = styled.color;
-        m_textEdit->item.opacity = styled.opacity;
+        // An existing label can differ from every brush default. Apply only
+        // the control the reviewer actually changed.
+        auto& item = m_textEdit->item;
+        if (previous.sizePixels != m_tool.sizePixels) item.size = m_tool.itemSize(sourceImageHeight());
+        if (previous.opacity != m_tool.opacity) item.opacity = std::clamp(m_tool.opacity, 0.05, 1.0);
+        if (previous.color != m_tool.color && recolor(item, m_tool.color) && m_textEdit->original)
+            emit annotationSelectionChanged();
         applyTextEditStyle();
         positionTextEditor();
     }
@@ -668,6 +678,30 @@ void ViewerWidget::setSelectionId(quint64 id)
     if (m_selectedItemId == id) return;
     m_selectedItemId = id;
     emit annotationSelectionChanged();
+}
+
+std::optional<annotation::AnnotationItem> ViewerWidget::selectedColorItem() const
+{
+    if (!m_annotateMode) return std::nullopt;
+    if (m_textEdit && m_textEdit->original) return m_textEdit->item;
+    if (m_tool.tool != annotation::AnnotationTool::Select) return std::nullopt;
+    auto item = findItem(m_selectedItemId);
+    if (item && item->tool != annotation::AnnotationTool::Image) return item;
+    return std::nullopt;
+}
+
+void ViewerWidget::setSelectedColor(const QColor& color)
+{
+    if (m_stroke || m_pan.active()) return;
+    auto item = selectedColorItem();
+    if (!item || !recolor(*item, color)) return;
+    if (m_textEdit) {
+        m_textEdit->item.color = item->color;
+        applyTextEditStyle();
+        emit annotationSelectionChanged();
+    } else {
+        emit annotationItemChanged(m_annotationFrame.frame, *item);
+    }
 }
 
 std::optional<annotation::AnnotationItem> ViewerWidget::selectedImage() const
@@ -1310,7 +1344,7 @@ void ViewerWidget::eraseAlong(const QPointF& from, const QPointF& to, float pres
 void ViewerWidget::beginTextEdit(qint64 frameIndex, const annotation::AnnotationItem& item, bool existing)
 {
     finishTextEdit(true);
-    m_textEdit = TextEditState{frameIndex, item, existing};
+    m_textEdit = TextEditState{frameIndex, item, existing ? std::optional{item} : std::nullopt};
     if (existing) {
         // The editor shows the text while it is edited; hide the drawn copy.
         m_hiddenItemId = item.id;
@@ -1333,6 +1367,9 @@ void ViewerWidget::beginTextEdit(qint64 frameIndex, const annotation::Annotation
         editor->setLineWrapMode(QTextEdit::NoWrap);
     }
     editor->setPlainText(item.text);
+    // QTextEdit normalizes line breaks and non-breaking spaces. Keep its
+    // initial representation for detecting whether the text itself changed.
+    if (existing) m_textEdit->item.text = editor->toPlainText();
     editor->moveCursor(QTextCursor::End);
     editor->installEventFilter(this);
     connect(editor, &QTextEdit::textChanged, this, [this] {
@@ -1344,6 +1381,7 @@ void ViewerWidget::beginTextEdit(qint64 frameIndex, const annotation::Annotation
     positionTextEditor();
     editor->show();
     editor->setFocus(Qt::OtherFocusReason);
+    if (existing) emit annotationSelectionChanged();
     update();
 }
 
@@ -1353,7 +1391,7 @@ void ViewerWidget::applyTextEditStyle()
     const annotation::AnnotationItem& item = m_textEdit->item;
     const QFont font = annotation::AnnotationRenderer::textFont(m_transform.imageRect(), item);
     QColor color = item.color.isValid() ? item.color : QColor(Qt::white);
-    color.setAlphaF(std::clamp(item.opacity, 0.05, 1.0));
+    color.setAlphaF(color.alphaF() * std::clamp(item.opacity, 0.05, 1.0));
     // The application stylesheet sets a pixel font size on every widget, which
     // would override setFont(); the editor's own stylesheet must carry the
     // size so typed text is shown at exactly the size it will be drawn.
@@ -1451,24 +1489,30 @@ void ViewerWidget::finishTextEdit(bool commit)
         m_textEditor->deleteLater();
         m_textEditor = nullptr;
     }
-    if (state.existing && m_hiddenItemId == state.item.id) {
+    if (state.original && m_hiddenItemId == state.item.id) {
         m_hiddenItemId = 0;
         ++m_annotationGeneration;
     }
-    // Trailing blank lines are a slip of the Enter key, not content.
-    while (text.endsWith(QLatin1Char('\n')) || text.endsWith(QLatin1Char(' '))) text.chop(1);
     if (commit) {
         annotation::AnnotationItem item = state.item;
-        item.text = text.left(annotation::AnnotationLimits::kMaxTextLength);
-        if (text.trimmed().isEmpty()) {
+        // A style-only edit must not trim an existing label.
+        const bool unchangedText = state.original && text == state.item.text;
+        if (unchangedText) {
+            item.text = state.original->text;
+        } else {
+            while (text.endsWith(QLatin1Char('\n')) || text.endsWith(QLatin1Char(' '))) text.chop(1);
+            item.text = text.left(annotation::AnnotationLimits::kMaxTextLength);
+        }
+        if (!unchangedText && item.text.trimmed().isEmpty()) {
             // Emptying existing text deletes it; empty new text is simply dropped.
-            if (state.existing) emit annotationItemDeleteRequested(state.frameIndex, state.item.id);
-        } else if (state.existing) {
-            if (item != state.item) emit annotationItemChanged(state.frameIndex, item);
+            if (state.original) emit annotationItemDeleteRequested(state.frameIndex, state.item.id);
+        } else if (state.original) {
+            if (item != *state.original) emit annotationItemChanged(state.frameIndex, item);
         } else if (annotation::isValidItem(item)) {
             emit annotationItemDrawn(state.frameIndex, item);
         }
     }
+    if (state.original) emit annotationSelectionChanged();
     if (m_annotateMode) setFocus(Qt::OtherFocusReason);
     update();
 }

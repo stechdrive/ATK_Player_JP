@@ -91,8 +91,8 @@ AnnotationToolbar::AnnotationToolbar(QWidget* parent) : QToolBar(tr("Drawing"), 
     m_toolGroup = new QActionGroup(this);
     m_toolGroup->setExclusive(true);
     addToolAction(AnnotationTool::Select, QStringLiteral("mouse-pointer-2"), tr("Select"),
-                  tr("Select: click a drawing or text to select it, drag to move it, Delete to remove it, "
-                     "double-click text to edit it"));
+                  tr("Select a drawing or text, then choose a colour. Drag to move, Delete to remove, "
+                     "double-click text to edit it."));
     addImageControls();
     addSeparator();
     addToolAction(AnnotationTool::Pencil, QStringLiteral("pencil"), tr("Pencil"),
@@ -144,11 +144,7 @@ AnnotationToolbar::AnnotationToolbar(QWidget* parent) : QToolBar(tr("Drawing"), 
     auto* colorMenu = new QMenu(m_colorButton);
     for (const QColor& color : presetColors()) {
         QAction* swatch = colorMenu->addAction(swatchIcon(color), color.name());
-        connect(swatch, &QAction::triggered, this, [this, color] {
-            auto next = m_settings;
-            next.color = color;
-            apply(next, true);
-        });
+        connect(swatch, &QAction::triggered, this, [this, color] { chooseColor(color); });
     }
     colorMenu->addSeparator();
     connect(colorMenu->addAction(tr("Custom...")), &QAction::triggered, this, &AnnotationToolbar::chooseCustomColor);
@@ -317,9 +313,15 @@ AnnotationToolbar::AnnotationToolbar(QWidget* parent) : QToolBar(tr("Drawing"), 
 
 void AnnotationToolbar::addImageControls()
 {
+    m_insertImage = addAction(icons::icon(QStringLiteral("atk-image-file")), tr("Insert Image from File"));
+    m_insertImage->setObjectName(QStringLiteral("AnnotationInsertImage"));
+    m_insertImage->setToolTip(tr("Insert Image from File"));
+    m_insertImage->setEnabled(false);
+    connect(m_insertImage, &QAction::triggered, this, &AnnotationToolbar::insertImageRequested);
+
     m_pasteImage = addAction(icons::icon(QStringLiteral("atk-image-plus")), tr("Paste Image"));
     m_pasteImage->setObjectName(QStringLiteral("AnnotationPasteImage"));
-    m_pasteImage->setToolTip(tr("Paste a clipboard image and select it for moving, scaling and rotation"));
+    m_pasteImage->setToolTip(tr("Paste an image or an image file copied to the clipboard"));
     m_pasteImage->setEnabled(false);
     connect(m_pasteImage, &QAction::triggered, this, &AnnotationToolbar::pasteImageRequested);
 
@@ -365,9 +367,10 @@ void AnnotationToolbar::addImageControls()
     setSelectedImageOpacity(0);
 }
 
-void AnnotationToolbar::setImagePasteEnabled(bool enabled)
+void AnnotationToolbar::setImageActionsEnabled(bool insert, bool paste)
 {
-    m_pasteImage->setEnabled(enabled);
+    m_insertImage->setEnabled(insert);
+    m_pasteImage->setEnabled(paste);
 }
 
 void AnnotationToolbar::setSelectedImageOpacity(int percent)
@@ -558,19 +561,41 @@ void AnnotationToolbar::apply(const annotation::AnnotationToolSettings& settings
     if (notify) emit settingsChanged(m_settings);
 }
 
+void AnnotationToolbar::setSelectedColor(const QColor& color)
+{
+    if (m_selectedColor == color) return;
+    m_selectedColor = color;
+    refreshColorButton();
+}
+
+QColor AnnotationToolbar::displayedColor() const
+{
+    return m_selectedColor.isValid() ? m_selectedColor : m_settings.color;
+}
+
 void AnnotationToolbar::refreshColorButton()
 {
-    m_colorButton->setIcon(swatchIcon(m_settings.color, theme::metrics::iconLarge));
-    m_colorButton->setText(m_settings.color.name());
-    m_colorButton->setToolTip(tr("Colour: %1").arg(m_settings.color.name()));
+    const auto color = displayedColor();
+    m_colorButton->setIcon(swatchIcon(color, theme::metrics::iconLarge));
+    m_colorButton->setText(color.name());
+    m_colorButton->setToolTip(tr("Colour: %1").arg(color.name()));
 }
 
 void AnnotationToolbar::chooseCustomColor()
 {
-    const QColor chosen = QColorDialog::getColor(m_settings.color, this, tr("Drawing Colour"));
-    if (!chosen.isValid()) return;
+    chooseColor(QColorDialog::getColor(displayedColor(), this, tr("Drawing Colour")));
+}
+
+void AnnotationToolbar::chooseColor(const QColor& color)
+{
+    if (!color.isValid()) return;
+    // A deliberate swatch pick can match the brush and still change the selection.
+    if (m_selectedColor.isValid()) {
+        emit selectedColorRequested(color);
+        return;
+    }
     auto next = m_settings;
-    next.color = chosen;
+    next.color = color;
     apply(next, true);
 }
 

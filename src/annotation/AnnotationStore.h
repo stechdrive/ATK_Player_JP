@@ -19,9 +19,9 @@ namespace atk::annotation {
 /// the notes panel, the exporters and later the external API all drive the same
 /// object. It holds data and history only -- it never decodes or paints.
 ///
-/// History is snapshot-based: every edit records the affected frames before and
-/// after, so undo and redo are exact whatever the edit was, and cheap because
-/// QVector shares storage until written.
+/// Clip edits record the affected frames before and after. QVector shares
+/// storage until written. Project-wide edits address notes by stable ID so
+/// they can remain in history when the user switches clips.
 ///
 /// Persistence is not here. The owner loads a source's data with setAnnotations
 /// and writes it back through `annotations()` when `annotationsEdited` fires;
@@ -36,9 +36,11 @@ public:
 
     static constexpr int kUndoLimit = 200;
 
-    /// Replaces all data and clears undo history. Emits `annotationsReset`
-    /// only -- not `annotationsEdited` -- because a load is not a user edit.
-    void setAnnotations(SourceAnnotations annotations);
+    /// A new session drops all history. Navigating within a project retains
+    /// only commands that address clips by stable ID. A project command
+    /// refreshing this clip must leave the undo stack and ID allocator alone.
+    enum class BindMode { Load, SwitchClip, RefreshProjectEdit };
+    void setAnnotations(SourceAnnotations annotations, BindMode mode = BindMode::Load);
     const SourceAnnotations& annotations() const { return m_annotations; }
 
     FrameAnnotation frame(int64_t frame) const { return m_annotations.frame(frame); }
@@ -127,6 +129,10 @@ public:
     /// One chronological history for this review session. Marker commands
     /// share the stack but never modify or emit signals for annotation data.
     void pushReviewCommand(std::unique_ptr<QUndoCommand> command);
+    /// Apply a project-wide edit in the same chronological history. The
+    /// callback receives true on redo, false on undo and returns false when
+    /// none of its targets exist any more.
+    void pushProjectEdit(const QString& label, std::function<bool(bool)> apply);
     const QUndoStack& history() const { return m_history; }
     bool canUndo() const { return m_history.canUndo(); }
     bool canRedo() const { return m_history.canRedo(); }
@@ -154,6 +160,7 @@ private:
     using Edit = QVector<FrameChange>;
 
     void commit(Edit edit);
+    void retainProjectEdits();
     void apply(const Edit& edit, bool forward);
     quint64 allocateId();
     /// Whether `target` (a frame's current content) can take `itemCount`

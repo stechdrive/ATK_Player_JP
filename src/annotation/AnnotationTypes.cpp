@@ -102,7 +102,7 @@ bool isValidItem(const AnnotationItem& item)
 bool isValidNote(const FrameNote& note)
 {
     return !note.text.trimmed().isEmpty() && note.text.size() <= AnnotationLimits::kMaxNoteLength
-        && note.author.size() <= 200;
+        && note.author.size() <= AnnotationLimits::kMaxAuthorLength;
 }
 
 bool isBoxText(const AnnotationItem& item)

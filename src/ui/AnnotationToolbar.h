@@ -40,6 +40,8 @@ public:
 
     /// Preset swatches offered in the colour menu.
     static QList<QColor> presetColors();
+    /// An invalid colour restores the brush swatch without changing the brush.
+    void setSelectedColor(const QColor& color);
 
     /// Brush size and opacity are edited on `pill`, kept in step with these
     /// settings. The pill is not owned; it may be destroyed first.
@@ -48,7 +50,7 @@ public:
     /// Adds the owner's actions (for example undo, redo and clear) to the row,
     /// after the colour. The toolbar shows them as icons; it does not own them.
     void addEditActions(const QList<QAction*>& actions);
-    void setImagePasteEnabled(bool enabled);
+    void setImageActionsEnabled(bool insert, bool paste);
     /// Zero when the selection is empty or not an image.
     void setSelectedImageOpacity(int percent);
 
@@ -71,7 +73,9 @@ public:
 
 signals:
     void settingsChanged(const atk::annotation::AnnotationToolSettings& settings);
+    void selectedColorRequested(const QColor& color);
     void importBrushesRequested();
+    void insertImageRequested();
     void pasteImageRequested();
     void imageOpacityStarted();
     void imageOpacityChanged(int percent);
@@ -86,6 +90,8 @@ private:
                        const QString& tip);
     QToolButton* addIconButton(QToolButton* button, const QString& iconName);
     void apply(const annotation::AnnotationToolSettings& settings, bool notify);
+    QColor displayedColor() const;
+    void chooseColor(const QColor& color);
     void refreshColorButton();
     void chooseCustomColor();
     void refreshBrushButton();
@@ -93,12 +99,14 @@ private:
 
     annotation::AnnotationToolSettings m_settings;
     QActionGroup* m_toolGroup = nullptr;
+    QAction* m_insertImage = nullptr;
     QAction* m_pasteImage = nullptr;
     QToolButton* m_imageOpacityButton = nullptr;
     QSlider* m_imageOpacity = nullptr;
     QSpinBox* m_imagePercent = nullptr;
     QHash<int, QAction*> m_toolActions;
     QToolButton* m_colorButton = nullptr;
+    QColor m_selectedColor;
     QPointer<BrushSizePill> m_pill;
     QAction* m_editAnchor = nullptr;
     QToolButton* m_optionsButton = nullptr;

@@ -69,6 +69,7 @@ public:
 
     QPlainTextEdit* composer() const { return m_composer; }
     QListWidget* list() const { return m_list; }
+    void focusList();
     /// Starts editing an existing note in the composer.
     void beginEdit(qint64 frame, quint64 noteId);
     bool isEditing() const { return m_editNoteId != 0; }
@@ -76,6 +77,8 @@ public:
 signals:
     void addNoteRequested(qint64 frame, const QString& text);
     void updateNoteRequested(qint64 frame, const atk::annotation::FrameNote& note);
+    void changeAuthorRequested(const atk::annotation::FrameNote& note);
+    void changeAuthorsRequested(const QString& initialName);
     void deleteNoteRequested(qint64 frame, quint64 noteId);
     /// Copy Note / Cut Note from a note's menu: the owner puts the note on the
     /// annotation clipboard (and with `cut`, removes it), for Paste on another frame.

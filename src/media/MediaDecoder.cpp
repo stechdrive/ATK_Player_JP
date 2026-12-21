@@ -22,6 +22,7 @@ extern "C" {
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace atk::media {
 namespace {
@@ -438,10 +439,10 @@ struct DecodedImage {
     double pixelAspectRatio = 1.0;
 };
 
-/// Opens exactly one image file, decodes its picture to opaque RGB32 and
-/// releases every FFmpeg object before returning. Shared by stills (called
-/// once) and sequences (called per frame), so neither keeps demuxer state.
-bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
+/// Playback uses opaque RGB32. A reference image keeps its alpha channel
+/// and has a separate pixel budget. Neither retains a decoder after reading.
+bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error,
+                     std::optional<qint64> referencePixelLimit = {})
 {
     const auto fail = [error](const QString& message) {
         if (error) *error = message;
@@ -467,10 +468,14 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     }
     FormatContextPtr format(raw);
 
-    result = avformat_find_stream_info(format.get(), nullptr);
-    if (result < 0) {
-        return fail(QCoreApplication::translate("MediaDecoder", "Could not read image information: %1")
-                        .arg(ffmpeg::errorString(result)));
+    // For a reference, image2 already identifies the codec by extension.
+    // Stream probing could decode the whole image before max_pixels is set.
+    if (!referencePixelLimit) {
+        result = avformat_find_stream_info(format.get(), nullptr);
+        if (result < 0) {
+            return fail(QCoreApplication::translate("MediaDecoder", "Could not read image information: %1")
+                            .arg(ffmpeg::errorString(result)));
+        }
     }
     const int streamIndex = av_find_best_stream(format.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (streamIndex < 0) {
@@ -485,6 +490,7 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     if (!codec || avcodec_parameters_to_context(codec.get(), stream->codecpar) < 0) {
         return fail(QCoreApplication::translate("MediaDecoder", "Could not configure the image decoder."));
     }
+    if (referencePixelLimit) codec->max_pixels = *referencePixelLimit;
     codec->thread_count = 0;
     codec->pkt_timebase = stream->time_base;
     if (decoder->id == AV_CODEC_ID_EXR) {
@@ -538,6 +544,7 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
     if (picture->width <= 0 || picture->height <= 0) {
         return fail(QCoreApplication::translate("MediaDecoder", "The image has no pixels."));
     }
+    if (referencePixelLimit && qint64(picture->width) * picture->height > *referencePixelLimit) return false;
     const auto pixelFormat = static_cast<AVPixelFormat>(picture->format);
     const AVPixFmtDescriptor* descriptor = av_pix_fmt_desc_get(pixelFormat);
     const bool hasAlpha =
@@ -560,7 +567,7 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
         return fail(QCoreApplication::translate("MediaDecoder", "Pixel format conversion produced no output."));
     }
 
-    if (hasAlpha) {
+    if (hasAlpha && !referencePixelLimit) {
         // Every frame the viewer, compositor and exporter handle is opaque
         // RGB32. Compositing over black matches the canvas export pads with.
         QImage opaque(converted.size(), QImage::Format_RGB32);
@@ -589,6 +596,16 @@ bool decodeImageFile(const QString& filePath, DecodedImage& out, QString* error)
 }
 
 } // namespace
+
+QImage readStillImageWithAlpha(const QString& path, qint64 maxPixels)
+{
+    if (maxPixels <= 0 || !isStillImagePath(path)) return {};
+    const QFileInfo file(path);
+    if (!file.isAbsolute() || !file.isFile() || file.size() <= 0) return {};
+    DecodedImage decoded;
+    if (!decodeImageFile(file.absoluteFilePath(), decoded, nullptr, maxPixels)) return {};
+    return decoded.image;
+}
 
 void MediaDecoder::fillImageMetadata(const QString& filePath, const DecodedImageInfo& info,
                                      const ImageSourceOptions& options, int64_t frameCount)

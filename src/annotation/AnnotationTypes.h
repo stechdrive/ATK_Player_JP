@@ -33,7 +33,7 @@ enum class AnnotationTool {
     Text,
     Select,
     Stamp,
-    Image, // pasted via the clipboard, never an active drawing tool
+    Image, // inserted reference picture, never an active drawing tool
 };
 
 /// Stable names used by the project file. Never reorder or rename: they are
@@ -97,6 +97,7 @@ struct AnnotationLimits {
     static constexpr int kMaxAnnotatedFrames = 100000;
     static constexpr int kMaxNotesPerFrame = 200;
     static constexpr int kMaxNoteLength = 10000;
+    static constexpr int kMaxAuthorLength = 200;
     static constexpr qreal kMinSize = 0.0005;
     static constexpr qreal kMaxSize = 0.5;
     static constexpr float kMaxImageExtent = 16.0f;

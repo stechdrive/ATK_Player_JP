@@ -127,6 +127,7 @@ private slots:
     void textDragMakesAWrappingBox();
     void textEscapeAndEmptyTextAddNothing();
     void clickingExistingTextEditsIt();
+    void textStyleOnlyEditKeepsOtherAttributes();
     void selectDragMovesAnItem();
     void deleteKeyRemovesTheSelection();
     void cornerHandleScalesTheSelection();
@@ -527,6 +528,54 @@ void TestAnnotationViewer::textEscapeAndEmptyTextAddNothing()
     QTest::mouseClick(&f.viewer, Qt::LeftButton, {}, f.at(0.5, 0.5));
     f.viewer.commitTextEdit(); // nothing typed
     QCOMPARE(drawn.count(), 0);
+}
+
+void TestAnnotationViewer::textStyleOnlyEditKeepsOtherAttributes()
+{
+    Fixture f;
+    auto label = textItem(9, QStringLiteral("Keep\u00a0this text  "));
+    label.size = 0.043;
+    label.opacity = 0.42;
+    label.textureSeed = 91;
+    annotation::FrameAnnotation existing;
+    existing.frame = 12;
+    existing.items = {label};
+    f.viewer.setAnnotationFrame(existing);
+    useTool(f.viewer, AnnotationTool::Text);
+    f.viewer.setAnnotateMode(true);
+    QSignalSpy changed(&f.viewer, &ViewerWidget::annotationItemChanged);
+    const auto bounds = annotation::AnnotationRenderer::itemBounds(f.viewer.transform().imageRect(), label);
+    const auto edit = [&] {
+        QTest::mouseClick(&f.viewer, Qt::LeftButton, {}, bounds.center().toPoint());
+        QVERIFY(f.viewer.isEditingText());
+    };
+    edit();
+    auto style = f.viewer.annotationTool();
+    style.color = QColor(18, 129, 217);
+    f.viewer.setAnnotationTool(style);
+    QCOMPARE(changed.size(), 0); // a live draft
+    f.viewer.commitTextEdit();
+    QCOMPARE(changed.size(), 1);
+    auto expected = label;
+    expected.color = style.color;
+    QCOMPARE(changed.takeFirst().at(1).value<AnnotationItem>(), expected);
+
+    edit();
+    style.opacity = 0.7;
+    f.viewer.setAnnotationTool(style);
+    f.viewer.commitTextEdit();
+    QCOMPARE(changed.size(), 1);
+    expected = label;
+    expected.opacity = style.opacity;
+    QCOMPARE(changed.takeFirst().at(1).value<AnnotationItem>(), expected);
+
+    edit();
+    style.color = Qt::green;
+    f.viewer.setAnnotationTool(style);
+    f.viewer.cancelTextEdit();
+    edit();
+    f.viewer.commitTextEdit();
+    QCOMPARE(changed.size(), 0); // cancel and untouched text are not undo steps
 }
 
 void TestAnnotationViewer::clickingExistingTextEditsIt()

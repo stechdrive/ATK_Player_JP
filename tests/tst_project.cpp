@@ -18,6 +18,7 @@ class TestProject : public QObject {
     Q_OBJECT
 private slots:
     void stableIdentitySurvivesReorder();
+    void noteAuthorsUseExactNamesAndStableTargets();
     void clipStatusRoundTripsAsVersion3();
     void roundTripReviewStateAndRelativePath();
     void missingMediaRemainsInProject();
@@ -58,6 +59,53 @@ QString stillProjectJson(const QString& stillObject)
          "review":{"bookmarks":[]}%1}]})").arg(stillObject);
 }
 } // namespace
+
+void TestProject::noteAuthorsUseExactNamesAndStableTargets()
+{
+    project::Project project;
+    const auto before = QStringLiteral("Kim");
+    const auto after = QStringLiteral("Reviewer");
+    for (int i = 0; i < 2; ++i) {
+        project.addSource(std::make_shared<media::MediaSource>(QStringLiteral("clip.mp4")));
+        annotation::FrameAnnotation frame;
+        frame.frame = 12;
+        frame.mediaTimeUs = 517240;
+        frame.notes = {{1, QStringLiteral("first"), before, 2171, true},
+                       {2, QStringLiteral("second"), after, 2172, false},
+                       {3, QStringLiteral("third"), QStringLiteral("kim"), 2173, false},
+                       {4, QStringLiteral("fourth"), QStringLiteral("Kim A"), 2174, true},
+                       {5, QStringLiteral("fifth"), {}, 2175, true}};
+        project.mutableEntries()[i].annotations.setFrame(frame);
+    }
+    project.setModified(false);
+    const auto original = project.entries().first().annotations.frame(12);
+    const auto names = project.noteAuthors();
+    QCOMPARE(names.size(), 5);
+    QCOMPARE(names.value(QString{}).count(), 2);
+    const auto targets = names.value(before);
+    QCOMPARE(targets.count(), 2);
+    QCOMPARE(targets.notesByClip.size(), 2);
+    QSignalSpy changed(&project, &project::Project::annotationsChanged);
+    QVERIFY(!project.changeNoteAuthors(targets, before, before));
+    QVERIFY(!project.changeNoteAuthors(targets, before, QString(201, QLatin1Char('x'))));
+    QVERIFY(!project.isModified());
+    QVERIFY(project.changeNoteAuthors(targets, before, after));
+    auto renamed = original;
+    renamed.notes[0].author = after;
+    for (const auto& entry : project.entries()) QCOMPARE(entry.annotations.frame(12), renamed);
+    QCOMPARE(changed.size(), 2);
+    QVERIFY(project.isModified());
+    // Reused IDs and pre-existing destination authors must not be renamed on undo.
+    renamed.notes[0].createdMsUtc++;
+    const QUuid replacement = project.entries().first().id;
+    project.mutableEntries()[0].annotations.setFrame(renamed);
+    project.reorder({project.entries().last().id, replacement});
+    QVERIFY(project.changeNoteAuthors(targets, after, before));
+    QCOMPARE(changed.size(), 3);
+    QCOMPARE(project.entries().first().annotations.frame(12), original);
+    QCOMPARE(project.entries().last().annotations.frame(12), renamed);
+    QVERIFY(!project.changeNoteAuthors(targets, after, before));
+}
 
 void TestProject::stillHoldRoundTripsPerSource()
 {

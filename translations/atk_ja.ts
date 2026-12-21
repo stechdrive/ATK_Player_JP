@@ -1303,12 +1303,16 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
     <context>
         <name>atk::ui::AnnotationToolbar</name>
         <message>
+            <source>Insert Image from File</source>
+            <translation>画像ファイルから挿入</translation>
+        </message>
+        <message>
             <source>Paste Image</source>
             <translation>画像を貼り付け</translation>
         </message>
         <message>
-            <source>Paste a clipboard image and select it for moving, scaling and rotation</source>
-            <translation>クリップボードの画像を貼り付けます。貼り付け後すぐに移動・拡大縮小・回転できます。</translation>
+            <source>Paste an image or an image file copied to the clipboard</source>
+            <translation>コピーした画像または画像ファイルを貼り付けます。</translation>
         </message>
         <message>
             <source>Image opacity</source>
@@ -1331,8 +1335,8 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
             <translation>選択</translation>
         </message>
         <message>
-            <source>Select: click a drawing or text to select it, drag to move it, Delete to remove it, double-click text to edit it</source>
-            <translation>描き込みやテキストをクリックして選択し、ドラッグで移動、Deleteで削除します。テキストはダブルクリックで編集できます。</translation>
+            <source>Select a drawing or text, then choose a colour. Drag to move, Delete to remove, double-click text to edit it.</source>
+            <translation>線・図形・テキストを選び、パレットで色を変更できます。ドラッグで移動、Deleteで削除、テキストはダブルクリックで編集できます。</translation>
         </message>
         <message>
             <source>Pencil</source>
@@ -2667,6 +2671,46 @@ Kept once the project is saved.</source>
     <context>
         <name>atk::ui::MainWindow</name>
         <message>
+            <source>Only this note will change.</source>
+            <translation>このメモ1件の記入者だけを変更します。</translation>
+        </message>
+        <message>
+            <source>Matches the exact name across all clips, including hidden and resolved notes.</source>
+            <translation>このプロジェクトの全クリップで、記入者名が完全に一致するメモを変更します。絞り込みで非表示のメモや解決済みのメモも含みます。</translation>
+        </message>
+        <message>
+            <source>(Anonymous)</source>
+            <translation>（匿名）</translation>
+        </message>
+        <message>
+            <source>Current author</source>
+            <translation>変更前の記入者</translation>
+        </message>
+        <message>
+            <source>New author</source>
+            <translation>変更後の記入者</translation>
+        </message>
+        <message>
+            <source>Leave blank for anonymous</source>
+            <translation>空欄にすると匿名になります</translation>
+        </message>
+        <message>
+            <source>Make Anonymous</source>
+            <translation>匿名に変更</translation>
+        </message>
+        <message>
+            <source>Change</source>
+            <translation>変更する</translation>
+        </message>
+        <message>
+            <source>There are no notes in this project.</source>
+            <translation>このプロジェクトにはメモがありません。</translation>
+        </message>
+        <message>
+            <source>Matching notes (%1) · Clips (%2)</source>
+            <translation>対象は %2 クリップのメモ %1 件です。</translation>
+        </message>
+        <message>
             <source>Add Folder to Playlist</source>
             <translation>プレイリストにフォルダを追加</translation>
         </message>
@@ -2685,6 +2729,18 @@ Kept once the project is saved.</source>
         <message>
             <source>Copy an image to the clipboard first.</source>
             <translation>先に画像をクリップボードにコピーしてください。</translation>
+        </message>
+        <message>
+            <source>Image Files (%1)</source>
+            <translation>画像ファイル (%1)</translation>
+        </message>
+        <message>
+            <source>Reading image file…</source>
+            <translation>画像ファイルを読み込んでいます…</translation>
+        </message>
+        <message>
+            <source>Could not read this image file. Check its format and size.</source>
+            <translation>画像ファイルを読み込めませんでした。形式とサイズを確認してください。</translation>
         </message>
         <message>
             <source>Preparing clipboard image…</source>
@@ -3951,6 +4007,14 @@ Sample Rate: %12</source>
     </context>
     <context>
         <name>atk::ui::NotesPanel</name>
+        <message>
+            <source>Change Author</source>
+            <translation>記入者を変更</translation>
+        </message>
+        <message>
+            <source>Change Authors in Project</source>
+            <translation>記入者名を一括変更</translation>
+        </message>
         <message>
             <source>Frame %1</source>
             <translation>%1コマ目</translation>

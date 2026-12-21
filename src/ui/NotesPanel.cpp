@@ -15,6 +15,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPersistentModelIndex>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -215,7 +216,7 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     headerRow->addWidget(m_filter);
     headerRow->addWidget(m_count);
     headerRow->addStretch(1);
-    // Search and sort, as in SyncSketch's notes header.
+    // Project-wide changes remain accessible even with an empty filtered list.
     auto headerButton = [header](const QString& icon, const QString& tip, const QString& name) {
         auto* button = new QToolButton(header);
         button->setObjectName(name);
@@ -229,8 +230,15 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     m_searchButton = headerButton(QStringLiteral("search"), tr("Search notes"), QStringLiteral("NotesSearchButton"));
     m_searchButton->setCheckable(true);
     m_sortButton = headerButton(QStringLiteral("arrow-up-down"), QString(), QStringLiteral("NotesSortButton"));
+    auto* authors = headerButton(QStringLiteral("atk-author-edit"), tr("Change Authors in Project"),
+                                 QStringLiteral("NotesChangeAuthors"));
+    connect(authors, &QToolButton::clicked, this, [this] {
+        const auto* row = rowFor(m_list->currentItem());
+        emit changeAuthorsRequested(row ? row->note.author : QString());
+    });
     headerRow->addWidget(m_searchButton);
     headerRow->addWidget(m_sortButton);
+    headerRow->addWidget(authors);
     root->addWidget(header);
     connect(m_filter, &QComboBox::currentIndexChanged, this, &NotesPanel::rebuildList);
 
@@ -337,7 +345,7 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     m_reviewer->setObjectName(QStringLiteral("NotesReviewer"));
     m_reviewer->setAccessibleName(tr("Reviewer name"));
     m_reviewer->setPlaceholderText(tr("Your name"));
-    m_reviewer->setMaxLength(200);
+    m_reviewer->setMaxLength(annotation::AnnotationLimits::kMaxAuthorLength);
     nameRow->addWidget(nameLabel);
     nameRow->addWidget(m_reviewer, 1);
     footerLayout->addLayout(nameRow);
@@ -601,26 +609,44 @@ void NotesPanel::rebuildList()
     m_stack->setCurrentIndex(1);
 }
 
+void NotesPanel::focusList()
+{
+    if (m_list->isVisible()) m_list->setFocus(Qt::OtherFocusReason);
+    else m_filter->setFocus(Qt::OtherFocusReason);
+}
+
 void NotesPanel::showContextMenu(const QPoint& position)
 {
     const NoteRow* row = rowFor(m_list->itemAt(position));
     if (!row) return;
+    const QPersistentModelIndex target(m_list->indexAt(position));
     const NoteRow copy = *row; // the list may be rebuilt by the actions below
     QMenu menu(this);
+    menu.setObjectName(QStringLiteral("NoteContextMenu"));
     QAction* go = menu.addAction(tr("Go to Frame"));
     QAction* edit = menu.addAction(tr("Edit"));
+    QAction* author = menu.addAction(tr("Change Author"));
+    author->setObjectName(QStringLiteral("NoteChangeAuthor"));
     QAction* resolve = menu.addAction(copy.note.resolved ? tr("Reopen") : tr("Mark Resolved"));
+    menu.addSeparator();
+    QAction* authors = menu.addAction(icons::icon(QStringLiteral("atk-author-edit")), tr("Change Authors in Project"));
+    authors->setObjectName(QStringLiteral("NoteChangeAuthors"));
     menu.addSeparator();
     QAction* copyNote = menu.addAction(tr("Copy Note"));
     QAction* cutNote = menu.addAction(tr("Cut Note"));
     menu.addSeparator();
     QAction* remove = menu.addAction(tr("Delete"));
     QAction* chosen = menu.exec(m_list->viewport()->mapToGlobal(position));
+    if (!target.isValid()) return; // The clip or note list changed while the menu was open.
     if (chosen == go) {
         emit noteActivated(copy.frame);
     } else if (chosen == edit) {
         emit noteActivated(copy.frame);
         beginEdit(copy.frame, copy.note.id);
+    } else if (chosen == author) {
+        emit changeAuthorRequested(copy.note);
+    } else if (chosen == authors) {
+        emit changeAuthorsRequested(copy.note.author);
     } else if (chosen == resolve) {
         annotation::FrameNote note = copy.note;
         note.resolved = !note.resolved;

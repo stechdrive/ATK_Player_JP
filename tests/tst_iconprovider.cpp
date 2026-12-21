@@ -70,7 +70,8 @@ void TestIconProvider::iconsUsedByTheInterfaceExist()
     // as a blank button.
     const QStringList used{QStringLiteral("play"),         QStringLiteral("pause"),
                            QStringLiteral("atk-folder-plus"), QStringLiteral("atk-image-plus"),
-                           QStringLiteral("atk-opacity"),
+                           QStringLiteral("atk-image-file"), QStringLiteral("atk-opacity"),
+                           QStringLiteral("atk-author-edit"),
                            QStringLiteral("pencil"),       QStringLiteral("skip-back"),
                            QStringLiteral("step-back"),    QStringLiteral("rewind"),
                            QStringLiteral("step-forward"), QStringLiteral("fast-forward"),

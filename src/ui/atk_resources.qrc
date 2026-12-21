@@ -30,8 +30,10 @@
     </qresource>
     <qresource prefix="/icons/atk">
         <file alias="atk-folder-plus.svg">../../assets/icons/atk/atk-folder-plus.svg</file>
+        <file alias="atk-image-file.svg">../../assets/icons/atk/atk-image-file.svg</file>
         <file alias="atk-image-plus.svg">../../assets/icons/atk/atk-image-plus.svg</file>
         <file alias="atk-opacity.svg">../../assets/icons/atk/atk-opacity.svg</file>
+        <file alias="atk-author-edit.svg">../../assets/icons/atk/atk-author-edit.svg</file>
     </qresource>
     <!-- Lucide outline icons (ISC), tinted at runtime by ui/IconProvider. -->
     <qresource prefix="/icons/lucide">

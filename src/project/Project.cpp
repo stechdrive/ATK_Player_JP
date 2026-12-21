@@ -346,6 +346,57 @@ bool Project::collectAnnotationImages(annotation::AnnotationImages& images) cons
     return true;
 }
 
+qsizetype NoteAuthorTargets::count() const
+{
+    qsizetype count = 0;
+    for (const auto& notes : notesByClip) count += notes.size();
+    return count;
+}
+
+QMap<QString, NoteAuthorTargets> Project::noteAuthors() const
+{
+    QMap<QString, NoteAuthorTargets> authors;
+    for (const auto& entry : m_entries)
+        for (const auto& frame : entry.annotations.frames())
+            for (const auto& note : frame.notes)
+                authors[note.author].notesByClip[entry.id].insert(note.id, note.createdMsUtc);
+    return authors;
+}
+
+bool Project::changeNoteAuthors(const NoteAuthorTargets& targets, const QString& from, const QString& to)
+{
+    if (from == to || to.size() > annotation::AnnotationLimits::kMaxAuthorLength) return false;
+    QVector<QUuid> changed;
+    for (auto& entry : m_entries) {
+        const auto clip = targets.notesByClip.constFind(entry.id);
+        if (clip == targets.notesByClip.cend()) continue;
+        auto updated = entry.annotations;
+        bool touched = false;
+        for (const auto& frame : entry.annotations.frames()) {
+            if (frame.notes.isEmpty()) continue;
+            auto next = frame;
+            bool changedFrame = false;
+            for (qsizetype i = 0; i < frame.notes.size(); ++i) {
+                const auto& note = frame.notes.at(i);
+                const auto match = clip->constFind(note.id);
+                if (match == clip->cend() || *match != note.createdMsUtc || note.author != from) continue;
+                next.notes[i].author = to;
+                changedFrame = true;
+            }
+            if (!changedFrame) continue;
+            updated.setFrame(std::move(next));
+            touched = true;
+        }
+        if (!touched) continue;
+        entry.annotations = std::move(updated);
+        changed.append(entry.id);
+    }
+    if (changed.isEmpty()) return false;
+    setModified(true);
+    for (const auto& id : std::as_const(changed)) emit annotationsChanged(id);
+    return true;
+}
+
 bool Project::setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations)
 {
     const int index = indexForId(id);

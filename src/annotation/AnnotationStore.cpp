@@ -1,11 +1,26 @@
 #include "annotation/AnnotationStore.h"
 
 #include <QMap>
+#include <QSignalBlocker>
 
 #include <algorithm>
 #include <utility>
 
 namespace atk::annotation {
+
+namespace {
+class ProjectEdit final : public QUndoCommand {
+public:
+    using Action = std::function<bool(bool)>;
+    explicit ProjectEdit(const QString& label, Action action = {})
+        : QUndoCommand(label), apply(std::move(action)) {}
+
+    void undo() override { if (apply && !apply(false)) setObsolete(true); }
+    void redo() override { if (apply && !apply(true)) setObsolete(true); }
+
+    Action apply;
+};
+} // namespace
 
 // Strokes and eraser groups have already been drawn by the time the
 // transaction closes. Only later redo operations should replay the snapshots.
@@ -39,14 +54,48 @@ AnnotationStore::AnnotationStore(QObject* parent) : QObject(parent)
 }
 AnnotationStore::~AnnotationStore() = default;
 
-void AnnotationStore::setAnnotations(SourceAnnotations annotations)
+void AnnotationStore::setAnnotations(SourceAnnotations annotations, BindMode mode)
 {
-    m_groupDepth = 0;
-    m_group.clear();
     m_annotations = std::move(annotations);
-    m_nextId = m_annotations.maxItemId() + 1;
-    m_history.clear();
+    if (mode != BindMode::RefreshProjectEdit) {
+        m_groupDepth = 0;
+        m_group.clear();
+        m_nextId = m_annotations.maxItemId() + 1;
+        if (mode == BindMode::SwitchClip) retainProjectEdits();
+        else m_history.clear();
+    }
     emit annotationsReset();
+}
+
+void AnnotationStore::retainProjectEdits()
+{
+    // Clip-local snapshots cannot be applied to another clip. QUndoStack
+    // has no selective removal, so rebuild only the project commands,
+    // preserving the undo/redo boundary without replaying any changes.
+    QVector<std::pair<QString, ProjectEdit::Action>> kept;
+    int applied = 0;
+    for (int i = 0; i < m_history.count(); ++i) {
+        const auto* edit = dynamic_cast<const ProjectEdit*>(m_history.command(i));
+        if (!edit) continue;
+        kept.emplaceBack(edit->text(), edit->apply);
+        if (i < m_history.index()) ++applied;
+    }
+    if (kept.size() == m_history.count()) return;
+    {
+        const QSignalBlocker blocker(&m_history);
+        m_history.clear();
+        // push() calls redo(), and setIndex() can call undo(). Attach the
+        // callbacks only after both operations have finished.
+        QVector<ProjectEdit*> restored;
+        for (const auto& step : std::as_const(kept)) {
+            auto* edit = new ProjectEdit(step.first);
+            m_history.push(edit);
+            restored.append(edit);
+        }
+        m_history.setIndex(applied);
+        for (qsizetype i = 0; i < kept.size(); ++i) restored[i]->apply = std::move(kept[i].second);
+    }
+    emit historyChanged();
 }
 
 quint64 AnnotationStore::allocateId() { return m_nextId++; }
@@ -417,6 +466,11 @@ void AnnotationStore::pushReviewCommand(std::unique_ptr<QUndoCommand> command)
 {
     while (inEditGroup()) endEditGroup();
     if (command) m_history.push(command.release());
+}
+
+void AnnotationStore::pushProjectEdit(const QString& label, std::function<bool(bool)> apply)
+{
+    pushReviewCommand(std::make_unique<ProjectEdit>(label, std::move(apply)));
 }
 
 bool AnnotationStore::undo()

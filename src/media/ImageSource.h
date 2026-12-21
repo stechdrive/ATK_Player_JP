@@ -3,6 +3,7 @@
 #include "media/MediaMetadata.h"
 
 #include <QHash>
+#include <QImage>
 #include <QMetaType>
 #include <QString>
 #include <QStringList>
@@ -82,6 +83,10 @@ const QStringList& stillImageExtensions();
 /// digits or '%' from being read as sequence patterns. Sequences are only ever
 /// opened explicitly, through ImageSourceOptions.
 bool isStillImagePath(const QString& filePath);
+
+/// Decode one local picture without compositing it on black. Call from a
+/// worker. No decoder state is shared with playback or kept after the call.
+QImage readStillImageWithAlpha(const QString& path, qint64 maxPixels);
 
 /// A numbered image sequence found on disk.
 ///

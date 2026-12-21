@@ -339,6 +339,7 @@ private:
     // viewer only displays the displayed frame's and reports new strokes.
     void setAnnotateMode(bool enabled);
     void bindAnnotationsToActiveSource();
+    void changeNoteAuthors(const QString& initialName, const annotation::FrameNote* single = nullptr);
     void refreshViewerAnnotations();
     void applyAnnotationTool(const annotation::AnnotationToolSettings& settings);
     /// View aids: tracing paper (percent, 0 = off) and ghosting. Each updates
@@ -370,8 +371,11 @@ private:
     void connectImageTools();
     void refreshImageClipboard();
     void updatePasteActions();
-    void pasteClipboardImage();
-    void insertClipboardImage(annotation::AnnotationImage image);
+    void chooseReferenceImage();
+    void handleFileDrop(QWidget* host, QDropEvent* event);
+    enum class ImageInput { Clipboard, File };
+    void startImageInsert(ImageInput source, QString path = {}, std::optional<QPointF> dropCenter = {});
+    void placeReferenceImage(annotation::AnnotationImage image, const QPointF& center, const ViewerTransform& view);
     bool canEditImage() const;
     bool checkImageBudget(const QVector<annotation::AnnotationItem>& items);
     void selectPastedImage(quint64 id);
@@ -415,7 +419,8 @@ private:
     annotation::FrameAnnotation m_annotationClipboard;
     bool m_preferInternalPaste = false;
     bool m_clipboardHasImage = false;
-    bool m_imagePasteBusy = false;
+    std::optional<ImageInput> m_pendingImage;
+    QString m_lastImageDirectory;
     annotation::AnnotationImage m_lastClipboardImage;
     quint64 m_imagePasteContext = 0;
     QThreadPool* m_imagePool = nullptr;

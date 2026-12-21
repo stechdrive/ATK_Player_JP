@@ -16,6 +16,8 @@ public:
     static constexpr qint64 kMaxPixels = 32 * 1024 * 1024;
 
     static AnnotationImage fromImage(const QImage& image);
+    /// Worker only. Read exactly one still and embed its pixels, never its path.
+    static AnnotationImage fromFile(const QString& path);
     static AnnotationImage fromClipboardPng(QByteArray png);
     static AnnotationImage fromPng(QByteArray png);
     bool isNull() const { return !m_data; }
