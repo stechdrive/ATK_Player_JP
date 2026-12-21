@@ -253,11 +253,13 @@ private:
     ImageMode m_imageMode = ImageMode::None;
     QImage m_heldImage;
     /// Sequence: source frame number m_heldImage came from, the pattern, the
-    /// number of index 0, and the numbers present on disk (ascending).
+    /// number of index 0, and the known present numbers (ascending). With
+    /// direct addressing, only visited frames are cached here.
     int64_t m_heldSourceFrame = -1;
     QString m_sequencePattern;
     int64_t m_sequenceFirst = 0;
     std::vector<int64_t> m_sequencePresent;
+    bool m_directSequence = false;
 
     bool m_open = false;
     bool m_demuxEof = false;   ///< av_read_frame returned EOF

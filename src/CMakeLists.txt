@@ -66,6 +66,7 @@ set(ATK_CORE_SOURCES
 
     project/Project.cpp
     project/ProjectSerializer.cpp
+    project/MediaRelink.cpp
 
     review/BatchRename.cpp
     review/CompoundFile.cpp
@@ -150,6 +151,7 @@ set(ATK_CORE_HEADERS
 
     project/Project.h
     project/ProjectSerializer.h
+    project/MediaRelink.h
     review/BatchRename.h
     review/CompoundFile.h
     review/FolderScanner.h

@@ -49,8 +49,25 @@ ordinary `.atkproj` project files next to the clips.
 3. Name the review and click **Create Review**. ATK Player saves
    `<folder>/<name>.atkproj` and opens it.
 
-When you open the review later and new clips have appeared in its folder
-(late submissions), ATK Player offers to add them.
+When you reopen a folder review from the library with all links intact,
+ATK Player offers to add late submissions. Opening a regular project does
+not start a folder search.
+
+### Relinking moved media
+
+If a project opens with missing media, the dialog shows the count. Choose
+a clip and click **Relink Media** to locate it, or choose **Open Anyway**
+and use **Relink Media** on its playlist card later.
+
+ATK Player checks exact filenames in the chosen destination for missing
+clips from the same original folder. Check **Show Details** for other
+takes that share a filename. Choose **Relink All** or **Only This Clip**.
+Other folders, existing valid links and unresolved clips stay as they were.
+Press **Ctrl+S** to save the new paths.
+
+The check skips directory listings and subfolders. For an image sequence
+it checks a few representative numbers within the saved range. If these
+pictures are missing, select an existing frame in that range manually.
 
 ## 3. Naming clips after people (Rename from Team List)
 

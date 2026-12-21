@@ -1,6 +1,7 @@
 #include "project/Project.h"
 
 #include "core/Logging.h"
+#include "project/MediaRelink.h"
 
 #include <QDir>
 
@@ -142,7 +143,8 @@ QVector<Project::ReviewContent> Project::reviewContent() const
     content.reserve(m_entries.size());
     for (const SourceEntry& entry : m_entries)
         content.append({entry.source ? entry.source->filePath() : entry.storedPath, entry.bookmarks,
-                        entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category});
+                        entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category,
+                        entry.source ? entry.source->imageOptions().sequenceReference : -1});
     return content;
 }
 
@@ -424,6 +426,7 @@ bool Project::relinkSource(const QUuid& id, std::shared_ptr<media::MediaSource> 
         source->setImageOptions(options);
     }
     entry.source = std::move(source);
+    entry.probeToken = 0;
     entry.storedPath.clear();
     entry.displayName = entry.source->displayName();
     entry.missing = false;
@@ -450,6 +453,42 @@ bool Project::relinkSource(const QUuid& id, std::shared_ptr<media::MediaSource> 
     emit entriesChanged();
     setModified(true);
     return true;
+}
+
+QSet<QUuid> Project::recoverMissingMedia(const QVector<RelinkTarget>& targets)
+{
+    QHash<QUuid, qsizetype> positions;
+    for (qsizetype i = 0; i < m_entries.size(); ++i) positions.insert(m_entries.at(i).id, i);
+    QSet<QUuid> applied;
+    for (const auto& target : targets) {
+        const qsizetype index = positions.value(target.id, -1);
+        if (index < 0 || !target.wasMissing || !target.stillAppliesTo(m_entries.at(index))
+            || !target.metadata.isValid() || target.metadata.effectiveFrameCount() <= 0
+            || target.path.isEmpty() || target.metadata.filePath != target.path) {
+            if (applied.isEmpty()) return {};
+            continue;
+        }
+        SourceEntry& entry = m_entries[index];
+        // Recovery is not a trim operation. Keep all review state, including
+        // notes, drawings, custom names, offsets and the original stable id.
+        const bool autoName = entry.displayName.isEmpty() || entry.displayName == entry.source->displayName();
+        entry.source = std::make_shared<media::MediaSource>(target.path);
+        entry.source->setImageOptions(target.options);
+        entry.source->setMetadata(target.metadata);
+        entry.source->setFrameOffset(entry.frameOffset);
+        if (autoName) entry.displayName = entry.source->displayName();
+        entry.storedPath.clear();
+        entry.probeToken = 0;
+        entry.missing = false;
+        entry.availability = SourceAvailability::Ready;
+        entry.availabilityError.clear();
+        applied.insert(target.id);
+    }
+    if (!applied.isEmpty()) {
+        emit entriesChanged();
+        setModified(true);
+    }
+    return applied;
 }
 
 bool Project::beginProbe(const QUuid& id, const QString& path, quint64 token)

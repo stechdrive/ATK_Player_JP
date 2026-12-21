@@ -179,9 +179,12 @@ bool readRate(const QJsonValue& value, media::FrameRate* out)
 /// timing bookmarks were made against survive a preference change.
 QJsonObject sequenceJson(const media::ImageSourceOptions& sequence)
 {
-    return {{QStringLiteral("firstFrame"), static_cast<double>(sequence.sequenceFirst)},
-            {QStringLiteral("lastFrame"), static_cast<double>(sequence.sequenceLast)},
-            {QStringLiteral("frameRate"), rateJson(sequence.frameRate)}};
+    QJsonObject object{{QStringLiteral("firstFrame"), static_cast<double>(sequence.sequenceFirst)},
+                       {QStringLiteral("lastFrame"), static_cast<double>(sequence.sequenceLast)},
+                       {QStringLiteral("frameRate"), rateJson(sequence.frameRate)}};
+    if (sequence.sequenceReference > sequence.sequenceFirst)
+        object.insert(QStringLiteral("referenceFrame"), static_cast<double>(sequence.sequenceReference));
+    return object;
 }
 
 bool readSequence(const QJsonValue& value, media::ImageSourceOptions* out)
@@ -197,6 +200,11 @@ bool readSequence(const QJsonValue& value, media::ImageSourceOptions* out)
     sequence.sequenceFirst = first;
     sequence.sequenceLast = last;
     if (!sequence.isValid()) return false;
+    qint64 reference = first;
+    if (object.contains(QStringLiteral("referenceFrame"))
+        && (!integer(object.value(QStringLiteral("referenceFrame")), &reference)
+            || reference < first || reference > last)) return false;
+    sequence.sequenceReference = reference;
     *out = sequence;
     return true;
 }
@@ -554,8 +562,30 @@ SerializerResult ProjectSerializer::saveAs(const Project& project, const QString
 SerializerResult ProjectSerializer::load(Project& project, const QString& filePath,
                                          const media::ImageSourceOptions& defaultStill)
 {
+    ProjectDocument data;
+    const auto result = read(data, filePath, defaultStill);
+    if (result.ok) std::move(data).applyTo(project);
+    return result;
+}
+
+void ProjectDocument::applyTo(Project& project) &&
+{
+    for (const annotation::BrushTip& tip : tips) {
+        if (!annotation::BrushTipRegistry::instance().contains(tip.id))
+            annotation::BrushTipRegistry::instance().add(tip);
+    }
+    project.replace(std::move(name), std::move(filePath), std::move(entries), currentId,
+                    std::move(exportFolder), std::move(burnIns), std::move(categories));
+}
+
+SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& filePath,
+                                         const media::ImageSourceOptions& defaultStill,
+                                         const std::function<bool()>& canceled)
+{
+    if (canceled && canceled()) return SerializerResult::failure({});
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) return SerializerResult::failure(file.errorString());
+    if (canceled && canceled()) return SerializerResult::failure({});
     QJsonParseError parseError;
     const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
     if (parseError.error != QJsonParseError::NoError || !document.isObject())
@@ -596,6 +626,7 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     QVector<SourceEntry> entries;
     const QDir base(QFileInfo(filePath).absolutePath());
     for (const QJsonValue& value : root.value(QStringLiteral("sources")).toArray()) {
+        if (canceled && canceled()) return SerializerResult::failure({});
         if (!value.isObject()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A project source is invalid."));
         const QJsonObject object = value.toObject();
         const QUuid id(object.value(QStringLiteral("id")).toString());
@@ -654,11 +685,6 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid annotation data."));
         entries.append(std::move(entry));
     }
-    for (const annotation::BrushTip& tip : embeddedTips) {
-        // A tip already registered (from the library) wins; ids are content-derived or UUIDs.
-        if (!annotation::BrushTipRegistry::instance().contains(tip.id))
-            annotation::BrushTipRegistry::instance().add(tip);
-    }
     QStringList categories;
     for (const QJsonValue& value : root.value(QStringLiteral("categories")).toArray())
         categories.append(value.toString().left(200));
@@ -666,10 +692,10 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     const QString exportFolder = storedExportFolder.isEmpty() ? QString()
         : QDir::isAbsolutePath(storedExportFolder) ? QDir::cleanPath(storedExportFolder)
                                                    : QDir::cleanPath(base.absoluteFilePath(storedExportFolder));
-    project.replace(root.value(QStringLiteral("name")).toString(QStringLiteral("Untitled")),
-                    QFileInfo(filePath).absoluteFilePath(), std::move(entries),
-                    QUuid(root.value(QStringLiteral("currentSourceId")).toString()), exportFolder,
-                    readBurnIns(root.value(QStringLiteral("exportOptions"))), categories);
+    data = {root.value(QStringLiteral("name")).toString(QStringLiteral("Untitled")),
+            QFileInfo(filePath).absoluteFilePath(), std::move(entries),
+            QUuid(root.value(QStringLiteral("currentSourceId")).toString()), exportFolder,
+            readBurnIns(root.value(QStringLiteral("exportOptions"))), std::move(categories), std::move(embeddedTips)};
     return SerializerResult::success();
 }
 } // namespace atk::project

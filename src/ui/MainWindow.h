@@ -26,6 +26,7 @@
 #include <optional>
 
 class QDockWidget;
+class QDialog;
 class QLabel;
 class QSpinBox;
 class QToolButton;
@@ -45,7 +46,7 @@ namespace atk::annotation { class AnnotationStore; class BrushLibrary; }
 namespace atk::api { class ApiServer; }
 namespace atk::api { struct ApiResponse; }
 namespace atk::playback { class CompareSession; class CompareVideoLane; enum class CompareLayout; enum class CompareAudioMode; }
-namespace atk::project { class Project; struct SourceEntry; }
+namespace atk::project { class Project; struct ProjectDocument; struct SourceEntry; }
 namespace atk::media { class PlaylistProbeWorker; class ThumbnailWorker; }
 namespace atk::exporter { class ExportJob; class ReviewNotesJob; struct ReviewNotesOptions; struct ReviewNotesDocument; }
 namespace atk::timeline { class TimelineModel; }
@@ -269,6 +270,10 @@ private:
     void changeSourceFrameRate(int playlistIndex);
     void newProject();
     void openProjectDialog();
+    std::optional<project::ProjectDocument> readProjectDocument(const QString& path, QString& error,
+                                                                bool* missingFile = nullptr);
+    bool openProjectImpl(const QString& path, bool* missingProjectFile);
+    void offerMissingMedia();
     void addExistingReviewDialog();
     bool saveProject();
     bool saveProjectAs();
@@ -283,6 +288,14 @@ private:
     void restoreActiveReviewState();
     void removeSelectedClips();
     void relinkSelectedMedia();
+    void chooseRelinkFile(const QUuid& id);
+    void beginRelink(int index, const QString& path);
+    void cancelRelink();
+    void offerRelinkMatches();
+    void probeNextRelink();
+    bool handleRelinkProbe(const QUuid& id, const QString& path, quint64 token,
+                           const media::MediaMetadata& metadata, const QString& error, bool missing);
+    void applyRelink();
     void refreshRecentProjectsMenu();
     void startPlaylistProbes();
     void startProbe(const QUuid& id, const QString& path);
@@ -524,13 +537,11 @@ private:
     PlaylistFolderImport* m_folderImport = nullptr;
     media::PlaylistProbeWorker* m_probeWorker = nullptr;
     quint64 m_nextProbeToken = 1;
-    QUuid m_pendingRelinkId;
-    QString m_pendingRelinkPath;
+    struct RelinkJob;
+    std::shared_ptr<RelinkJob> m_relink;
+    QPointer<QDialog> m_relinkPrompt;
     bool m_flipHorizontal = false;
-    /// Hold the pending relink was validated with; the replacement gets it.
-    media::ImageSourceOptions m_pendingRelinkStill;
-    quint64 m_pendingRelinkToken = 0;
-    quint64 m_pendingRelinkProjectGeneration = 0;
+    bool m_openingProject = false;
     quint64 m_projectGeneration = 1;
     bool m_suppressProjectOpenError = false;
     QString m_apiExportJobId;

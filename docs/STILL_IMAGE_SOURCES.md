@@ -278,20 +278,24 @@ own sequence demuxer. As a result:
 - Seeking and stepping are exact by construction: frame N is file
   `first + N`, with `ptsTicks == N` in a `1/rate` time base.
 - No demuxer state is held between frames.
-- A missing number is handled per frame, not as an early end of stream. It
-  holds the nearest earlier frame that exists; a leading gap holds the first
-  frame. A frame that becomes unreadable after opening holds the last good
-  picture.
-- The present frame numbers are listed once at open (one directory listing),
-  so playback does not stat the filesystem per frame.
+- A missing number holds the nearest known earlier picture during playback.
+  A leading gap holds the first known picture. A frame that becomes
+  unreadable after opening holds the last good picture.
+- An explicit sequence import discovers frame numbers in the chosen folder.
+  A project or relink already has a saved range. These sources use an
+  exact reference frame and open individual pictures on demand. A seek into
+  a gap checks at most two earlier neighbours before falling back to the
+  known pictures. No directory listing or range-wide search is needed.
 
 ### Availability, relink, export, audio
 
-- `media::imageSourceExists(path, options)` replaces `QFileInfo::exists` for
-  sources. A sequence is available when at least one frame in its range is on
-  disk. The probe, project load and export validation all use it.
-- **Relink** to any frame of another sequence relinks to that whole sequence,
-  with its detected range and the original rate.
+- `media::imageSourceExists(path, options)` checks a saved sequence by its
+  reference picture, first picture, next picture and last picture, skipping
+  duplicates. If those files are all absent, choose a surviving member
+  manually. The optional `sequence.referenceFrame` in the project records
+  that choice. Without it the first number is the reference.
+- **Relink** derives a sequence pattern from one numbered image in the
+  saved range. The original range and rational frame rate stay intact.
 - **Exports** are named from the pattern without its token
   (`shot.%04d.exr` → `shot`).
 - **Audio** readers refuse the pattern like any image, so every audio path
@@ -300,14 +304,15 @@ own sequence demuxer. As a result:
 ### Display
 
 - The sources panel and title show `shot.[1001-1096].exr`.
-- Media Information shows *Image sequence* and the missing-frame count.
+- Media Information shows *Image sequence* and the missing-frame count when
+  known. Direct access leaves the count unknown.
 
 ### Not yet done
 
 - Missing frames are counted (description and Media Information) but not
   marked per frame on the timeline. Availability has no *Partial* state.
 - Timeline labels show 1-based indices, not the source numbers (1001…).
-- The range is fixed when the sequence is opened. A render that is still
-  writing frames needs a relink to pick up new ones.
+- The range is fixed when the sequence is opened. Import a longer render as
+  a new sequence to pick up additional frames.
 - Very large EXR sequences decode one frame per file open. That is fine for
   review-sized frames; heavy 4K EXR playback may not reach real time.

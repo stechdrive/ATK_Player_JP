@@ -2791,6 +2791,66 @@ Kept once the project is saved.</source>
             <translation>メディアを再リンク</translation>
         </message>
         <message>
+            <source>Missing Media</source>
+            <translation>リンク切れのメディア</translation>
+        </message>
+        <message>
+            <source>Missing media in this project: %1</source>
+            <translation>リンク切れの素材が %1 件あります</translation>
+        </message>
+        <message>
+            <source>Choose a clip to relink, or open the project and relink it later.</source>
+            <translation>再リンクする素材を1件選んでください。そのまま開いて、あとからプレイリストで再リンクすることもできます。</translation>
+        </message>
+        <message>
+            <source>Open Anyway</source>
+            <translation>そのまま開く</translation>
+        </message>
+        <message>
+            <source>Relink %1</source>
+            <translation>「%1」を再リンク</translation>
+        </message>
+        <message>
+            <source>Select a numbered image within the original sequence’s frame range.</source>
+            <translation>元の連番のフレーム範囲に含まれる画像ファイルを選んでください。</translation>
+        </message>
+        <message>
+            <source>Checking matching file names…</source>
+            <translation>同じファイル名の素材を確認中…</translation>
+        </message>
+        <message>
+            <source>Found %1 more missing clips from the same original folder. Relink all %2 clips?</source>
+            <translation>元のフォルダーが同じ素材を、ほかに %1 件見つけました。選んだ1件を含めて %2 件を再リンクしますか？</translation>
+        </message>
+        <message>
+            <source>Relink All</source>
+            <translation>まとめて再リンク</translation>
+        </message>
+        <message>
+            <source>Only This Clip</source>
+            <translation>この1件のみ</translation>
+        </message>
+        <message>
+            <source>Validating replacement media… %1 / %2</source>
+            <translation>再リンクする素材を確認中… %1 / %2</translation>
+        </message>
+        <message>
+            <source>Relinked: %1. Still missing: %2.</source>
+            <translation>%1 件を再リンクしました。残りのリンク切れは %2 件です。</translation>
+        </message>
+        <message>
+            <source>Could not validate %1 replacement(s). Their original links were kept.</source>
+            <translation>%1 件は確認できなかったため、元のリンクを残しました。</translation>
+        </message>
+        <message>
+            <source>Checking project media…</source>
+            <translation>プロジェクトの素材を確認中…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
             <source>The selected media file is missing.</source>
             <translation>選択したメディアファイルが見つかりません。</translation>
         </message>
@@ -3319,14 +3379,6 @@ Remove the review from the library?</source>
         <message>
             <source>The last project could not be reopened.</source>
             <translation>前回のプロジェクトを開けませんでした。</translation>
-        </message>
-        <message>
-            <source>The selected media file does not exist.</source>
-            <translation>選択したメディアファイルがありません。</translation>
-        </message>
-        <message>
-            <source>Validating replacement media...</source>
-            <translation>差し替え用のメディアを確認中…</translation>
         </message>
         <message>
             <source>Save Project As</source>

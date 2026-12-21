@@ -568,15 +568,27 @@ That routes results correctly after row reorder and rejects work made stale by
 remove, relink, or project replacement. The worker thread is stopped and joined
 before the project and UI models are destroyed.
 
-Relink is a validation transaction rather than a path edit. FFmpeg must first
-open the candidate and report valid media with a usable frame extent. Failure
-leaves the source path, UUID, review state, current source and dirty state
-unchanged. Success replaces only the media behind the stable UUID. Point
-bookmarks beyond a shorter replacement are discarded; range bookmarks that
-start within it are clamped (and become points if they collapse); the active
-review range is clamped. Relinking the active source reopens it through the
-normal generation-safe playback path without autoplay; relinking another row
-does not switch playback.
+Project open reads a value-only document on a worker. It checks saved paths
+and never starts probes for known missing media. The GUI applies the document
+after a successful read and offers one dialog with the missing count. A
+canceled read cannot install its document. Only a healthy folder review
+created through New Review checks its folder for late submissions.
+
+Relink uses two stages. First, the project supplies the chosen clip and
+missing siblings with the same original parent. The worker tests exact paths
+built from the destination folder and the saved filenames. It never lists the
+directory, searches descendants or opens media during this stage. The user
+chooses whether to include the additional matches.
+
+The playlist probe worker then validates the selected file followed by any
+confirmed siblings. An invalid first file cancels the batch. Other failed
+rows keep their original links. Recovery rechecks each UUID, old path,
+image options and missing state before applying the successful replacements
+in one model update. Review data and order stay with each row. A deliberate
+replacement of an already linked clip still uses the single-clip operation,
+which trims out-of-range review data to the new extent. The active source
+reopens without autoplay when replaced. Recovery also opens the chosen clip
+when none was playable.
 
 The Playlist panel separates row selection from activation. Only one source owns
 live decoder/audio/waveform workers. Switching uses `PlaybackController::openMedia`,

@@ -21,6 +21,8 @@
 
 namespace atk::project {
 
+struct RelinkTarget;
+
 enum class SourceAvailability { Unknown, Probing, Ready, Missing, Error };
 
 /// Where a clip stands in the review. Saved with the project; a project with
@@ -68,12 +70,13 @@ struct SourceEntry {
     /// categories(), or empty for none.
     QString category;
 
+    bool isMissing() const { return missing || availability == SourceAvailability::Missing; }
+
     /// A clip can open before probing finishes. A known missing file stays
     /// unavailable while its link is being checked again.
     bool canOpen() const
     {
-        return source && !missing && availability != SourceAvailability::Missing
-            && availability != SourceAvailability::Error;
+        return source && !isMissing() && availability != SourceAvailability::Error;
     }
 };
 
@@ -173,6 +176,9 @@ public:
     /// replacement. Returns false without mutation for invalid input.
     bool relinkSource(const QUuid& id, std::shared_ptr<media::MediaSource> source,
                       int64_t replacementFrameCount);
+    /// Recover validated missing files in place. A stale/invalid first row
+    /// cancels the batch. Other failures keep the original link and review.
+    QSet<QUuid> recoverMissingMedia(const QVector<RelinkTarget>& targets);
     /// Replaces one source's annotations (the editor writes its result back
     /// here), marks the project modified and emits annotationsChanged. Returns
     /// false for an unknown id; no change is made then.
@@ -228,6 +234,7 @@ private:
         annotation::SourceAnnotations annotations;
         int64_t frameOffset = 0;
         QString category;
+        int64_t sequenceReference = -1;
         friend bool operator==(const ReviewContent&, const ReviewContent&) = default;
     };
     QVector<ReviewContent> reviewContent() const;

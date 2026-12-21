@@ -27,6 +27,8 @@ set(ATK_UI_SOURCES
     Language.cpp
     MainWindow.cpp
     MainWindowImages.cpp
+    MainWindowProject.cpp
+    MainWindowRelink.cpp
     MainWindowNoteAuthors.cpp
     MainWindowFootage.cpp
     MediaInformationDialog.cpp

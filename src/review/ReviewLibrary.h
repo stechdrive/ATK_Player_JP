@@ -22,6 +22,9 @@ struct ReviewInfo {
     int clipCount = 0;   ///< as of the last open or save, for the list
     /// The first few clips (absolute paths), for the thumbnail strip.
     QStringList previewClips;
+    /// Only New Review opts into checking a folder for late submissions.
+    /// Merely opening a project must not turn its parent into a scan root.
+    bool trackFolder = false;
 
     friend bool operator==(const ReviewInfo&, const ReviewInfo&) = default;
 };

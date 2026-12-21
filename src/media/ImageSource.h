@@ -41,6 +41,10 @@ struct ImageSourceOptions {
     /// Inclusive source frame numbers of an image sequence; -1 for a still.
     int64_t sequenceFirst = -1;
     int64_t sequenceLast = -1;
+    /// A saved or manually relinked sequence already has a range. Use this
+    /// specific member to open it and fetch individual frames on demand.
+    /// -1 is for a newly imported sequence with directory discovery enabled.
+    int64_t sequenceReference = -1;
 
     bool isSequence() const { return sequenceFirst >= 0 && sequenceLast >= sequenceFirst; }
     int64_t sequenceLength() const { return isSequence() ? sequenceLast - sequenceFirst + 1 : 0; }
@@ -119,6 +123,15 @@ QHash<QString, ImageSequence> indexImageSequences(const QStringList& files);
 /// Returns an empty string when `pattern` has no frame token.
 QString sequenceFramePath(const QString& pattern, int64_t frameNumber);
 
+/// Derive the pattern from one selected file without looking at neighbours.
+/// Keeps the saved range and padding. Returns empty for an unrelated number.
+QString relinkSequencePattern(const QString& originalPattern, const QString& selectedFile,
+                              ImageSourceOptions& options);
+
+/// A bounded list of exact paths for an already known sequence. Never
+/// enumerate a directory or walk a range, even for a million-frame sequence.
+QList<int64_t> sequenceReferenceFrames(const ImageSourceOptions& options);
+
 /// Source frame numbers of `pattern` that exist on disk within [first, last],
 /// in ascending order. One directory listing, not one stat per frame.
 QList<int64_t> presentSequenceFrames(const QString& pattern, int64_t first, int64_t last);
@@ -130,8 +143,11 @@ QString sequenceDisplayName(const QString& pattern, int64_t first, int64_t last)
 /// removed ("shot.%04d.exr" -> "shot"), for naming exports.
 QString sequenceBaseName(const QString& pattern);
 
-/// Whether a source's media is on disk. A still or video must exist as a file;
-/// a sequence needs at least one frame of its range present.
+/// One exact path test. No directory search or attempt to open the file.
+bool mediaFileExists(const QString& path);
+
+/// A still or video must exist as a file. For a saved sequence, check the
+/// reference numbers only. Newly imported sequences use the discovered range.
 bool imageSourceExists(const QString& path, const ImageSourceOptions& options);
 
 /// Does filePath name the source itself or one of its numbered images?

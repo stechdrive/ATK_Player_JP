@@ -1,14 +1,29 @@
 #pragma once
 
-#include "media/ImageSource.h"
+#include "annotation/BrushTip.h"
+#include "project/Project.h"
 
 #include <QString>
 
+#include <functional>
 #include <utility>
 
 namespace atk::project {
 
-class Project;
+/// Data only. A worker can prepare this without using the live GUI project
+/// or publishing any brush tips from a canceled open.
+struct ProjectDocument {
+    QString name;
+    QString filePath;
+    QVector<SourceEntry> entries;
+    QUuid currentId;
+    QString exportFolder;
+    std::optional<exporter::ExportBurnIns> burnIns;
+    QStringList categories;
+    QVector<annotation::BrushTip> tips;
+
+    void applyTo(Project& project) &&;
+};
 
 /// Result of a load or save attempt.
 struct SerializerResult {
@@ -71,6 +86,9 @@ public:
     /// a present but malformed object rejects the project.
     static SerializerResult load(Project& project, const QString& filePath,
                                  const media::ImageSourceOptions& defaultStill = {});
+    static SerializerResult read(ProjectDocument& document, const QString& filePath,
+                                 const media::ImageSourceOptions& defaultStill,
+                                 const std::function<bool()>& canceled = {});
 };
 
 } // namespace atk::project

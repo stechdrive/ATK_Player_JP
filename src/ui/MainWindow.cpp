@@ -317,6 +317,7 @@ MainWindow::MainWindow(const QString& settingsIniPath, QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    cancelRelink();
     m_folderImport->cancelAll();
     if (m_imagePool) m_imagePool->waitForDone();
     if (m_exportJob) { m_exportJob->cancel(); m_exportJob->wait(); }
@@ -368,32 +369,7 @@ void MainWindow::buildModels()
     connect(m_probeWorker, &media::PlaylistProbeWorker::probeFinished, this,
         [this](QUuid id, const QString& path, quint64 token, const media::MediaMetadata& metadata,
                const QString& error, bool missing) {
-            if (token == m_pendingRelinkToken && id == m_pendingRelinkId && path == m_pendingRelinkPath) {
-                m_pendingRelinkToken = 0;
-                if (m_pendingRelinkProjectGeneration != m_projectGeneration) return;
-                if (missing || !error.isEmpty() || !metadata.isValid()) {
-                    QMessageBox::critical(this, tr("Relink Media"),
-                        missing ? tr("The selected media file is missing.")
-                                : tr("Could not open the replacement media: %1").arg(error));
-                    return;
-                }
-                const int index = m_project->indexForId(id);
-                if (index < 0) return;
-                auto replacement = std::make_shared<media::MediaSource>(path);
-                replacement->setMetadata(metadata);
-                replacement->setImageOptions(m_pendingRelinkStill);
-                const int64_t frameCount = metadata.effectiveFrameCount();
-                if (frameCount <= 0 || !m_project->relinkSource(id, replacement, frameCount)) return;
-                if (index == m_project->activeIndex()) {
-                    m_project->setActiveIndex(-1);
-                    activatePlaylistIndex(index, false);
-                } else if (isComparisonActive() && id == m_compare->sourceBId()) {
-                    openComparisonSourceB();
-                    if (m_compare->audioMode() == playback::CompareAudioMode::SourceB)
-                        applyComparisonAudioMode(playback::CompareAudioMode::SourceB);
-                }
-                return;
-            }
+            if (handleRelinkProbe(id, path, token, metadata, error, missing)) return;
             m_project->applyProbeResult(id, path, token, metadata, error, missing);
         });
     m_probeThread->start();
@@ -2147,6 +2123,7 @@ void MainWindow::openMediaDialog()
 void MainWindow::beginProjectChange()
 {
     ++m_projectGeneration;
+    cancelRelink();
     m_annotations->clearHistory();
     m_folderImport->cancelAll();
 }
@@ -2460,7 +2437,8 @@ void MainWindow::requestPreviewThumbnail(const QString& clipPath)
     // Library strips show clips by path; a name-based id keeps one request per clip.
     static const QUuid kNamespace(QStringLiteral("{7d3c1f3e-5a8b-4b8e-9c1d-2f6a4e0b9a11}"));
     const QUuid id = QUuid::createUuidV5(kNamespace, clipPath);
-    if (m_previewThumbnailRequests.contains(id) || !m_thumbnailWorker || !QFileInfo(clipPath).isFile()) return;
+    // The worker checks availability. A library preview may point at a share.
+    if (m_previewThumbnailRequests.contains(id) || !m_thumbnailWorker || clipPath.isEmpty()) return;
     m_previewThumbnailRequests.insert(id, clipPath);
     const QString cacheDirectory = thumbnailCacheDirectory();
     const quint64 token = m_nextThumbnailToken++;
@@ -2548,7 +2526,8 @@ void MainWindow::syncReviewLibraryEntry()
     info.previewClips.clear();
     for (const project::SourceEntry& entry : m_project->entries()) {
         if (info.previewClips.size() >= 5) break;
-        if (entry.source && !entry.source->isImageSequence()) info.previewClips.append(entry.source->filePath());
+        if (entry.source && !entry.isMissing() && !entry.source->isImageSequence())
+            info.previewClips.append(entry.source->filePath());
     }
     if (info != *found) {
         m_reviewLibrary->update(info);
@@ -2766,6 +2745,7 @@ bool MainWindow::createReview(const QString& name, const QString& folder, bool i
     info.folder = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
     info.projectPath = QFileInfo(projectPath).absoluteFilePath();
     info.includeSubfolders = includeSubfolders;
+    info.trackFolder = true;
     info.createdMsUtc = info.openedMsUtc = QDateTime::currentMSecsSinceEpoch();
     m_reviewLibrary->add(info); // before saving, so the save fills in its count and strip
     if (!saveProjectTo(projectPath, false, interactive)) {
@@ -2789,8 +2769,10 @@ bool MainWindow::openReview(const QUuid& id, bool interactive)
     const review::ReviewInfo* found = m_reviewLibrary->find(id);
     if (!found) return false;
     const review::ReviewInfo info = *found;
-    if (!QFileInfo::exists(info.projectPath)) {
-        if (interactive
+    if (interactive && !confirmDiscardChanges()) return false;
+    bool missingFile = false;
+    if (!openProjectImpl(info.projectPath, &missingFile)) {
+        if (missingFile && interactive
             && QMessageBox::question(this, tr("Open Review"),
                    tr("The project file for \"%1\" is missing:\n%2\n\nRemove the review from the library?")
                        .arg(info.name, QDir::toNativeSeparators(info.projectPath)),
@@ -2801,16 +2783,18 @@ bool MainWindow::openReview(const QUuid& id, bool interactive)
         }
         return false;
     }
-    if (interactive && !confirmDiscardChanges()) return false;
-    if (interactive) offerRenameRecovery(info.folder); // before the files are opened
-    if (!openProjectFile(info.projectPath)) return false;
 
-    review::ReviewInfo opened = info;
-    opened.openedMsUtc = QDateTime::currentMSecsSinceEpoch();
-    m_reviewLibrary->update(opened);
-
-    // Clips added to the folder since: offer them, at the end.
-    if (interactive && QFileInfo(info.folder).isDir()) {
+    // Keep late-submission discovery confined to intact New Review folders.
+    // Do not visit the old folder after a relink, even on the next open.
+    const auto stillInFolder = [&info](const project::SourceEntry& entry) {
+        if (entry.isMissing() || !entry.source) return false;
+        const auto relative = QDir(info.folder).relativeFilePath(entry.source->filePath());
+        return !QDir::isAbsolutePath(relative) && !relative.startsWith(QStringLiteral("../"))
+            && (info.includeSubfolders || !relative.contains(QLatin1Char('/')));
+    };
+    if (interactive && info.trackFolder && !info.folder.isEmpty() && !m_project->entries().isEmpty()
+        && std::all_of(m_project->entries().cbegin(), m_project->entries().cend(), stillInFolder)) {
+        offerRenameRecovery(info.folder);
         QSet<QString> known;
         for (const project::SourceEntry& entry : m_project->entries())
             if (entry.source) known.insert(QDir::cleanPath(entry.source->filePath()).toCaseFolded());
@@ -2859,7 +2843,8 @@ void MainWindow::requestThumbnail(const QUuid& sourceId)
 void MainWindow::startPlaylistProbes()
 {
     for (const auto& entry : m_project->entries())
-        if (entry.source) startProbe(entry.id, entry.source->filePath());
+        if (entry.source && !entry.isMissing() && entry.availability == project::SourceAvailability::Unknown)
+            startProbe(entry.id, entry.source->filePath());
 }
 
 void MainWindow::saveActiveReviewState()
@@ -3105,39 +3090,7 @@ void MainWindow::openProjectDialog()
 
 bool MainWindow::openProjectFile(const QString& path)
 {
-    if (!cancelExportForProjectChange()) return false;
-    exitComparison();
-    project::Project loaded;
-    media::ImageSourceOptions defaultStill;
-    defaultStill.holdFrames = m_settings->stillImageHoldFrames();
-    defaultStill.frameRate = m_settings->imageSequenceFrameRate();
-    const auto result = project::ProjectSerializer::load(loaded, path, defaultStill);
-    if (!result.ok) {
-        if (!m_suppressProjectOpenError) QMessageBox::critical(this, tr("Open Project"), result.errorMessage);
-        return false;
-    }
-    beginProjectChange();
-    m_playback->closeMedia();
-    m_project->replace(loaded.name(), loaded.filePath(), loaded.entries(), loaded.currentSourceId(),
-                       loaded.exportFolder(), loaded.exportBurnIns(), loaded.categories());
-    int current = m_project->activeIndex();
-    if (current >= 0 && m_project->entries().at(current).missing) {
-        int usable = -1;
-        for (int i = current + 1; i < m_project->entries().size(); ++i) if (!m_project->entries().at(i).missing) { usable = i; break; }
-        if (usable < 0) for (int i = current - 1; i >= 0; --i) if (!m_project->entries().at(i).missing) { usable = i; break; }
-        current = usable;
-    }
-    if (current >= 0 && !m_project->entries().at(current).missing) {
-        m_project->setActiveIndex(-1);
-        activatePlaylistIndex(current);
-    } else {
-        m_project->setActiveIndex(-1);
-    }
-    m_settings->addRecentProject(path); refreshRecentProjectsMenu();
-    addOpenedProjectToReviewLibrary();
-    startPlaylistProbes();
-    showPlayer();
-    updateWindowTitle(); return true;
+    return openProjectImpl(path, nullptr);
 }
 
 namespace {
@@ -3156,7 +3109,7 @@ review::ReviewInfo reviewInfoForProject(const project::Project& project, const Q
     for (const project::SourceEntry& entry : project.entries()) {
         if (!entry.source) continue;
         clipFolders.insert(QDir::cleanPath(QFileInfo(entry.source->filePath()).absolutePath()));
-        if (info.previewClips.size() < 5 && !entry.source->isImageSequence())
+        if (info.previewClips.size() < 5 && !entry.isMissing() && !entry.source->isImageSequence())
             info.previewClips.append(entry.source->filePath());
     }
     info.folder = clipFolders.size() == 1 ? *clipFolders.cbegin()
@@ -3191,17 +3144,17 @@ void MainWindow::addOpenedProjectToReviewLibrary()
 int MainWindow::addExistingReviews(const QStringList& paths, QStringList* failed)
 {
     int added = 0;
-    media::ImageSourceOptions defaultStill;
-    defaultStill.holdFrames = m_settings->stillImageHoldFrames();
-    defaultStill.frameRate = m_settings->imageSequenceFrameRate();
     for (const QString& path : paths) {
         // Read, not opened: the player keeps what it has.
-        project::Project loaded;
-        const auto result = project::ProjectSerializer::load(loaded, path, defaultStill);
-        if (!result.ok) {
-            if (failed) failed->append(QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), result.errorMessage));
+        QString error;
+        auto document = readProjectDocument(path, error);
+        if (!document) {
+            if (error.isEmpty()) break; // canceled
+            if (failed) failed->append(QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), error));
             continue;
         }
+        project::Project loaded;
+        std::move(*document).applyTo(loaded);
         review::ReviewInfo info = reviewInfoForProject(loaded, path);
         if (const review::ReviewInfo* existing = m_reviewLibrary->findByProject(path)) {
             // Already listed: bring it back from the archive and its counts up to date.
@@ -3210,6 +3163,7 @@ int MainWindow::addExistingReviews(const QStringList& paths, QStringList* failed
             info.name = old.name;
             info.starred = old.starred;
             info.includeSubfolders = old.includeSubfolders;
+            info.trackFolder = old.trackFolder;
             info.folder = old.folder;
             info.createdMsUtc = old.createdMsUtc;
             info.openedMsUtc = old.openedMsUtc;
@@ -3284,7 +3238,6 @@ void MainWindow::refreshRecentProjectsMenu()
     for (const QString& path : recent) {
         QAction* action = m_recentProjectsMenu->addAction(QFileInfo(path).fileName());
         action->setToolTip(path);
-        action->setEnabled(QFileInfo::exists(path));
         connect(action, &QAction::triggered, this, [this, path] {
             if (confirmDiscardChanges()) openProjectFile(path);
         });
@@ -3300,7 +3253,7 @@ bool MainWindow::reopenLastProjectIfEnabled()
     if (!m_settings->reopenLastProject()) return false;
     const QString path = m_settings->lastProjectPath();
     m_suppressProjectOpenError = true;
-    const bool opened = !path.isEmpty() && QFileInfo::exists(path) && openProjectFile(path);
+    const bool opened = !path.isEmpty() && openProjectFile(path);
     m_suppressProjectOpenError = false;
     if (!opened) {
         m_settings->setLastProjectPath(QString());
@@ -3313,43 +3266,27 @@ void MainWindow::relinkSelectedMedia()
 {
     const int index = m_sources->selectedIndex();
     if (index < 0 || index >= m_project->entries().size()) return;
-    const auto id = m_project->entries().at(index).id;
-    const QString path = QFileDialog::getOpenFileName(this, tr("Relink Media"), QString(),
-        mediaFileFilter());
-    const QFileInfo info(path);
-    if (path.isEmpty()) return;
-    if (!info.exists() || !info.isFile()) { QMessageBox::critical(this, tr("Relink Media"), tr("The selected media file does not exist.")); return; }
-    m_pendingRelinkId = id;
-    m_pendingRelinkPath = info.absoluteFilePath();
-    m_pendingRelinkToken = m_nextProbeToken++;
-    m_pendingRelinkProjectGeneration = m_projectGeneration;
-    // Validate with the hold the replacement will get, so the validated extent
-    // is the one it actually has: a still keeps its own hold (its bookmarks
-    // were made against it); anything else takes the default for new stills.
-    // A sequence relinked to a frame of another sequence becomes that whole
-    // sequence at its own rate.
-    const auto& relinked = m_project->entries().at(index);
-    media::ImageSourceOptions still;
-    if (relinked.source && relinked.source->isStillImage()) {
-        still = relinked.source->imageOptions();
-    } else {
-        still.holdFrames = m_settings->stillImageHoldFrames();
-        still.frameRate = m_settings->imageSequenceFrameRate();
-    }
-    if (relinked.source && relinked.source->isImageSequence()) {
-        if (const auto sequence = media::detectImageSequence(m_pendingRelinkPath)) {
-            still.frameRate = relinked.source->imageOptions().frameRate;
-            still.sequenceFirst = sequence->first;
-            still.sequenceLast = sequence->last;
-            m_pendingRelinkPath = sequence->pattern;
-        }
-    }
-    m_pendingRelinkStill = still;
-    QMetaObject::invokeMethod(m_probeWorker,
-        [worker = m_probeWorker, id, path = m_pendingRelinkPath, token = m_pendingRelinkToken, still] {
-            worker->probe(id, path, token, still);
-        }, Qt::QueuedConnection);
-    statusBar()->showMessage(tr("Validating replacement media..."));
+    chooseRelinkFile(m_project->entries().at(index).id);
+}
+
+void MainWindow::chooseRelinkFile(const QUuid& id)
+{
+    const int index = m_project->indexForId(id);
+    if (index < 0 || !m_project->entries().at(index).source) return;
+    cancelRelink();
+    const auto original = m_project->entries().at(index).source;
+    const auto wasMissing = m_project->entries().at(index).isMissing();
+    const auto originalOptions = original->imageOptions();
+    const auto generation = m_projectGeneration;
+    // Do not start the picker in the missing directory or attempt to resolve it.
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Relink %1").arg(original->displayName()), QString(), mediaFileFilter());
+    if (path.isEmpty() || generation != m_projectGeneration) return;
+    const int current = m_project->indexForId(id);
+    if (current < 0 || m_project->entries().at(current).source != original
+        || m_project->entries().at(current).isMissing() != wasMissing
+        || original->imageOptions() != originalOptions) return;
+    beginRelink(current, path);
 }
 
 bool MainWindow::saveProject()
@@ -4141,6 +4078,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
     if (isVideoFullScreen()) exitVideoFullScreen();
     if (!cancelExportForProjectChange()) { event->ignore(); return; }
     if (!confirmDiscardChanges()) { event->ignore(); return; }
+    cancelRelink();
     m_userGuide.reset();
     saveApplicationLayout();
     event->accept();
@@ -4741,7 +4679,7 @@ api::ApiResponse MainWindow::handleApiApplicationCommand(
 
     if (command == QLatin1StringView("open_project")) {
         QString path;
-        if (!localFile(QStringLiteral("path"), true, &path)
+        if (!localFile(QStringLiteral("path"), false, &path)
             || !path.endsWith(QStringLiteral(".atkproj"), Qt::CaseInsensitive))
             return fail(QStringLiteral("path must be an absolute existing .atkproj file"));
         if (!mayDiscard()) return fail(QStringLiteral("current project has unsaved changes"));

@@ -46,7 +46,8 @@ void ThumbnailWorker::render(const QUuid& sourceId, const QString& path, quint64
                              const ImageSourceOptions& still, const QSize& maxSize,
                              const QString& cacheDirectory)
 {
-    const QString cached = cacheFilePath(cacheDirectory, path, maxSize);
+    // A sequence pattern isn't a file and cannot be a cache key.
+    const QString cached = still.isSequence() ? QString() : cacheFilePath(cacheDirectory, path, maxSize);
     if (!cached.isEmpty()) {
         QImage image(cached);
         if (!image.isNull()) {

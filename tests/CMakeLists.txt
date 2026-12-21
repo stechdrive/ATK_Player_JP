@@ -68,6 +68,7 @@ set(ATK_UI_TEST_SOURCES
     tst_annotationviewer.cpp
     tst_annotationworkflow.cpp
     tst_referenceimages.cpp
+    tst_relink.cpp
     tst_iconprovider.cpp
     tst_playlistpanel.cpp
     tst_reviewworkflow.cpp
@@ -133,7 +134,8 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
        OR test_name STREQUAL "tst_export" OR test_name STREQUAL "tst_annotationproject"
        OR test_name STREQUAL "tst_playlistpanel" OR test_name STREQUAL "tst_playlistdrag"
        OR test_name STREQUAL "tst_viewertransform" OR test_name STREQUAL "tst_annotationviewer"
-       OR test_name STREQUAL "tst_annotationworkflow" OR test_name STREQUAL "tst_referenceimages")
+       OR test_name STREQUAL "tst_annotationworkflow" OR test_name STREQUAL "tst_referenceimages"
+       OR test_name STREQUAL "tst_relink")
         # This GUI-linked Windows test has no inherited console handle on the
         # hosted runner, so CTest cannot show Qt Test's assertion text. Keep a
         # text report beside the executable; the always-uploaded CI artifact
@@ -149,7 +151,8 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
        OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
        OR test_name STREQUAL "tst_comparison" OR test_name STREQUAL "tst_mediainformation"
        OR test_name STREQUAL "tst_annotationworkflow" OR test_name STREQUAL "tst_playlistpanel"
-       OR test_name STREQUAL "tst_reviewworkflow" OR test_name STREQUAL "tst_referenceimages")
+       OR test_name STREQUAL "tst_reviewworkflow" OR test_name STREQUAL "tst_referenceimages"
+       OR test_name STREQUAL "tst_relink")
         target_compile_definitions(${test_name}
             PRIVATE ATK_TEST_MEDIA_DIR="${ATK_TEST_MEDIA_DIR}"
                     ATK_VERSION_STRING="${ATK_VERSION_STRING}")

@@ -226,6 +226,7 @@ void TestProject::sequenceRoundTripsAsOnePath()
     QVERIFY(project::ProjectSerializer::load(loaded, projectPath, {48, {30, 1}}).ok);
     const auto& entry = loaded.entries().at(0);
     QVERIFY(entry.source->isImageSequence());
+    options.sequenceReference = options.sequenceFirst; // stored range, no directory discovery
     QCOMPARE(entry.source->imageOptions(), options.normalized());
     QCOMPARE(entry.source->filePath(), QDir::cleanPath(pattern));
     QVERIFY(!entry.missing);

@@ -676,10 +676,11 @@ bool MediaDecoder::openImageSequence(const QString& pattern, const ImageSourceOp
         if (error) *error = QCoreApplication::translate("MediaDecoder", "The image sequence frame range is invalid.");
         return false;
     }
-    // One directory listing up front: playback then knows which numbers exist
-    // without touching the filesystem per frame.
-    const QList<int64_t> present =
-        presentSequenceFrames(pattern, sequence.sequenceFirst, sequence.sequenceLast);
+    // A saved range has exact addresses already. Probes, thumbnails and
+    // playback must not re-discover its siblings, including on a share.
+    const bool direct = sequence.sequenceReference >= 0;
+    const QList<int64_t> present = direct ? sequenceReferenceFrames(sequence)
+        : presentSequenceFrames(pattern, sequence.sequenceFirst, sequence.sequenceLast);
     if (present.isEmpty()) {
         if (error) {
             *error = QCoreApplication::translate("MediaDecoder", "No frames of the image sequence were found: %1")
@@ -713,12 +714,14 @@ bool MediaDecoder::openImageSequence(const QString& pattern, const ImageSourceOp
         sequenceDisplayName(pattern, sequence.sequenceFirst, sequence.sequenceLast);
     m_metadata.isImageSequence = true;
     m_metadata.sequenceFirstFrame = sequence.sequenceFirst;
-    m_metadata.sequenceMissingFrames = sequence.sequenceLength() - present.size();
+    m_metadata.sequenceMissingFrames = direct ? -1 : sequence.sequenceLength() - present.size();
 
     m_imageMode = ImageMode::Sequence;
     m_sequencePattern = pattern;
     m_sequenceFirst = sequence.sequenceFirst;
-    m_sequencePresent.assign(present.cbegin(), present.cend());
+    m_directSequence = direct;
+    if (direct) m_sequencePresent.push_back(decodedFrame);
+    else m_sequencePresent.assign(present.cbegin(), present.cend());
     m_heldImage = std::move(decoded.image);
     m_heldSourceFrame = decodedFrame;
     m_open = true;
@@ -728,8 +731,7 @@ bool MediaDecoder::openImageSequence(const QString& pattern, const ImageSourceOp
         << "Opened image sequence" << m_metadata.fileName
         << "|" << m_metadata.videoCodecName
         << QStringLiteral("%1x%2").arg(m_metadata.resolution.width()).arg(m_metadata.resolution.height())
-        << "|" << m_metadata.frameCount << "frames," << m_metadata.sequenceMissingFrames
-        << "missing, at"
+        << "|" << m_metadata.frameCount << "frames at"
         << QStringLiteral("%1/%2").arg(sequence.frameRate.numerator).arg(sequence.frameRate.denominator);
     return true;
 }
@@ -741,9 +743,19 @@ bool MediaDecoder::imageFrame(int64_t index, VideoFrame& out, QString* error)
         // first one for leading gaps), so indices stay aligned with the DCC
         // scene instead of collapsing over the gap.
         const int64_t wanted = m_sequenceFirst + index;
-        auto it = std::upper_bound(m_sequencePresent.cbegin(), m_sequencePresent.cend(), wanted);
-        const int64_t source = it == m_sequencePresent.cbegin() ? m_sequencePresent.front()
-                                                                 : *std::prev(it);
+        const auto it = std::upper_bound(m_sequencePresent.cbegin(), m_sequencePresent.cend(), wanted);
+        int64_t source = it == m_sequencePresent.cbegin() ? m_sequencePresent.front() : *std::prev(it);
+        if (m_directSequence && wanted != source) {
+            // Seek directly, never walk a long gap. Sequential playback has
+            // already cached the last available picture before each gap.
+            const int64_t lower = std::max(m_sequenceFirst, wanted - 2);
+            for (int64_t frame = wanted; frame >= lower && frame != source; --frame) {
+                if (!mediaFileExists(sequenceFramePath(m_sequencePattern, frame))) continue;
+                source = frame;
+                m_sequencePresent.insert(it, frame);
+                break;
+            }
+        }
         if (source != m_heldSourceFrame) {
             DecodedImage decoded;
             QString decodeError;
@@ -799,6 +811,7 @@ void MediaDecoder::close()
     m_sequencePattern.clear();
     m_sequenceFirst = 0;
     m_sequencePresent.clear();
+    m_directSequence = false;
     m_open = false;
     resetStreamState();
 }

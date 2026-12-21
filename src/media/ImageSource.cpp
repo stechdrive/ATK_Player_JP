@@ -104,6 +104,9 @@ ImageSourceOptions ImageSourceOptions::normalized() const
         result.sequenceFirst = -1;
         result.sequenceLast = -1;
     }
+    if (!result.isSequence()) result.sequenceReference = -1;
+    else if (result.sequenceReference != -1 && (result.sequenceReference < result.sequenceFirst
+             || result.sequenceReference > result.sequenceLast)) result.sequenceReference = result.sequenceFirst;
     return result;
 }
 
@@ -254,6 +257,43 @@ QString sequenceFramePath(const QString& pattern, int64_t frameNumber)
     return QDir(parts->directory).filePath(parts->prefix + number + parts->suffix);
 }
 
+QString relinkSequencePattern(const QString& originalPattern, const QString& selectedFile,
+                              ImageSourceOptions& options)
+{
+    const QFileInfo selected(selectedFile);
+    const auto parts = splitPattern(originalPattern);
+    const auto name = splitNumberedName(selected.fileName());
+    if (!options.isSequence() || !parts || !name || !isStillImagePath(selectedFile)) return {};
+    bool ok = false;
+    const int64_t frame = name->digits.toLongLong(&ok);
+    if (!ok || frame < options.sequenceFirst || frame > options.sequenceLast) return {};
+    // "1001" could belong to %d or %04d. Prefer the stored pattern's width
+    // unless the selected picture explicitly changes the zero padding.
+    int width = parts->padding;
+    if (QString::number(frame).rightJustified(width, QLatin1Char('0')) != name->digits)
+        width = name->digits.startsWith(QLatin1Char('0')) ? int(name->digits.size()) : 0;
+    const QString token = width == 0 ? QStringLiteral("%d")
+        : QStringLiteral("%0") + QString::number(width) + QLatin1Char('d');
+    const QString pattern = selected.absoluteDir().filePath(name->prefix + token + name->suffix);
+    if (sequenceFramePath(pattern, frame) != selected.absoluteFilePath()) return {};
+    options.sequenceReference = frame;
+    return pattern;
+}
+
+QList<int64_t> sequenceReferenceFrames(const ImageSourceOptions& options)
+{
+    if (!options.isSequence()) return {};
+    QList<int64_t> result;
+    if (options.sequenceReference > options.sequenceFirst && options.sequenceReference <= options.sequenceLast)
+        result.append(options.sequenceReference);
+    result.append(options.sequenceFirst);
+    // The first image may have disappeared since the project was saved.
+    if (options.sequenceLast > options.sequenceFirst && !result.contains(options.sequenceFirst + 1))
+        result.append(options.sequenceFirst + 1);
+    if (!result.contains(options.sequenceLast)) result.append(options.sequenceLast);
+    return result;
+}
+
 QList<int64_t> presentSequenceFrames(const QString& pattern, int64_t first, int64_t last)
 {
     QList<int64_t> present;
@@ -287,11 +327,19 @@ QString sequenceBaseName(const QString& pattern)
     return prefix.isEmpty() ? QStringLiteral("sequence") : prefix;
 }
 
+bool mediaFileExists(const QString& path)
+{
+    const QFileInfo info(path);
+    return !path.isEmpty() && info.exists() && info.isFile();
+}
+
 bool imageSourceExists(const QString& path, const ImageSourceOptions& options)
 {
-    if (!options.isSequence()) {
-        const QFileInfo info(path);
-        return info.exists() && info.isFile();
+    if (!options.isSequence()) return mediaFileExists(path);
+    if (options.sequenceReference >= 0) {
+        for (const auto frame : sequenceReferenceFrames(options))
+            if (mediaFileExists(sequenceFramePath(path, frame))) return true;
+        return false;
     }
     return !presentSequenceFrames(path, options.sequenceFirst, options.sequenceLast).isEmpty();
 }

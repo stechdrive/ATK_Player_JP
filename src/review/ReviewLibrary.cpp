@@ -1,5 +1,6 @@
 #include "review/ReviewLibrary.h"
 #include "core/PortablePaths.h"
+#include "platform/PlatformInfo.h"
 
 #include <QCoreApplication>
 
@@ -32,6 +33,7 @@ QJsonObject toJson(const ReviewInfo& r, const QString& root)
             {QStringLiteral("folder"), QDir::fromNativeSeparators(portable::store(root, r.folder))},
             {QStringLiteral("project"), QDir::fromNativeSeparators(portable::store(root, r.projectPath))},
             {QStringLiteral("includeSubfolders"), r.includeSubfolders},
+            {QStringLiteral("trackFolder"), r.trackFolder},
             {QStringLiteral("starred"), r.starred},
             {QStringLiteral("archived"), r.archived},
             {QStringLiteral("created"), double(r.createdMsUtc)},
@@ -48,6 +50,7 @@ bool fromJson(const QJsonObject& o, ReviewInfo* r, const QString& root)
     r->projectPath = portable::resolve(root, o.value(QStringLiteral("project")).toString());
     if (r->id.isNull() || r->projectPath.isEmpty()) return false;
     r->includeSubfolders = o.value(QStringLiteral("includeSubfolders")).toBool();
+    r->trackFolder = o.value(QStringLiteral("trackFolder")).toBool();
     r->starred = o.value(QStringLiteral("starred")).toBool();
     r->archived = o.value(QStringLiteral("archived")).toBool();
     r->createdMsUtc = qint64(o.value(QStringLiteral("created")).toDouble());
@@ -125,13 +128,7 @@ const ReviewInfo* ReviewLibrary::findByProject(const QString& projectPath) const
     const QString wanted = absolute(projectPath);
     if (wanted.isEmpty()) return nullptr;
     const auto it = std::find_if(m_reviews.cbegin(), m_reviews.cend(), [&](const ReviewInfo& r) {
-        return QString::compare(absolute(r.projectPath), wanted,
-#ifdef Q_OS_WIN
-                                Qt::CaseInsensitive
-#else
-                                Qt::CaseSensitive
-#endif
-                                ) == 0;
+        return QString::compare(absolute(r.projectPath), wanted, platform::PlatformInfo::pathCaseSensitivity()) == 0;
     });
     return it == m_reviews.cend() ? nullptr : &*it;
 }

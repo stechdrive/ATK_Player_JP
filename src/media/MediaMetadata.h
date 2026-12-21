@@ -86,7 +86,7 @@ struct MediaMetadata {
     /// Source frame number shown at index 0 (e.g. 1001). Sequences only.
     int64_t sequenceFirstFrame = 0;
     /// Numbers in the range with no file on disk; those frames hold the
-    /// nearest earlier picture.
+    /// nearest earlier picture. -1 if the range was not enumerated.
     int64_t sequenceMissingFrames = 0;
     int videoStreamIndex = -1;
     QString videoCodecName;     ///< e.g. "h264"

@@ -108,6 +108,7 @@ private slots:
     void sequenceOptionsValidateRange();
     void decodesSequenceFramesInOrder();
     void missingSequenceFrameHoldsPrevious();
+    void savedSequenceUsesDirectFrames();
     void sequenceSteppingAndClampingAreExact();
     void sequenceWithNoFramesFailsToOpen();
     void probeAndAudioHandleSequences();
@@ -713,6 +714,29 @@ void TestStillImage::missingSequenceFrameHoldsPrevious()
     QCOMPARE(redAt(frame), 7);
     QVERIFY(decoder.frameAtIndex(7, frame, &error));
     QCOMPARE(redAt(frame), 7);
+}
+
+void TestStillImage::savedSequenceUsesDirectFrames()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeSequence(dir.path(), QStringLiteral("gap_"), {3, 4, 7, 8, 12}, 2);
+    const auto pattern = dir.filePath(QStringLiteral("gap_%02d.png"));
+    const ImageSourceOptions options{48, {24000, 1001}, 1, 8, 3};
+    QVERIFY(atk::media::imageSourceExists(pattern, options));
+    MediaDecoder decoder;
+    QString error;
+    QVERIFY2(decoder.open(pattern, &error, options), qPrintable(error));
+    QCOMPARE(decoder.metadata().sequenceMissingFrames, int64_t{-1});
+    QCOMPARE(decoder.metadata().frameCount, int64_t{8});
+    const QList<int> expected{3, 3, 3, 4, 4, 4, 7, 8};
+    VideoFrame frame;
+    for (const int index : {0, 7, 5, 6, 4, 1, 3, 2, 0, 1, 2, 3, 4, 5, 6, 7}) {
+        QVERIFY(decoder.frameAtIndex(index, frame, &error));
+        QCOMPARE(frame.frameIndex, int64_t(index));
+        QCOMPARE(redAt(frame), expected.at(index));
+        QCOMPARE(frame.ptsUs, microsecondsAt(index, options.frameRate));
+    }
 }
 
 void TestStillImage::sequenceSteppingAndClampingAreExact()

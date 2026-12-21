@@ -48,8 +48,9 @@ class UserGuideTests(unittest.TestCase):
             label = re.sub(r"\(&[A-Z]\)", "", "".join(translation.itertext()))
             label = label.strip("[] ").rstrip("…")
             labels.update((label, label.partition("（")[0]))
-        # Icon, Qt's standard OK button, and language-switch instructions.
-        labels.update(("＋", "OK", "General", "日本語"))
+        # Qt supplies both standard dialog labels (OK and Show Details)
+        # from qtbase_ja.qm. The other exceptions are the icon and language switch.
+        labels.update(("＋", "OK", "詳細を表示", "General", "日本語"))
         article = "".join(self.body.find("main").itertext())
         referenced = set(re.findall(r"［([^［］]+)］", article))
         self.assertTrue(referenced)

@@ -21,6 +21,17 @@ namespace atk::platform {
 
 class PlatformInfo {
 public:
+    /// Lexical comparisons of stored paths must work even while the volume
+    /// is disconnected. Do not query the filesystem to infer its settings.
+    static constexpr Qt::CaseSensitivity pathCaseSensitivity()
+    {
+#ifdef Q_OS_WIN
+        return Qt::CaseInsensitive;
+#else
+        return Qt::CaseSensitive;
+#endif
+    }
+
     /// Human-readable OS description for the log banner and About dialog,
     /// e.g. "Windows 11 Home (10.0.26200)".
     static QString operatingSystemDescription();
