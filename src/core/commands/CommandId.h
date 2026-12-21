@@ -30,6 +30,7 @@ enum class CommandId {
 
     // Edit
     Preferences,
+    ImportEdl,
 
     // Drawing (Edit menu)
     ToggleAnnotateMode,

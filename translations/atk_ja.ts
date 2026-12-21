@@ -127,6 +127,10 @@
     <context>
         <name>Command</name>
         <message>
+            <source>Create Footage Markers from EDL...</source>
+            <translation>EDLから尺マーカーを作成…</translation>
+        </message>
+        <message>
             <source>Review Library</source>
             <translation>レビューライブラリ</translation>
         </message>
@@ -2592,6 +2596,14 @@ Kept once the project is saved.</source>
     <context>
         <name>atk::ui::FootageMarkerDialog</name>
         <message>
+            <source>Hide the counter until the next marker</source>
+            <translation>次のマーカーまで尺を表示しない</translation>
+        </message>
+        <message>
+            <source>Keep %1 for the first %2 frames</source>
+            <translation>最初の%2コマは%1も表示する</translation>
+        </message>
+        <message>
             <source>Edit Footage Marker</source>
             <translation>尺マーカーを編集</translation>
         </message>
@@ -2630,6 +2642,30 @@ Kept once the project is saved.</source>
     </context>
     <context>
         <name>atk::ui::MainWindow</name>
+        <message>
+            <source>Create Footage Markers from EDL</source>
+            <translation>EDLから尺マーカーを作成</translation>
+        </message>
+        <message>
+            <source>Import EDL footage markers</source>
+            <translation>EDLから尺マーカーを作成</translation>
+        </message>
+        <message>
+            <source>Open a constant-frame-rate movie before importing EDLs.</source>
+            <translation>固定フレームレートの動画を開いてからEDLを読み込んでください。</translation>
+        </message>
+        <message>
+            <source>Edit decision lists (*.edl *.EDL)</source>
+            <translation>編集リスト (*.edl *.EDL)</translation>
+        </message>
+        <message>
+            <source>Markers changed while previewing. Import the EDLs again.</source>
+            <translation>確認中にマーカーが変更されました。もう一度EDLを読み込んでください。</translation>
+        </message>
+        <message>
+            <source>EDL · %1 cuts · %2 placements · %3 manual markers kept</source>
+            <translation>EDLから%1カットを%2か所に配置しました。手動マーカー%3件を保持しました。</translation>
+        </message>
         <message>
             <source>Media Files (%1 %2);;Video Files (%1);;Image Files (%2);;All Files (*.*)</source>
             <translation>メディアファイル (%1 %2);;動画ファイル (%1);;画像ファイル (%2);;すべてのファイル (*.*)</translation>
@@ -5024,6 +5060,268 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Licenses</source>
             <translation>ライセンス</translation>
+        </message>
+    </context>
+    <context>
+        <name>Edl</name>
+        <message>
+            <source>Skipped %1 frames</source>
+            <translation>中抜き %1コマ</translation>
+        </message>
+        <message>
+            <source>Select 1 to 32 EDL tracks for a movie with a known frame rate.</source>
+            <translation>フレームレートの分かる動画を開き、1～32トラックのEDLを選んでください。</translation>
+        </message>
+        <message>
+            <source>For multiple tracks, use distinct file names ending in V1.edl, V2.edl, etc.</source>
+            <translation>複数選ぶ場合はファイル名を「_V1.edl」「_V2.edl」のように別々のトラック番号で終えてください。</translation>
+        </message>
+        <message>
+            <source>Cannot open %1.</source>
+            <translation>%1 を開けません。</translation>
+        </message>
+        <message>
+            <source>Cannot read %1. Choose text EDL files up to 16 MB in total.</source>
+            <translation>%1 を読み込めません。合計16 MB以内のテキスト形式のEDLを選んでください。</translation>
+        </message>
+        <message>
+            <source>No identifiable picture cuts. Check the clip names and include the main video track.</source>
+            <translation>カット番号を識別できません。クリップ名と、本編の映像トラックが含まれているかを確認してください。</translation>
+        </message>
+        <message>
+            <source>%1, line %2 — %3</source>
+            <translation>%1 の%2行目　%3</translation>
+        </message>
+        <message>
+            <source>EDL is too large.</source>
+            <translation>EDLが大きすぎます。</translation>
+        </message>
+        <message>
+            <source>Only non-drop-frame EDLs are supported.</source>
+            <translation>ノンドロップフレーム（NDF）のEDLに対応しています。</translation>
+        </message>
+        <message>
+            <source>Incomplete edit event.</source>
+            <translation>編集行に必要な項目が足りません。</translation>
+        </message>
+        <message>
+            <source>Unsupported edit. Export cuts and dissolves.</source>
+            <translation>未対応の編集です。カットとディゾルブで書き出してください。</translation>
+        </message>
+        <message>
+            <source>Invalid timecode. Check the movie frame rate and the EDL.</source>
+            <translation>タイムコードを読み取れません。動画のフレームレートとEDLを確認してください。</translation>
+        </message>
+        <message>
+            <source>Invalid dissolve duration.</source>
+            <translation>ディゾルブの長さが不正です。</translation>
+        </message>
+        <message>
+            <source>Overlapping events in %1. Export each video track separately.</source>
+            <translation>%1 内で編集区間が重なっています。映像トラックごとに分けて書き出してください。</translation>
+        </message>
+        <message>
+            <source>Title · keep underlying count</source>
+            <translation>タイトル・下の尺を継続</translation>
+        </message>
+        <message>
+            <source>Unknown clip · no counter</source>
+            <translation>不明な素材・尺なし</translation>
+        </message>
+        <message>
+            <source>Unknown layer · keep underlying count</source>
+            <translation>不明な上位素材・下の尺を継続</translation>
+        </message>
+        <message>
+            <source>Speed change · no counter</source>
+            <translation>速度変更・尺なし</translation>
+        </message>
+        <message>
+            <source>Missing outgoing clip</source>
+            <translation>前の素材が見つかりません</translation>
+        </message>
+        <message>
+            <source>Fade · %1 frames</source>
+            <translation>フェード %1コマ</translation>
+        </message>
+        <message>
+            <source>Counter off</source>
+            <translation>尺なし</translation>
+        </message>
+        <message>
+            <source>Repeated cut</source>
+            <translation>同一カット再登場</translation>
+        </message>
+        <message>
+            <source>Head trim +%1</source>
+            <translation>頭切り +%1</translation>
+        </message>
+        <message>
+            <source>Resumes +%1</source>
+            <translation>途中から +%1</translation>
+        </message>
+        <message>
+            <source>Check source IN and leader</source>
+            <translation>素材INと頭の除外コマを確認</translation>
+        </message>
+        <message>
+            <source>Upper track</source>
+            <translation>上位トラックを採用</translation>
+        </message>
+        <message>
+            <source>Dissolve from %1 · %2 frames</source>
+            <translation>%1 からディゾルブ %2コマ</translation>
+        </message>
+        <message>
+            <source>Check outgoing length</source>
+            <translation>前カットの残り尺を確認</translation>
+        </message>
+        <message>
+            <source>Manual marker kept</source>
+            <translation>手動マーカーを保持</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::EdlImportDialog</name>
+        <message>
+            <source>Head trims</source>
+            <translation>頭切り</translation>
+        </message>
+        <message>
+            <source>Repeated cuts</source>
+            <translation>同一カットの再使用</translation>
+        </message>
+        <message>
+            <source>Dissolves and fades</source>
+            <translation>ディゾルブ・フェード</translation>
+        </message>
+        <message>
+            <source>Upper edits and titles</source>
+            <translation>上位トラック・タイトル</translation>
+        </message>
+        <message>
+            <source>Counter off</source>
+            <translation>尺なし</translation>
+        </message>
+        <message>
+            <source>Manual edits</source>
+            <translation>手動修正</translation>
+        </message>
+        <message>
+            <source>Record TC</source>
+            <translation>レコードTC</translation>
+        </message>
+        <message>
+            <source>Track</source>
+            <translation>映像</translation>
+        </message>
+        <message>
+            <source>Cut</source>
+            <translation>カット</translation>
+        </message>
+        <message>
+            <source>Count</source>
+            <translation>尺</translation>
+        </message>
+        <message>
+            <source>Details</source>
+            <translation>内容</translation>
+        </message>
+        <message>
+            <source>Create Footage Markers from EDL</source>
+            <translation>EDLから尺マーカーを作成</translation>
+        </message>
+        <message>
+            <source>%1  ·  %2 fps
+%3</source>
+            <translation>%1  ·  %2 fps
+%3</translation>
+        </message>
+        <message>
+            <source>Use the movie and EDLs from the same edit. The picture content is not matched automatically.</source>
+            <translation>同じ編集版の動画とEDLを選んでください。映像内容の自動照合は行いません。</translation>
+        </message>
+        <message>
+            <source>Movie start TC</source>
+            <translation>動画の開始TC</translation>
+        </message>
+        <message>
+            <source>Embedded TC</source>
+            <translation>埋込TCに戻す</translation>
+        </message>
+        <message>
+            <source>First cut at current frame</source>
+            <translation>今のコマを最初のカット頭に合わせる</translation>
+        </message>
+        <message>
+            <source>Set the first identified cut (%1) at the displayed frame.</source>
+            <translation>最初に識別できたカット（%1）が表示中のコマから始まるように設定します。</translation>
+        </message>
+        <message>
+            <source>Source leader</source>
+            <translation>素材頭の除外</translation>
+        </message>
+        <message>
+            <source> frames</source>
+            <translation> コマ</translation>
+        </message>
+        <message>
+            <source>Frames before the first picture of each source clip. Use 0 for clips without a leader.</source>
+            <translation>各カットの本編より前にあるボールドなどの長さです。ない場合は0コマにします。</translation>
+        </message>
+        <message>
+            <source>All edits</source>
+            <translation>すべて</translation>
+        </message>
+        <message>
+            <source>Special cases</source>
+            <translation>頭切り・特殊処理など</translation>
+        </message>
+        <message>
+            <source>Warnings only</source>
+            <translation>要確認のみ</translation>
+        </message>
+        <message>
+            <source>Select an edit to preview the movie and counter.</source>
+            <translation>一覧で行を選ぶと、その位置の映像と適用後の尺を確認できます。</translation>
+        </message>
+        <message>
+            <source>Replaces the previous EDL import for this movie. Manual edits are kept. Undo once to restore.</source>
+            <translation>この動画の前回の自動配置を置き換え、手で追加・修正したマーカーを残します。取り消し1回で元に戻せます。</translation>
+        </message>
+        <message>
+            <source>Create markers</source>
+            <translation>尺マーカーを作成</translation>
+        </message>
+        <message>
+            <source>Enter a non-drop start TC or align the first cut to the displayed picture.</source>
+            <translation>動画の開始TC（NDF）を入力するか、表示中の絵を最初のカット頭に合わせてください。</translation>
+        </message>
+        <message>
+            <source>No cuts within this movie. Check the start TC and EDL tracks.</source>
+            <translation>動画の範囲にカットがありません。開始TCと対象トラックを確認してください。</translation>
+        </message>
+        <message>
+            <source>%1 cuts · %2 placements · %3 head trims · %4 dissolves · %5 fades
+%6 upper edits · %7 titles · %8 off ranges · %9 manual · %10 warnings</source>
+            <translation>%1カット ／ 配置 %2か所 ／ 頭切り %3 ／ ディゾルブ %4 ／ フェード %5
+上位採用 %6 ／ タイトル %7 ／ 尺なし %8区間 ／ 手動 %9 ／ 要確認 %10</translation>
+        </message>
+        <message>
+            <source> · No changes</source>
+            <translation> ／ 変更なし</translation>
+        </message>
+        <message>
+            <source>%1 events outside the movie were excluded.</source>
+            <translation>動画の範囲外にある%1件を除外しました。</translation>
+        </message>
+        <message>
+            <source>No matching edits.</source>
+            <translation>該当する項目はありません。</translation>
+        </message>
+        <message>
+            <source>Frame %1</source>
+            <translation>%1コマ目</translation>
         </message>
     </context>
 </TS>

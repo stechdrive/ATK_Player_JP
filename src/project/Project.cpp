@@ -321,6 +321,17 @@ bool Project::changeFootageMarker(const QUuid& id, const std::optional<timeline:
     return true;
 }
 
+bool Project::replaceFootageMarkers(const QUuid& id, const timeline::FootageMarkers& before,
+                                    const timeline::FootageMarkers& after)
+{
+    const int index = indexForId(id);
+    if (index < 0 || before == after || m_entries[index].footageMarkers != before) return false;
+    m_entries[index].footageMarkers = after;
+    setModified(true);
+    emit footageMarkersChanged(id);
+    return true;
+}
+
 bool Project::setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations)
 {
     const int index = indexForId(id);

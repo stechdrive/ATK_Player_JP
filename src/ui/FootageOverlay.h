@@ -16,6 +16,7 @@ struct FootageOverlay {
     bool left = false;
     int fontSize = 20;
     timeline::FootageMarkers markers;
+    bool reserveBurnIn = false; ///< Leave the bottom timecode/name strip clear on guides.
 
     qint64 numberAt(qint64 index) const;
     QString textAt(qint64 index, media::FrameRate rate, const QFontMetricsF* metrics = nullptr,

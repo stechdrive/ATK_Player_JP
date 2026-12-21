@@ -67,7 +67,7 @@ void TimelineWidget::paintFootageMarkers(QPainter& painter)
         }
         if (span.width() < 25) continue;
         const QRect textRect = span.adjusted(6, 0, -3, 0);
-        const QString label = it->label.isEmpty() ? QString::number(it->number)
+        const QString label = it->silent ? QStringLiteral("—") : it->label.isEmpty() ? QString::number(it->number)
             : it->label + QStringLiteral("  ·  ") + QString::number(it->number);
         painter.setPen(active ? theme::textOnAccent() : theme::textPrimary());
         painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,

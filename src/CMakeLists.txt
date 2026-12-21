@@ -56,6 +56,8 @@ set(ATK_CORE_SOURCES
     annotation/StrokeBuilder.cpp
 
     timeline/Bookmark.cpp
+    timeline/Edl.cpp
+    timeline/EdlPlan.cpp
     timeline/FootageMarkers.cpp
     timeline/Timecode.cpp
     timeline/TimelineModel.cpp
@@ -136,6 +138,7 @@ set(ATK_CORE_HEADERS
     annotation/StrokeBuilder.h
 
     timeline/Bookmark.h
+    timeline/Edl.h
     timeline/FootageMarkers.h
     timeline/PlaybackRange.h
     timeline/Timecode.h

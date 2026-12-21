@@ -6,12 +6,24 @@
 
 namespace atk::timeline {
 
+/// Outgoing picture during the first frames of an incoming dissolve.
+struct FootageOverlap {
+    qint64 frames = 0;
+    qint64 number = 1;
+    QString label;
+    friend bool operator==(const FootageOverlap&, const FootageOverlap&) = default;
+};
+
 /// A boundary in decoded presentation order. The number is the literal count
 /// requested at this picture, independent of the viewer's default offset.
 struct FootageMarker {
     qint64 frame = -1;
     qint64 number = 1;
     QString label;
+    bool imported = false; ///< Only unchanged EDL boundaries may be replaced on reimport.
+    bool silent = false;   ///< Hold the counter off until the next boundary.
+    std::optional<FootageOverlap> outgoing = std::nullopt;
+    std::optional<qint64> movedFrom = std::nullopt; ///< Suppress a moved EDL boundary on reimport.
 
     // Integers editable without rounding in both the JSON and the spin box.
     static constexpr qint64 kMaxNumber = 9'007'199'254'740'991LL;

@@ -33,6 +33,8 @@ constexpr int kReviewVersion = 3;
 constexpr int kRotatedShapeVersion = 4;
 // Older players would discard numbering boundaries on their next save.
 constexpr int kFootageMarkerVersion = 5;
+// Older readers would count through silent intervals and lose the outgoing cut.
+constexpr int kEdlMarkerVersion = 6;
 /// Ids above this are refused on load, so allocating the next id can never
 /// wrap round to the reserved 0.
 constexpr quint64 kMaxAnnotationId = quint64(1) << 53;
@@ -116,6 +118,24 @@ bool readFootageMarkers(const QJsonValue& value, timeline::FootageMarkers& marke
             || !integer(object.value(QStringLiteral("number")), &marker.number)
             || (!label.isUndefined() && !label.isString())) return false;
         marker.label = label.toString();
+        const auto imported = object.value(QStringLiteral("imported"));
+        const auto silent = object.value(QStringLiteral("silent"));
+        if ((!imported.isUndefined() && !imported.isBool()) || (!silent.isUndefined() && !silent.isBool()))
+            return false;
+        marker.imported = imported.toBool();
+        marker.silent = silent.toBool();
+        const auto movedFrom = object.value(QStringLiteral("movedFrom"));
+        if (!movedFrom.isUndefined() && !integer(movedFrom, &marker.movedFrom.emplace())) return false;
+        const auto outgoing = object.value(QStringLiteral("outgoing"));
+        if (!outgoing.isUndefined()) {
+            const auto fields = outgoing.toObject();
+            timeline::FootageOverlap tail;
+            if (!integer(fields.value(QStringLiteral("frames")), &tail.frames)
+                || !integer(fields.value(QStringLiteral("number")), &tail.number)
+                || !fields.value(QStringLiteral("label")).isString()) return false;
+            tail.label = fields.value(QStringLiteral("label")).toString();
+            marker.outgoing = tail;
+        }
         if (!markers.change(std::nullopt, marker)) return false;
     }
     return true;
@@ -374,6 +394,7 @@ static SerializerResult saveWithName(const Project& project, const QString& file
     if (filePath.isEmpty()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "No project path was provided."));
     QJsonArray sources;
     bool hasFootageMarkers = false;
+    bool hasEdlMarkers = false;
     for (const SourceEntry& entry : project.entries()) {
         if (!entry.source) continue;
         QJsonArray bookmarks;
@@ -387,9 +408,19 @@ static SerializerResult saveWithName(const Project& project, const QString& file
         if (!entry.footageMarkers.isEmpty()) {
             QJsonArray markers;
             for (const auto& marker : entry.footageMarkers.items()) {
-                markers.append(QJsonObject{{QStringLiteral("frame"), marker.frame},
-                                           {QStringLiteral("number"), marker.number},
-                                           {QStringLiteral("label"), marker.label}});
+                QJsonObject item{{QStringLiteral("frame"), marker.frame},
+                                 {QStringLiteral("number"), marker.number},
+                                 {QStringLiteral("label"), marker.label}};
+                if (marker.imported) item.insert(QStringLiteral("imported"), true);
+                if (marker.silent) item.insert(QStringLiteral("silent"), true);
+                if (marker.movedFrom) item.insert(QStringLiteral("movedFrom"), *marker.movedFrom);
+                if (marker.outgoing) {
+                    const auto& tail = *marker.outgoing;
+                    item.insert(QStringLiteral("outgoing"), QJsonObject{{QStringLiteral("frames"), tail.frames},
+                                {QStringLiteral("number"), tail.number}, {QStringLiteral("label"), tail.label}});
+                }
+                if (marker.imported || marker.silent || marker.outgoing || marker.movedFrom) hasEdlMarkers = true;
+                markers.append(item);
             }
             review.insert(QStringLiteral("footageMarkers"), markers);
             hasFootageMarkers = true;
@@ -425,7 +456,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
                 if (item.rotation != 0.0) return true;
         return false;
     });
-    const int version = hasFootageMarkers ? kFootageMarkerVersion
+    const int version = hasEdlMarkers ? kEdlMarkerVersion
+        : hasFootageMarkers    ? kFootageMarkerVersion
         : rotated              ? kRotatedShapeVersion
         : reviewed             ? kReviewVersion
         : annotated            ? kAnnotatedVersion
@@ -497,8 +529,8 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     if (!root.value(QStringLiteral("version")).isDouble())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
-    if (version < kVersion || version > kFootageMarkerVersion)
-        return SerializerResult::failure(version > kFootageMarkerVersion
+    if (version < kVersion || version > kEdlMarkerVersion)
+        return SerializerResult::failure(version > kEdlMarkerVersion
             ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
             : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())

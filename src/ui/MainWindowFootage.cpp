@@ -7,6 +7,7 @@
 #include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/EdlImportDialog.h"
 #include "ui/FootageMarkerDialog.h"
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
@@ -14,8 +15,12 @@
 #include "ui/commands/CommandRegistry.h"
 
 #include <QAction>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMessageBox>
 #include <QStatusBar>
 #include <QUndoCommand>
+#include <algorithm>
 
 namespace atk::ui {
 using commands::CommandId;
@@ -52,7 +57,89 @@ private:
     std::optional<FootageMarker> m_after;
 };
 
+class ImportEdlCommand final : public QUndoCommand {
+public:
+    ImportEdlCommand(project::Project* project, const QUuid& id, const timeline::FootageMarkers& before,
+                     const timeline::FootageMarkers& after)
+        : m_project(project), m_source(id), m_before(before), m_after(after)
+    {
+        setText(MainWindow::tr("Import EDL footage markers"));
+    }
+
+    void undo() override { apply(m_after, m_before); }
+    void redo() override { apply(m_before, m_after); }
+
+private:
+    void apply(const timeline::FootageMarkers& from, const timeline::FootageMarkers& to)
+    {
+        if (!m_project || !m_project->replaceFootageMarkers(m_source, from, to)) setObsolete(true);
+    }
+
+    QPointer<project::Project> m_project;
+    QUuid m_source;
+    timeline::FootageMarkers m_before;
+    timeline::FootageMarkers m_after;
+};
+
 } // namespace
+
+void MainWindow::importEdl(QStringList paths)
+{
+    if (m_project->activeIndex() < 0 || !m_playback->hasMedia() || m_footageDialog
+        || findChild<EdlImportDialog*>()) return;
+    auto movie = m_playback->metadata();
+    movie.frameCount = m_timeline->frameCount();
+    QWidget* owner = isVideoFullScreen() ? static_cast<QWidget*>(m_videoFullscreenWindow) : this;
+    const auto title = tr("Create Footage Markers from EDL");
+    if (movie.variableTimingHint || !movie.frameRate.isValid() || movie.frameCount <= 0
+        || !movie.hasVideo || movie.isStillImage) {
+        QMessageBox::warning(owner, title, tr("Open a constant-frame-rate movie before importing EDLs."));
+        return;
+    }
+    if (m_playback->isPlaying()) m_playback->pause();
+    const auto id = m_project->entries().at(m_project->activeIndex()).id;
+    if (paths.isEmpty()) {
+        paths = QFileDialog::getOpenFileNames(owner, title, QFileInfo(movie.filePath).absolutePath(),
+                                              tr("Edit decision lists (*.edl *.EDL)"));
+    }
+    if (paths.isEmpty() || m_project->indexForId(id) != m_project->activeIndex() || m_project->activeIndex() < 0)
+        return;
+    const auto edl = timeline::Edl::read(paths, movie.frameRate);
+    if (!edl.error().isEmpty()) {
+        QMessageBox::warning(owner, title, edl.error());
+        return;
+    }
+    auto options = m_settings->footageOverlay();
+    options.markers = m_project->entries().at(m_project->activeIndex()).footageMarkers;
+    const auto& frame = m_playback->currentVideoFrame();
+    const auto original = frame.frameIndex;
+    auto* dialog = new EdlImportDialog(edl, movie, options, m_settings->edlLeaderFrames(), frame, owner);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &EdlImportDialog::seekRequested, this, &MainWindow::jumpToFootageMarker);
+    connect(m_playback.get(), &playback::PlaybackController::frameChanged, dialog, &EdlImportDialog::showFrame);
+    connect(m_project.get(), &project::Project::activeIndexChanged, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::finished, this, [this, dialog, id, original, before = options.markers](int result) {
+        const int index = m_project->indexForId(id);
+        if (index < 0 || m_project->activeIndex() != index) return;
+        const auto& plan = dialog->plan();
+        if (result != QDialog::Accepted || plan.placements == 0 || plan.markers == before) {
+            if (original >= 0 && m_playback->navigationFrame() != original) jumpToFootageMarker(original);
+            return;
+        }
+        if (m_project->entries().at(index).footageMarkers != before) {
+            statusBar()->showMessage(tr("Markers changed while previewing. Import the EDLs again."), 5000);
+            return;
+        }
+        m_settings->setEdlLeaderFrames(dialog->leaderFrames());
+        auto counter = m_settings->footageOverlay();
+        counter.visible = true;
+        m_settings->setFootageOverlay(counter);
+        m_annotations->pushReviewCommand(std::make_unique<ImportEdlCommand>(m_project.get(), id, before, plan.markers));
+        statusBar()->showMessage(tr("EDL · %1 cuts · %2 placements · %3 manual markers kept")
+                                     .arg(plan.cuts).arg(plan.placements).arg(plan.preserved), 5000);
+    });
+    dialog->open();
+}
 
 void MainWindow::connectFootageMarkers()
 {
@@ -79,6 +166,8 @@ void MainWindow::connectFootageMarkers()
             return;
         }
         auto moved = *marker;
+        if (moved.imported) moved.movedFrom = from;
+        moved.imported = false;
         moved.frame = to;
         changeFootageMarker(m_project->entries().at(m_project->activeIndex()).id, *marker, moved);
     });
@@ -92,6 +181,9 @@ void MainWindow::refreshFootageCounter()
         if (index < 0) return overlay;
         const auto& entry = m_project->entries().at(index);
         overlay.markers = entry.footageMarkers;
+        const auto& markers = overlay.markers.items();
+        overlay.reserveBurnIn = std::any_of(markers.cbegin(), markers.cend(),
+                                            [](const auto& m) { return m.imported || m.movedFrom.has_value(); });
         // Preview a private copy. Nothing is saved or recorded until Enter.
         if (m_footageDialog && m_footagePreviewSource == entry.id) {
             const auto marker = m_footageDialog->marker();
@@ -191,6 +283,8 @@ void MainWindow::navigateFootageMarker(bool next)
         ? m_playback->navigationFrame() : m_timeline->currentFrame();
     const auto& markers = m_timeline->footageMarkers();
     const auto* target = next ? markers.next(frame) : markers.previous(frame);
+    while (target && target->silent)
+        target = next ? markers.next(target->frame) : markers.previous(target->frame);
     if (target) jumpToFootageMarker(target->frame);
 }
 

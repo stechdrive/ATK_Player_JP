@@ -11,7 +11,7 @@ Windows 11 x64 用の **ATK Player JP** は [最新の Release](https://github.c
 3. 動画やプロジェクトを持ち出す場合は、プレイヤーの下に作業用フォルダーを作り、そこにプロジェクトを保存する。素材はプロジェクトと同じフォルダーか、その下にまとめる。例として `作業/チェック.atkproj` から `作業/素材/確認.mov` を参照する構成なら、フォルダーごと移動しても使える。外部のパスはそのまま保持し、自動コピーは行わない。
 4. 本人が更新するときは新しい版を別フォルダーに展開する。終了後に旧版の `data` と必要な作品フォルダーだけを移す。新旧の DLL を混ぜない。別の人には **未使用の ZIP** を渡す。使用済みのフォルダーには履歴やサムネイルが残る。
 
-通常版の設定を使うローカル用のビルドには `portable.flag` を置かない。尺マーカーを保存したプロジェクトは形式5になるため、jp.2 以前でも作業する場合は別名で保存する。
+通常版の設定を使うローカル用のビルドには `portable.flag` を置かない。通常の尺マーカーを含むプロジェクトは形式5、EDL由来の情報や尺の非表示区間を含むものは形式6になる。形式5は jp.2 以前、形式6は jp.8 以前で開けないため、旧版でも作業する場合は別名で保存する。
 
 初回の「ようこそ」から、またはプレイヤーで **F1** を押すと [日本語操作マニュアル](USER_GUIDE_JA.html) が別ウィンドウで開く。プレイヤーを起動せずに読むときは、EXE と同じ場所の `操作マニュアル.html` をブラウザーで開く。
 
@@ -71,14 +71,14 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 
 ```powershell
 $env:ATK_VCPKG_INSTALLED_DIR = "$PWD/build/portable-deps"
-cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.8"
+cmake --preset windows-debug "-DATK_VERSION_SUFFIX=jp.9"
 cmake --build --preset windows-debug
 ctest --preset windows-debug --output-on-failure
 python -B -m unittest discover -s packaging/windows/tests
 python -X utf8 packaging/windows/prepare-dependency-materials.py --runtime-only `
     --qt-root "$env:QT_ROOT" --ffmpeg-runtime "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/bin" `
     --cache build/portable-cache --output build/portable-materials
-cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.8" `
+cmake --preset windows-release "-DATK_VERSION_SUFFIX=jp.9" `
     "-DATK_DEPENDENCY_MATERIALS_DIR=$PWD/build/portable-materials"
 cmake --build --preset windows-release
 ctest --preset windows-release --output-on-failure
@@ -97,10 +97,10 @@ ctest --preset windows-release --output-on-failure
 1. 公開先の履歴、今回の差分と作成者のメールアドレスを確認する。リポジトリ直下の `AGENTS.md` は本家由来の開発規約。端末ごとの設定、使った後のアプリ、制作素材、ビルド成果物を Git に入れない。
 2. FFmpeg と zlib にはビルドパスが残る。個人名や作業場所を含まない専用の作業領域で、固定バージョンの vcpkg を `R:\vcpkg`、依存先を `R:\deps` としてビルドする。このドライブ名は公開ビルド時の仮の名前で、利用者の PC には不要。過去のバイナリを流用しないように、依存ライブラリのビルド時は `$env:VCPKG_BINARY_SOURCES = 'clear'` を使う。既存のドライブや環境を上書きしない。
 3. 上の手順で Debug と Release を構成し、両方で全テストを実行する。依存ソースは必ず公開用の DLL に合わせて生成する。依存ライブラリ更新時は、公式キット・署名・ソース・ライセンス・個人情報の有無を確認し、[照合リスト](../packaging/windows/portable-vendor.sha256)とスクリプトの対象ファイルを見直す。署名済みの公式ファイルに記録されたベンダーのパスは変更しない。
-4. 公開専用の空の出力先を使う。次は `0.6.1-jp.8` の例で、更新時はバージョンとビルド先を合わせる。
+4. 公開専用の空の出力先を使う。次は `0.6.1-jp.9` の例で、更新時はバージョンとビルド先を合わせる。
 
 ```powershell
-$tag = '0.6.1-jp.8'
+$tag = '0.6.1-jp.9'
 $dir = "build/releases/$tag"
 $zip = "$dir/ATK-Player-JP-Windows-x64.zip"
 ./packaging/windows/make-portable.ps1 -BuildDirectory build/windows-release `
@@ -118,6 +118,7 @@ GitHub CLI が使える環境で、確認した内容を作業ブランチにコ
 python -B -X utf8 packaging/windows/publish_portable.py $tag $zip --publish
 ```
 
+- リリース本文にはバージョンと日本時間のリリース日、ダウンロード先、注意事項、照合値、ライセンスを載せる。機能ごとの告知は載せない。日をまたいで同じ下書きや公開処理を再開するときは `--release-date YYYY-MM-DD` で当初の日付を指定する。
 - 下書きに2ファイルを添付し、GitHub 側の SHA-256 と説明文を照合する。タグは `v` を付けず、ビルドしたコミットに作成する。
 - 最新版として公開した後、ログイン不要のダウンロード URL から2ファイルを取得し、手元のファイルと照合する。失敗した場合は旧版を残す。公開処理の途中で止まった場合、同じ版と同じファイルで再実行できる。内容の異なる下書きやタグがあるときは状況を確認する。
 - 照合後、同じ公開手順で作られた古い JP 版の Release と添付ファイルを削除する。ソースのタグ、ブランチ、コミットは残す。別の下書き、想定外のファイルや名称、新しいバージョンがあるときは処理を中止する。手動で公開したものを自動で巡回・削除する仕組みは設けていない。

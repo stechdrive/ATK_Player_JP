@@ -1,5 +1,6 @@
 """Check a JP portable ZIP locally. Only --publish changes GitHub Releases."""
 import argparse
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -135,28 +136,20 @@ def audit(tag, path):
     return {ZIP: checksum, SUM: digest(receipt.read_bytes())}
 
 
-def release_notes(tag, checksum):
-    # Keep the longer verification and update guide in the README.
-    highlight = ("範囲指定の初期キーを **I**（イン点）と **O**（アウト点）に変更しました。"
-                 "`[` と `]` は描き込み中のブラシの太さ専用です。"
-                 if tag == "0.6.1-jp.8" else
-                 "尺マーカー、音付きのコマ送り、A/B 比較、メモや描き込みを入れた PNG・JPG 書き出しに対応しています。")
+def release_notes(tag, checksum, release_date=None):
+    # Keep release pages independent of individual feature changes.
+    day = release_date or datetime.now(timezone(timedelta(hours=9))).date()
     return f"""## Windows 11（64 ビット）ポータブル版
+
+**バージョン {tag}**　｜　リリース日 {day.year}年{day.month}月{day.day}日（日本時間）
 
 **[ZIP をダウンロード]({URL}/releases/download/{tag}/{ZIP})**
 
-ATK Player JP は、アニメの映像チェック向けに stechdrive が改修した非公式日本語版です。{highlight}
-
-### 使い始める
-
-1. ダウンロードした ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
-2. 展開したフォルダーの **`ATKPlayer.exe`** をダブルクリックします。
-
-インストールは不要です。起動後に **F1** を押すと、手持ちの動画で操作を試せる日本語マニュアルが開きます。
+ATK Player JP は非公式の日本語版です。ZIP を右クリックして **［すべて展開］** を選び、展開先の **`ATKPlayer.exe`** を起動してください。インストールは不要です。操作マニュアルは **F1** で開けます。
 
 ### 「Windows によって PC が保護されました」と表示されたら
 
-このアプリは未署名のため、初回起動時に SmartScreen の警告が出ることがあります。**［詳細情報］** を開き、このページからダウンロードした **`ATKPlayer.exe`** であることを確認して **［実行］** を選びます。
+このアプリは未署名のため、初回起動時に SmartScreen の警告が出ることがあります。配布元と下記の照合値を確認し、信頼できる場合のみ **［詳細情報］** でアプリ名が **`ATKPlayer.exe`** であることを確認して **［実行］** を選んでください。
 
 <details>
 <summary>ZIP の SHA-256</summary>
@@ -291,6 +284,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("archive", type=Path)
+    parser.add_argument("--release-date", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="Release date in Japan (defaults to today). Reuse the original date when resuming.")
     parser.add_argument("--publish", action="store_true",
                         help="Publish this verified build and delete older JP releases, keeping tags")
     args = parser.parse_args()
@@ -303,7 +298,7 @@ def main():
         for name in (ZIP, SUM):
             shutil.copyfile(args.archive.with_name(name), path.with_name(name))
         hashes = audit(args.version, path)
-        notes = release_notes(args.version, hashes[ZIP])
+        notes = release_notes(args.version, hashes[ZIP], args.release_date)
         print(f"Verified {ZIP}  SHA-256 {hashes[ZIP]}", flush=True)
         if args.publish:
             publish(args.version, path, hashes, notes)

@@ -200,6 +200,19 @@ QString mediaFileFilter()
 
 using media::isSupportedMediaPath;
 
+QStringList droppedEdls(const QMimeData* mime)
+{
+    QStringList files;
+    if (!mime) return files;
+    for (const auto& url : mime->urls()) {
+        const QFileInfo file(url.toLocalFile());
+        if (!url.isLocalFile() || file.suffix().compare(QStringLiteral("edl"), Qt::CaseInsensitive) != 0
+            || !file.isFile()) return {};
+        files << file.absoluteFilePath();
+    }
+    return files;
+}
+
 /// Local, existing, supported media files carried by a drag.
 QStringList droppedMediaPaths(const QMimeData* mime)
 {
@@ -786,7 +799,7 @@ void MainWindow::buildMenus()
     if (QAction* videoFullScreen = m_commands->action(CommandId::ToggleVideoFullScreen)) {
         videoFullScreen->setEnabled(false);
     }
-    for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset,
+    for (auto id : {CommandId::ImportEdl, CommandId::AddFootageMarker, CommandId::AdjustFootageOffset,
                     CommandId::PreviousFootageMarker, CommandId::NextFootageMarker})
         m_commands->action(id)->setEnabled(false);
     updateComparisonToggle();
@@ -1569,6 +1582,9 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::Quit:
         close();
         return;
+    case CommandId::ImportEdl:
+        importEdl();
+        return;
     case CommandId::Preferences:
         openPreferences();
         return;
@@ -1945,6 +1961,8 @@ void MainWindow::updateTransportEnabled()
     const bool notErrored = m_playback->state() != playback::PlayerState::Error;
     const bool enabled = hasExtent && notErrored;
     m_frameNumberInput->setMediaAvailable(m_playback->hasMedia() && notErrored);
+    m_commands->action(CommandId::ImportEdl)->setEnabled(enabled && m_playback->hasMedia()
+        && m_playback->metadata().hasVideo && !m_playback->metadata().isStillImage);
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset})
         m_commands->action(id)->setEnabled(m_playback->hasMedia() && notErrored);
     for (auto id : {CommandId::PreviousFootageMarker, CommandId::NextFootageMarker})
@@ -3857,12 +3875,19 @@ void MainWindow::showWelcome()
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    if (!droppedMediaPaths(event->mimeData()).isEmpty()) event->acceptProposedAction();
+    if ((!droppedEdls(event->mimeData()).isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled())
+        || !droppedMediaPaths(event->mimeData()).isEmpty()) event->acceptProposedAction();
     else event->ignore();
 }
 
 void MainWindow::dropEvent(QDropEvent* event)
 {
+    const auto edls = droppedEdls(event->mimeData());
+    if (!edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
+        event->acceptProposedAction();
+        importEdl(edls);
+        return;
+    }
     const QStringList paths = droppedMediaPaths(event->mimeData());
     if (paths.isEmpty()) { event->ignore(); return; }
     event->acceptProposedAction();

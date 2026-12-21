@@ -1,5 +1,6 @@
 """Offline regression tests for the JP ZIP and latest-only release policy."""
 from contextlib import ExitStack
+from datetime import date
 import importlib.util
 import json
 from pathlib import Path
@@ -75,11 +76,15 @@ class ArchiveTests(unittest.TestCase):
         for keyword in ("すべて展開", "ATKPlayer.exe", "F1", "SmartScreen", "詳細情報", "［実行］"):
             self.assertIn(keyword, notes)
 
-    def test_range_keys_in_jp8_release_notes(self):
-        notes = p.release_notes("0.6.1-jp.8", HASHES[p.ZIP])
-        for term in ("**I**（イン点）", "**O**（アウト点）", "ブラシの太さ", "手持ちの動画"):
-            self.assertIn(term, notes)
-        self.assertNotIn("範囲指定の初期キー", p.release_notes(TAG, HASHES[p.ZIP]))
+    def test_notes_show_version_and_japanese_date_without_changelog(self):
+        for tag in ("0.6.1-jp.8", "0.6.1-jp.9", "0.6.1-jp.10"):
+            notes = p.release_notes(tag, HASHES[p.ZIP], date(2026, 12, 21))
+            self.assertIn(f"バージョン {tag}", notes)
+            self.assertIn("リリース日 2026年12月21日（日本時間）", notes)
+            for term in ("未署名", "非公式", "ライセンス", "SmartScreen"):
+                self.assertIn(term, notes)
+            for term in ("範囲指定", "ブラシの太さ", "尺マーカー", "EDL", "変更内容"):
+                self.assertNotIn(term, notes)
 
     def test_notes_keep_detailed_instructions_in_readme_only(self):
         notes = p.release_notes("0.6.1-jp.8", HASHES[p.ZIP])

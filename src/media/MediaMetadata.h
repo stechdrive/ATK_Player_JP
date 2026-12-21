@@ -99,6 +99,9 @@ struct MediaMetadata {
 
     /// Exact rational frame rate, from av_guess_frame_rate().
     FrameRate frameRate;
+    /// Embedded record timecode of the first picture (MOV tmcd, etc.). This is
+    /// distinct from the stream PTS and is absent on many review exports.
+    QString startTimecode;
     /// The video stream's time base, needed to convert PTS values.
     TimeBase videoTimeBase;
     /// First presentation timestamp of the video stream, in its own time base.

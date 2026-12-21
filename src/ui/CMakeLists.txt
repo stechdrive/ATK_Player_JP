@@ -18,6 +18,7 @@ set(ATK_UI_SOURCES
     ComparisonCompositeWidget.cpp
     ExportDialog.cpp
     ExportUi.cpp
+    EdlImportDialog.cpp
     FootageMarkerDialog.cpp
     FootageOverlay.cpp
     FrameFieldStyle.cpp
@@ -65,6 +66,7 @@ set(ATK_UI_HEADERS
     ComparisonCompositeWidget.h
     ExportDialog.h
     ExportUi.h
+    EdlImportDialog.h
     FootageMarkerDialog.h
     FootageOverlay.h
     FrameFieldStyle.h

@@ -510,9 +510,9 @@ void TestAnnotationProject::projectsWithDrawingsAreVersionTwoSoOlderBuildsRefuse
     QVERIFY(project::ProjectSerializer::load(fromDevBuild, fx.projectPath).ok);
     QCOMPARE(fromDevBuild.entries()[0].annotations, sampleAnnotations());
 
-    // Version 5 adds footage markers. Refuse anything newer without
+    // Version 6 adds EDL marker metadata. Refuse anything newer without
     // partially loading the document and losing newer review data.
-    root.insert(QStringLiteral("version"), 6);
+    root.insert(QStringLiteral("version"), 7);
     writeProject(fx.projectPath, root);
     project::Project newer;
     const auto result = project::ProjectSerializer::load(newer, fx.projectPath);

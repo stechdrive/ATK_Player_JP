@@ -6,8 +6,14 @@ namespace atk::timeline {
 
 bool FootageMarker::isValid() const
 {
-    return frame >= 0 && frame <= kMaxNumber && number >= -kMaxNumber && number <= kMaxNumber
-        && label.size() <= kMaxLabelLength && !label.contains(QLatin1Char('\n')) && !label.contains(QLatin1Char('\r'));
+    const auto validCount = [](qint64 first, const QString& name) {
+        return first >= -kMaxNumber && first <= kMaxNumber && name.size() <= kMaxLabelLength
+            && !name.contains(QLatin1Char('\n')) && !name.contains(QLatin1Char('\r'));
+    };
+    return frame >= 0 && frame <= kMaxNumber && validCount(number, label)
+        && (!movedFrom || (!imported && *movedFrom >= 0 && *movedFrom <= kMaxNumber))
+        && (!outgoing || (!silent && outgoing->frames > 0 && outgoing->frames <= kMaxNumber
+                          && validCount(outgoing->number, outgoing->label)));
 }
 
 qsizetype FootageMarkers::lowerBound(qint64 frame) const

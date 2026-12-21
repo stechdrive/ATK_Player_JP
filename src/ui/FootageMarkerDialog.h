@@ -4,6 +4,7 @@
 #include <QDialog>
 
 class QDoubleSpinBox;
+class QCheckBox;
 class QLineEdit;
 
 namespace atk::ui {
@@ -23,6 +24,9 @@ private:
     const qint64 m_frame;
     QDoubleSpinBox* m_frameNumber = nullptr;
     QLineEdit* m_label = nullptr;
+    QCheckBox* m_silent = nullptr;
+    QCheckBox* m_keepOverlap = nullptr;
+    std::optional<timeline::FootageMarker> m_original;
 };
 
 } // namespace atk::ui

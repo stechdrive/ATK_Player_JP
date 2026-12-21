@@ -302,6 +302,18 @@ void MediaDecoder::readMetadata()
     if (m_metadata.hasVideo) {
         AVStream* stream = m_format->streams[m_metadata.videoStreamIndex];
 
+        const auto timecode = [](const AVDictionary* tags) {
+            const auto* tag = av_dict_get(tags, "timecode", nullptr, 0);
+            return tag ? QString::fromUtf8(tag->value).trimmed() : QString{};
+        };
+        m_metadata.startTimecode = timecode(stream->metadata);
+        if (m_metadata.startTimecode.isEmpty()) m_metadata.startTimecode = timecode(m_format->metadata);
+        for (unsigned i = 0; m_metadata.startTimecode.isEmpty() && i < m_format->nb_streams; ++i) {
+            const auto* track = m_format->streams[i];
+            if (track->codecpar->codec_type == AVMEDIA_TYPE_DATA)
+                m_metadata.startTimecode = timecode(track->metadata);
+        }
+
         m_metadata.resolution = QSize(m_videoCodec->width, m_videoCodec->height);
         m_metadata.videoTimeBase = { stream->time_base.num, stream->time_base.den };
         m_metadata.videoStartTime =

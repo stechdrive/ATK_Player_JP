@@ -25,7 +25,9 @@ qint64 countAt(qint64 index, const timeline::FootageMarker* marker, qint64 initi
 
 qint64 FootageOverlay::numberAt(qint64 index) const
 {
-    return countAt(index, markers.active(index), qint64(offset) + (oneBased ? 1 : 0));
+    const auto* marker = markers.active(index);
+    if (marker && marker->silent) return oneBased ? 1 : 0;
+    return countAt(index, marker, qint64(offset) + (oneBased ? 1 : 0));
 }
 
 QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontMetricsF* metrics,
@@ -33,16 +35,21 @@ QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontM
 {
     if (index < 0 || !rate.isValid()) return {};
     const auto* marker = markers.active(index);
-    const auto value = countAt(index, marker, qint64(offset) + (oneBased ? 1 : 0));
-    const auto count = timeline::timecode::footageCount(value, rate);
-    if (!marker || marker->label.isEmpty() || count.isEmpty()) return count;
-
-    // Keep the number readable in narrow comparison panes and small windows.
-    const auto suffix = QStringLiteral("  ") + count;
-    if (!metrics) return marker->label + suffix;
-    const qreal room = availableWidth - metrics->horizontalAdvance(suffix);
-    if (room < metrics->horizontalAdvance(QStringLiteral("…"))) return count;
-    return metrics->elidedText(marker->label, Qt::ElideMiddle, room) + suffix;
+    if (marker && marker->silent) return {};
+    const auto line = [&](const QString& label, qint64 value) {
+        const auto count = timeline::timecode::footageCount(value, rate);
+        if (label.isEmpty() || count.isEmpty()) return count;
+        const auto suffix = QStringLiteral("  ") + count;
+        if (!metrics) return label + suffix;
+        const qreal room = availableWidth - metrics->horizontalAdvance(suffix);
+        if (room < metrics->horizontalAdvance(QStringLiteral("…"))) return count;
+        return metrics->elidedText(label, Qt::ElideMiddle, room) + suffix;
+    };
+    const auto current = line(marker ? marker->label : QString(),
+                              countAt(index, marker, qint64(offset) + (oneBased ? 1 : 0)));
+    if (!marker || !marker->outgoing || index - marker->frame >= marker->outgoing->frames) return current;
+    return line(marker->outgoing->label, marker->outgoing->number + (index - marker->frame))
+        + QLatin1Char('\n') + current;
 }
 
 QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 index, media::FrameRate rate) const
@@ -61,11 +68,15 @@ QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 inde
     if (text.isEmpty()) return {};
     painter.save();
     painter.setFont(font);
-    const QSizeF size(metrics.horizontalAdvance(text) + 18, metrics.height() + 8);
+    const auto lines = text.split(QLatin1Char('\n'));
+    qreal width = 0;
+    for (const auto& line : lines) width = std::max(width, metrics.horizontalAdvance(line));
+    const QSizeF size(width + 18, metrics.height() + metrics.lineSpacing() * (lines.size() - 1) + 8);
     const qreal scale = std::min({1.0, area.width() / size.width(), area.height() / size.height()});
     const QSizeF scaled = size * scale;
+    const auto lift = reserveBurnIn ? std::min(area.height() * 0.1, area.height() - scaled.height()) : 0.0;
     const QPointF origin(left ? area.left() : area.right() - scaled.width(),
-                         area.bottom() - scaled.height());
+                         area.bottom() - scaled.height() - lift);
     painter.translate(origin);
     painter.scale(scale, scale);
     const QRectF box(QPointF(), size);

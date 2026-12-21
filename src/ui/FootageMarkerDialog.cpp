@@ -3,6 +3,7 @@
 #include "timeline/Timecode.h"
 #include "ui/Theme.h"
 
+#include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
@@ -18,6 +19,7 @@ FootageMarkerDialog::FootageMarkerDialog(const FootageOverlay& options, qint64 f
     : QDialog(parent), m_frame(frameIndex)
 {
     const auto* existing = options.markers.at(frameIndex);
+    if (existing) m_original = *existing;
     setObjectName(QStringLiteral("FootageMarkerDialog"));
     setWindowTitle(existing ? tr("Edit Footage Marker") : tr("Add Footage Marker"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
@@ -56,6 +58,17 @@ FootageMarkerDialog::FootageMarkerDialog(const FootageOverlay& options, qint64 f
     nameRow->addWidget(m_label, 1);
     layout->addLayout(nameRow);
 
+    m_silent = new QCheckBox(tr("Hide the counter until the next marker"), this);
+    m_silent->setChecked(existing && existing->silent);
+    layout->addWidget(m_silent);
+    if (existing && existing->outgoing) {
+        m_keepOverlap = new QCheckBox(tr("Keep %1 for the first %2 frames")
+            .arg(existing->outgoing->label).arg(existing->outgoing->frames), this);
+        m_keepOverlap->setChecked(true);
+        layout->addWidget(m_keepOverlap);
+        connect(m_keepOverlap, &QCheckBox::toggled, this, &FootageMarkerDialog::previewChanged);
+    }
+
     auto* preview = new QLabel(this);
     preview->setObjectName(QStringLiteral("QuickFootagePreview"));
     preview->setAlignment(Qt::AlignCenter);
@@ -64,7 +77,11 @@ FootageMarkerDialog::FootageMarkerDialog(const FootageOverlay& options, qint64 f
                                           " font-weight: bold; padding: 9px; border-radius: 4px;")
                                .arg(theme::viewerBackground().name(), theme::currentFrameNumber().name()));
     const auto updatePreview = [this, preview, rate] {
-        preview->setText(timeline::timecode::footageCount(marker().number, rate));
+        const bool hidden = m_silent->isChecked();
+        m_frameNumber->setEnabled(!hidden);
+        m_label->setEnabled(!hidden);
+        if (m_keepOverlap) m_keepOverlap->setEnabled(!hidden);
+        preview->setText(hidden ? QStringLiteral("—") : timeline::timecode::footageCount(marker().number, rate));
         emit previewChanged();
     };
     updatePreview();
@@ -86,6 +103,7 @@ FootageMarkerDialog::FootageMarkerDialog(const FootageOverlay& options, qint64 f
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(m_frameNumber, &QDoubleSpinBox::valueChanged, this, updatePreview);
+    connect(m_silent, &QCheckBox::toggled, this, updatePreview);
     connect(m_label, &QLineEdit::textChanged, this, &FootageMarkerDialog::previewChanged);
     m_frameNumber->setFocus();
     m_frameNumber->selectAll();
@@ -93,7 +111,18 @@ FootageMarkerDialog::FootageMarkerDialog(const FootageOverlay& options, qint64 f
 
 timeline::FootageMarker FootageMarkerDialog::marker() const
 {
-    return {m_frame, static_cast<qint64>(m_frameNumber->value()), m_label->text().trimmed()};
+    timeline::FootageMarker result{m_frame, static_cast<qint64>(m_frameNumber->value()), m_label->text().trimmed()};
+    result.silent = m_silent->isChecked();
+    if (m_original) {
+        if (!result.silent && m_keepOverlap && m_keepOverlap->isChecked()) result.outgoing = m_original->outgoing;
+        result.movedFrom = m_original->movedFrom;
+        result.imported = m_original->imported;
+        if (result != *m_original && result.imported) {
+            result.imported = false;
+            result.movedFrom = m_original->frame;
+        }
+    }
+    return result;
 }
 
 } // namespace atk::ui

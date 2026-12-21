@@ -125,6 +125,16 @@ void ApplicationSettings::setLanguage(const QString& code)
     m_settings->setValue(QStringLiteral("ui/language"), code);
 }
 
+int ApplicationSettings::edlLeaderFrames() const
+{
+    return std::clamp(m_settings->value(QStringLiteral("footage/edlLeaderFrames"), 8).toInt(), 0, 9999);
+}
+
+void ApplicationSettings::setEdlLeaderFrames(int frames)
+{
+    m_settings->setValue(QStringLiteral("footage/edlLeaderFrames"), frames);
+}
+
 FootageOverlay ApplicationSettings::footageOverlay() const
 {
     FootageOverlay settings;

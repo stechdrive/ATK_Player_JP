@@ -246,6 +246,7 @@ private:
     void jumpToFootageMarker(qint64 frame);
     void navigateFootageMarker(bool next);
     void connectFootageMarkers();
+    void importEdl(QStringList paths = {});
     void openPreferences();
     void openMediaInformation();
     void refreshMediaInformation();

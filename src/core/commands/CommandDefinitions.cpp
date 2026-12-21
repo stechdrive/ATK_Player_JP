@@ -46,6 +46,7 @@ constexpr std::array kCommands{
 
     // Edit
     CommandDefinition{ CommandId::Preferences,        "edit.preferences",      QT_TRANSLATE_NOOP("Command", "Preferences..."),       C::Edit,     "Ctrl+K",       false },
+    CommandDefinition{ CommandId::ImportEdl,          "edit.importEdl",        QT_TRANSLATE_NOOP("Command", "Create Footage Markers from EDL..."), C::Edit, nullptr, false },
 
     // Drawing
     CommandDefinition{ CommandId::ToggleAnnotateMode, "draw.annotateMode",     QT_TRANSLATE_NOOP("Command", "Draw on Frame"),        C::Edit,     "D",            true  },

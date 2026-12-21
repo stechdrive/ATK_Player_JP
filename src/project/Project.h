@@ -164,6 +164,8 @@ public:
     bool setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations);
     bool changeFootageMarker(const QUuid& id, const std::optional<timeline::FootageMarker>& before,
                              const std::optional<timeline::FootageMarker>& after);
+    bool replaceFootageMarkers(const QUuid& id, const timeline::FootageMarkers& before,
+                               const timeline::FootageMarkers& after);
     /// Sets one clip's review status, marks the project modified and emits
     /// clipStatusChanged. Returns false for an unknown id or no change.
     bool setClipStatus(const QUuid& id, ClipStatus status);

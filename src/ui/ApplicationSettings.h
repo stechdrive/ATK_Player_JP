@@ -59,6 +59,8 @@ public:
     void setLanguage(const QString& code);
     FootageOverlay footageOverlay() const;
     void setFootageOverlay(const FootageOverlay& options);
+    int edlLeaderFrames() const;
+    void setEdlLeaderFrames(int frames);
     bool hardwareDecodingEnabled() const;
     void setHardwareDecodingEnabled(bool enabled);
     bool reverseStepSound() const;
