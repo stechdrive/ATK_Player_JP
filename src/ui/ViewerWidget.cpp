@@ -9,8 +9,11 @@
 #include <QElapsedTimer>
 #include <QFocusEvent>
 #include <QKeyEvent>
+#include <QScrollBar>
+#include <QTextBlock>
 #include <QTextDocument>
 #include <QTextEdit>
+#include <QTextLayout>
 #include <QTimer>
 #include <QFontMetrics>
 #include <QGuiApplication>
@@ -42,6 +45,44 @@ bool recolor(annotation::AnnotationItem& item, const QColor& color)
     if (!color.isValid() || item.color.rgb() == color.rgb()) return false;
     item.color.setRgb(color.red(), color.green(), color.blue(), item.color.alpha());
     return true;
+}
+
+// The transparent editor paints the fill, selection, caret and IME feedback.
+// Stroke its live layouts underneath, including uncommitted text. This leaves
+// the document, undo history and the saved annotation renderer untouched.
+void paintEditorOutline(QPainter& painter, const QTextEdit& editor)
+{
+    const auto* viewport = editor.viewport();
+    const QPoint origin = viewport->mapTo(editor.parentWidget(), QPoint());
+    const QPoint scroll(editor.horizontalScrollBar()->value(), editor.verticalScrollBar()->value());
+    const qreal radius = std::clamp(editor.font().pixelSize() / 12.0, 1.0, 4.0);
+    const QRectF bounds = QRectF(origin, viewport->size()).adjusted(-radius, -radius, radius, radius);
+    const QRectF dirty = bounds.intersected(painter.clipBoundingRect());
+    if (dirty.isEmpty()) return;
+
+    const QColor text = editor.palette().color(QPalette::Text);
+    const qreal brightness = 0.2126 * text.red() + 0.7152 * text.green() + 0.0722 * text.blue();
+    const QColor edge = brightness < 128 ? QColor(255, 255, 255, 203) : QColor(0, 0, 0, 196);
+    QTextLayout::FormatRange outline{};
+    outline.format.setForeground(Qt::transparent);
+    outline.format.setTextOutline(QPen(edge, 2 * radius, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    painter.setClipRect(bounds, Qt::IntersectClip);
+    painter.translate(origin - scroll);
+    // Work in document coordinates. A zoomed text box can be much larger
+    // than the viewer, so visit only the blocks intersecting the repaint.
+    const QRectF clip = dirty.translated(scroll - origin).adjusted(-radius, -radius, radius, radius);
+    const QPoint first(0, std::max(0, qFloor(clip.top()) - scroll.y()));
+    for (auto block = editor.cursorForPosition(first).block(); block.isValid(); block = block.next()) {
+        const auto* layout = block.layout();
+        if (layout->position().y() > clip.bottom()) break;
+        // block.length() includes a paragraph separator but excludes the IME draft.
+        outline.length = block.length() - 1 + int(layout->preeditAreaText().size());
+        if (outline.length > 0) layout->draw(&painter, {}, {outline}, clip);
+    }
+    painter.restore();
 }
 } // namespace
 
@@ -338,6 +379,7 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
         painter.drawText(rect().adjusted(10, 8, -10, -8), Qt::AlignTop | Qt::AlignRight,
                          tr("FLIPPED H"));
     }
+    if (m_textEditor && m_textEditor->isVisible()) paintEditorOutline(painter, *m_textEditor);
     // Leave at least as long for pen input as the last repaint took, so input
     // never queues up behind painting however heavy the brush.
     if (m_strokePaintTimer.isActive())
@@ -698,6 +740,7 @@ void ViewerWidget::setSelectedColor(const QColor& color)
     if (m_textEdit) {
         m_textEdit->item.color = item->color;
         applyTextEditStyle();
+        update(textEditFrame().toAlignedRect());
         emit annotationSelectionChanged();
     } else {
         emit annotationItemChanged(m_annotationFrame.frame, *item);

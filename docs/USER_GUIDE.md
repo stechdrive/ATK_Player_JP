@@ -254,6 +254,10 @@ and A/B comparison work as described in the README.
   eraser and select, with colour and size (`[` / `]`). Tracing paper (`T`),
   ghosts (`G`), Hold Drawings, Drag Markers and Flip Canvas (`H`) sit in the
   bottom bar; Flip Canvas is also on the drawing row.
+- **Text** shows a dark outline around light letters and a light outline
+  around dark letters as you type, including during IME composition.
+  Double-click a label with the select tool to edit it with the same outline.
+  Finished labels and exports keep their usual dark outline.
 - **Add a reference image** while drawing with `D`. Choose **Insert Image
   from File**, or copy a picture or one image file and press `Ctrl+V` over
   the viewer or click **Paste Image**. This centres the image in the visible

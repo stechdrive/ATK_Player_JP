@@ -7,12 +7,15 @@
 
 #include <QApplication>
 #include <QElapsedTimer>
+#include <QInputMethodEvent>
 #include <QPointingDevice>
 #include <QSignalSpy>
 #include <QTabletEvent>
 #include <QTest>
+#include <QTextBlock>
 #include <QTextDocument>
 #include <QTextEdit>
+#include <QTextLayout>
 
 #include <cmath>
 #include <memory>
@@ -137,6 +140,10 @@ private slots:
     void doublePressOnTextWithSelectEdits();
     void changingFrameFinishesText();
     void typedTextShowsAtItsFinalSize();
+    void editingTextOnMatchingBackground_data();
+    void editingTextOnMatchingBackground();
+    void preeditTextIsVisibleBeforeCommit();
+    void editingOutlineFollowsColorAndWrapping();
     void textBoxResizesAndMovesWhileTyping();
     void leavingAnnotateModeCancelsAStroke();
     void doubleClickDoesNotFitWhileAnnotating();
@@ -460,6 +467,19 @@ AnnotationItem textItem(quint64 id, const QString& text, float x = 0.3f, float y
     item.text = text;
     item.points = {{x, y, 1, 0, 0}};
     return item;
+}
+
+// Inspect the viewer and its editor together, inside the dashed frame. Text
+// on an identical background can only be seen if there is a contrasting edge.
+int contrastPixels(ViewerWidget& viewer, const QRect& area, const QColor& background)
+{
+    const QImage image = viewer.grab(area).toImage();
+    const int luminance = qGray(background.rgb());
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x)
+            if (std::abs(qGray(image.pixel(x, y)) - luminance) > 80) ++count;
+    return qRound(count / (image.devicePixelRatio() * image.devicePixelRatio()));
 }
 } // namespace
 
@@ -879,6 +899,141 @@ void TestAnnotationViewer::typedTextShowsAtItsFinalSize()
     QCOMPARE(drawn.count(), 1);
     QVERIFY(std::abs(drawn.at(0).at(1).value<AnnotationItem>().size - 0.05) < 1e-9);
     qApp->setStyleSheet(previousStyle);
+}
+
+void TestAnnotationViewer::editingTextOnMatchingBackground_data()
+{
+    QTest::addColumn<QColor>("color");
+    QTest::addColumn<bool>("existing");
+    QTest::newRow("white-on-white") << QColor(Qt::white) << false;
+    QTest::newRow("black-on-black") << QColor(20, 20, 20) << false;
+    QTest::newRow("edit-white") << QColor(Qt::white) << true;
+    QTest::newRow("edit-black") << QColor(20, 20, 20) << true;
+}
+
+void TestAnnotationViewer::editingTextOnMatchingBackground()
+{
+    QFETCH(QColor, color);
+    QFETCH(bool, existing);
+    Fixture f;
+    auto background = frame();
+    background.image.fill(color);
+    f.viewer.setFrame(background);
+    auto label = textItem(9, QStringLiteral("メモ ABC"), 0.2f, 0.25f);
+    label.color = color;
+    auto tool = f.viewer.annotationTool();
+    tool.tool = AnnotationTool::Text;
+    tool.sizePixels = 3;
+    tool.color = existing ? QColor(Qt::yellow) : color;
+    f.viewer.setAnnotationTool(tool);
+    f.viewer.setAnnotateMode(true);
+    QSignalSpy changed(&f.viewer, &ViewerWidget::annotationItemChanged);
+    QSignalSpy drawn(&f.viewer, &ViewerWidget::annotationItemDrawn);
+    if (existing) {
+        annotation::FrameAnnotation saved;
+        saved.frame = 12;
+        saved.items = {label};
+        f.viewer.setAnnotationFrame(saved);
+    }
+    const auto before = f.viewer.grab().toImage();
+    QTest::mouseClick(&f.viewer, Qt::LeftButton, {}, f.at(0.22, 0.3));
+    auto* editor = f.viewer.textEditor();
+    QVERIFY(editor);
+    if (!existing) editor->setPlainText(label.text);
+    QCOMPARE(editor->toPlainText(), label.text);
+    QVERIFY(contrastPixels(f.viewer, editor->geometry(), color) > 150);
+    if (existing) f.viewer.commitTextEdit();
+    else f.viewer.cancelTextEdit();
+    QCOMPARE(changed.size(), 0);
+    QCOMPARE(drawn.size(), 0);
+    QCOMPARE(f.viewer.grab().toImage(), before);
+}
+
+void TestAnnotationViewer::preeditTextIsVisibleBeforeCommit()
+{
+    Fixture f;
+    auto tool = f.viewer.annotationTool();
+    tool.tool = AnnotationTool::Text;
+    tool.color = Qt::black;
+    tool.sizePixels = 3;
+    f.viewer.setAnnotationTool(tool);
+    f.viewer.setAnnotateMode(true);
+    QSignalSpy drawn(&f.viewer, &ViewerWidget::annotationItemDrawn);
+    QTest::mouseClick(&f.viewer, Qt::LeftButton, {}, f.at(0.15, 0.2));
+    auto* editor = f.viewer.textEditor();
+    QVERIFY(editor);
+    const int initialWidth = editor->width();
+    const QString pending = QStringLiteral("口パクを遅らせる");
+    QTextCharFormat underline;
+    underline.setUnderlineStyle(QTextCharFormat::SingleUnderline);
+    QInputMethodEvent composition(pending, {
+        {QInputMethodEvent::TextFormat, 0, int(pending.size()), underline},
+        {QInputMethodEvent::Cursor, int(pending.size()), 1, {}}});
+    QApplication::sendEvent(editor, &composition);
+    QTRY_VERIFY(editor->width() > initialWidth * 2);
+    QVERIFY(editor->toPlainText().isEmpty());
+    const QRect area = editor->geometry();
+    QVERIFY(contrastPixels(f.viewer, area.adjusted(0, 0, -area.width() / 2, 0), Qt::black) > 150);
+    QVERIFY(contrastPixels(f.viewer, area.adjusted(area.width() / 2, 0, 0, 0), Qt::black) > 150);
+    QInputMethodEvent cancel;
+    QApplication::sendEvent(editor, &cancel);
+    QTRY_COMPARE(editor->width(), initialWidth);
+    QVERIFY(contrastPixels(f.viewer, area, Qt::black) < 150);
+    QCOMPARE(drawn.size(), 0);
+
+    QInputMethodEvent commit;
+    commit.setCommitString(pending);
+    QApplication::sendEvent(editor, &commit);
+    QCOMPARE(editor->toPlainText(), pending);
+    editor->undo();
+    QVERIFY(editor->toPlainText().isEmpty());
+    editor->redo();
+    QCOMPARE(editor->toPlainText(), pending);
+    QTest::keyClick(editor, Qt::Key_Return, Qt::ControlModifier);
+    QCOMPARE(drawn.size(), 1);
+    QCOMPARE(drawn.first().at(1).value<AnnotationItem>().text, pending);
+}
+
+void TestAnnotationViewer::editingOutlineFollowsColorAndWrapping()
+{
+    Fixture f;
+    auto label = textItem(8, QStringLiteral("テキストの再編集\n二行目"), 0.15f, 0.15f);
+    label.points.append({0.52f, 0.75f, 1, 0, 0});
+    label.color = Qt::white;
+    annotation::FrameAnnotation saved;
+    saved.frame = 12;
+    saved.items = {label};
+    f.viewer.setAnnotationFrame(saved);
+    useTool(f.viewer, AnnotationTool::Select);
+    f.viewer.setAnnotateMode(true);
+    QSignalSpy changed(&f.viewer, &ViewerWidget::annotationItemChanged);
+    QTest::mouseDClick(&f.viewer, Qt::LeftButton, {}, f.at(0.25, 0.25));
+    auto* editor = f.viewer.textEditor();
+    QVERIFY(editor);
+    const QRect area = editor->geometry();
+    f.viewer.setSelectedColor(Qt::black);
+    QCOMPARE(editor->geometry(), area);
+    const auto checkLines = [&] {
+        // A soft wrap and a hard return must both use the editor's line positions.
+        QVERIFY(editor->document()->firstBlock().layout()->lineCount() > 1);
+        for (auto block = editor->document()->begin(); block.isValid(); block = block.next()) {
+            const auto* layout = block.layout();
+            for (int i = 0; i < layout->lineCount(); ++i) {
+                const QRectF line = layout->lineAt(i).rect().translated(layout->position() + editor->pos());
+                QVERIFY(contrastPixels(f.viewer, line.toAlignedRect(), Qt::black) > 100);
+            }
+        }
+    };
+    checkLines();
+    f.viewer.zoomIn();
+    f.viewer.setFlipHorizontal(true);
+    QVERIFY(editor->width() > area.width());
+    checkLines();
+    QCOMPARE(changed.size(), 0);
+    f.viewer.commitTextEdit();
+    QCOMPARE(changed.size(), 1);
+    label.color = Qt::black;
+    QCOMPARE(changed.first().at(1).value<AnnotationItem>(), label);
 }
 
 void TestAnnotationViewer::textBoxResizesAndMovesWhileTyping()
