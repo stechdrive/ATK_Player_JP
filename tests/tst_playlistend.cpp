@@ -16,12 +16,15 @@
 #include <QUrl>
 #include "ui/ApplicationSettings.h"
 #include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QSignalSpy>
+#include <QStatusBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QToolButton>
 
 using atk::playback::PlayerState;
 
@@ -82,10 +85,14 @@ private slots:
     void playingJumpToReviewEndAdvances();
     void loopOnJumpToReviewEndWrapsCurrentSource();
     void finalAndSingleSourceStopAtEnd();
+    void playFromExactEndAdvances_data();
     void playFromExactEndAdvances();
     void pausedExactSeekDoesNotAdvance();
     void naturalPlaybackStillAdvancesAndStops();
-    void stopAfterEachClipStopsAndPlayMovesOn();
+    void stopAfterEachClipReplaysDisplayedClip();
+    void stopAfterEachClipReplaysRange_data();
+    void stopAfterEachClipReplaysRange();
+    void stopAfterEachClipResumesPausedPosition();
     void loopWholePlaylistWrapsToTheFirstClip();
     void loopButtonRemembersEachSidesChoice();
     void aboutDialogCreditsBothAuthors();
@@ -192,12 +199,25 @@ void TestPlaylistEnd::finalAndSingleSourceStopAtEnd()
     }
 }
 
+void TestPlaylistEnd::playFromExactEndAdvances_data()
+{
+    QTest::addColumn<bool>("loopPlaylist");
+    QTest::newRow("default") << false;
+    QTest::newRow("loop-playlist-with-stop-remembered") << true;
+}
+
 void TestPlaylistEnd::playFromExactEndAdvances()
 {
+    QFETCH(bool, loopPlaylist);
     QTemporaryDir directory;
     atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
     QVERIFY(window.openProjectFile(writeProject(directory, 2)));
     QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Ready, 10000);
+    if (loopPlaylist) {
+        command(window, "playback.stopAfterEachClip")->trigger();
+        command(window, "playback.loopPlaylist")->trigger();
+        QCOMPARE(window.playlistMode(), atk::ui::MainWindow::PlaylistMode::LoopPlaylist);
+    }
     command(window, "playback.lastFrame")->trigger();
     QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->currentFrame(),
                               window.playbackController()->metadata().effectiveFrameCount() - 1, 5000);
@@ -235,28 +255,116 @@ void TestPlaylistEnd::naturalPlaybackStillAdvancesAndStops()
     QCOMPARE(window.project()->activeIndex(), 2);
 }
 
-void TestPlaylistEnd::stopAfterEachClipStopsAndPlayMovesOn()
+void TestPlaylistEnd::stopAfterEachClipReplaysDisplayedClip()
 {
     using Mode = atk::ui::MainWindow::PlaylistMode;
     QTemporaryDir directory;
     atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
     QVERIFY(window.openProjectFile(writeProject(directory, 2)));
-    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Ready, 10000);
+    auto* player = window.playbackController();
+    auto* play = command(window, "playback.playPause");
+    play->setShortcut(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
     command(window, "playback.stopAfterEachClip")->trigger();
     QCOMPARE(window.playlistMode(), Mode::StopAfterClip);
     QVERIFY(!command(window, "playback.toggleLoop")->isChecked());
-    QVERIFY(!window.playbackController()->isLoopEnabled());
+    QVERIFY(!player->isLoopEnabled());
 
-    window.playbackController()->play();
-    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Playing, 5000);
+    player->play();
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Playing, 5000);
     command(window, "playback.lastFrame")->trigger();
-    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Ended, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ended, 5000);
+    QVERIFY(window.statusBar()->currentMessage().contains(play->shortcut().toString(QKeySequence::NativeText)));
     QTest::qWait(300);
     QCOMPARE(window.project()->activeIndex(), 0); // stopped on this clip
-    // Play at the end goes on to the next clip.
-    command(window, "playback.playPause")->trigger();
-    QTRY_COMPARE_WITH_TIMEOUT(window.project()->activeIndex(), 1, 10000);
-    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Playing, 10000);
+    QSignalSpy starts(player, &atk::playback::PlaybackController::requestStartPlayback);
+    QSignalSpy frames(player, &atk::playback::PlaybackController::frameChanged);
+    play->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Playing, 10000);
+    QCOMPARE(window.project()->activeIndex(), 0);
+    QCOMPARE(starts.size(), 1);
+    QCOMPARE(starts.first().first().toLongLong(), 0);
+    QVERIFY(sawFrame(frames, 0));
+}
+
+void TestPlaylistEnd::stopAfterEachClipReplaysRange_data()
+{
+    QTest::addColumn<bool>("middleClick");
+    QTest::addColumn<bool>("multiSelect");
+    QTest::newRow("space-other-row") << false << false;
+    QTest::newRow("space-multiple-rows") << false << true;
+    QTest::newRow("middle-click-multiple-rows") << true << true;
+}
+
+void TestPlaylistEnd::stopAfterEachClipReplaysRange()
+{
+    QFETCH(bool, middleClick);
+    QFETCH(bool, multiSelect);
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    constexpr qint64 in = 30, out = 78;
+    QVERIFY(window.openProjectFile(writeProject(directory, 3, -1, {in, out, true})));
+    auto* player = window.playbackController();
+    auto* list = window.findChild<QListWidget*>(QStringLiteral("PlaylistList"));
+    QVERIFY(list);
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    command(window, "playback.stopAfterEachClip")->trigger();
+    QSignalSpy changed(window.project(), &atk::project::Project::activeIndexChanged);
+
+    // Run into the out point naturally, with another playable source after it.
+    player->seekFrame(out - 3);
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, out - 3);
+    player->play();
+    QTRY_COMPARE(player->state(), PlayerState::Ended);
+    QCOMPARE(player->currentVideoFrame().frameIndex, out);
+    list->setFocus();
+    list->setCurrentRow(1, QItemSelectionModel::ClearAndSelect);
+    if (multiSelect) list->item(2)->setSelected(true);
+    QTRY_VERIFY(list->hasFocus());
+    QVERIFY(!list->item(0)->isSelected());
+    QSignalSpy starts(player, &atk::playback::PlaybackController::requestStartPlayback);
+    QSignalSpy frames(player, &atk::playback::PlaybackController::frameChanged);
+    if (middleClick)
+        QTest::mouseClick(window.viewerA(), Qt::MiddleButton);
+    else
+        QTest::keyClick(list, Qt::Key_Space);
+    QTRY_COMPARE(player->state(), PlayerState::Playing);
+    QCOMPARE(changed.size(), 0);
+    QCOMPARE(starts.size(), 1);
+    QCOMPARE(starts.first().first().toLongLong(), in);
+    QVERIFY(sawFrame(frames, in));
+    QVERIFY(list->item(1)->isSelected());
+    QCOMPARE(list->item(2)->isSelected(), multiSelect);
+}
+
+void TestPlaylistEnd::stopAfterEachClipResumesPausedPosition()
+{
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    constexpr qint64 in = 30, out = 78;
+    QVERIFY(window.openProjectFile(writeProject(directory, 2, -1, {in, out, true})));
+    auto* player = window.playbackController();
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("TransportPlayPauseButton"));
+    QVERIFY(button);
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    command(window, "playback.stopAfterEachClip")->trigger();
+    QSignalSpy starts(player, &atk::playback::PlaybackController::requestStartPlayback);
+    // A paused seek resumes in place, except at the exact out point.
+    for (const qint64 frame : {in + 9, out}) {
+        player->seekFrame(frame);
+        QTRY_COMPARE(player->currentVideoFrame().frameIndex, frame);
+        starts.clear();
+        QTest::mouseClick(button, Qt::LeftButton);
+        QTRY_COMPARE(player->state(), PlayerState::Playing);
+        QCOMPARE(starts.size(), 1);
+        QCOMPARE(starts.first().first().toLongLong(), frame == out ? in : frame);
+        QCOMPARE(window.project()->activeIndex(), 0);
+        player->pause();
+    }
 }
 
 void TestPlaylistEnd::loopWholePlaylistWrapsToTheFirstClip()

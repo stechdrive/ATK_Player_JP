@@ -3115,8 +3115,12 @@ Kept once the project is saved.</source>
             <translation>プレイリストの末尾</translation>
         </message>
         <message>
-            <source>End of clip (Space plays the next)</source>
-            <translation>クリップの末尾（Spaceで次を再生）</translation>
+            <source>End of playback range</source>
+            <translation>再生範囲の末尾です。</translation>
+        </message>
+        <message>
+            <source>End of playback range. Press %1 to replay it.</source>
+            <translation>再生範囲の末尾です。%1で同じ範囲をもう一度再生します。</translation>
         </message>
         <message>
             <source>Loading media...</source>

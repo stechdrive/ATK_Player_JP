@@ -180,9 +180,14 @@ What happens at the end of each clip is set with the arrow beside the
 | Choice | At the end of a clip |
 |---|---|
 | **Play Through Playlist** (default) | Goes on to the next clip; stops after the last |
-| **Stop After Each Clip** | Stops; `Space` plays the next clip |
+| **Stop After Each Clip** | Stops at the end of the range. Play restarts the displayed clip at its in point or, if none is set, its first frame. |
 | **Loop This Clip** | Plays the clip again |
 | **Loop Whole Playlist** | Goes on to the next clip; the last goes back to the first |
+
+In **Stop After Each Clip**, pressing `Space`, middle-clicking the video or
+clicking **Play** controls the displayed clip even if you select one or more
+other clips in the playlist. If you pause partway through, playback resumes
+where you paused. Double-click a different clip to play it.
 
 The **Loop** button itself (`L`) switches between your loop choice and your
 non-loop choice, and both choices are remembered.

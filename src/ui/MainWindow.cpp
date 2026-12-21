@@ -1307,9 +1307,10 @@ void MainWindow::onCommand(CommandId id, bool checked)
     switch (id) {
     // --- Transport: fully wired ------------------------------------------
     case CommandId::PlayPause:
-        // Play at the end of a clip goes on to the next one (in every mode:
-        // "stop after each clip" pauses between clips, Play moves on).
-        if (!isComparisonActive() && !m_playback->isPlaying() && !m_playback->isLoopEnabled()
+        // Stop After Each Clip keeps the displayed source. At the end of
+        // its range, PlaybackController::play() restarts at the in point.
+        if (m_playlistMode != PlaylistMode::StopAfterClip && !isComparisonActive()
+            && !m_playback->isPlaying() && !m_playback->isLoopEnabled()
             && m_project->activeIndex() >= 0
             && m_playback->currentFrame() == m_timeline->effectiveEndFrame()) {
             const int next = nextUsablePlaylistIndex(m_playlistMode == PlaylistMode::LoopPlaylist);
@@ -1968,7 +1969,11 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
             }
             statusBar()->showMessage(tr("End of playlist"), 2000);
         } else if (m_playlistMode == PlaylistMode::StopAfterClip) {
-            statusBar()->showMessage(tr("End of clip (Space plays the next)"), 3000);
+            const auto* play = m_commands->action(CommandId::PlayPause);
+            const QString key = play->shortcut().toString(QKeySequence::NativeText);
+            const QString message = key.isEmpty() ? tr("End of playback range")
+                : tr("End of playback range. Press %1 to replay it.").arg(key);
+            statusBar()->showMessage(message, 3000);
         } else {
             statusBar()->showMessage(tr("End of playlist"), 2000);
         }
@@ -2950,8 +2955,8 @@ void MainWindow::openPlaylistSelection(int index, bool play)
             return;
         }
         if (m_playback->hasMedia() && m_playback->state() != playback::PlayerState::Error) {
-            // play() resumes, or restarts at the in point at EOF. PlayPause
-            // would pause a playing clip or advance to the next one at EOF.
+            // Double-click always plays the requested clip. play() resumes
+            // or restarts at the in point regardless of playlist mode.
             if (play && !m_playback->isPlaying()) m_playback->play();
             return;
         }
