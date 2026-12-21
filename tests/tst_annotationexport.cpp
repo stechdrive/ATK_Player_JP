@@ -3,6 +3,7 @@
 #include "export/ExportJob.h"
 #include "export/ExportRenderer.h"
 #include "export/FFmpegExporter.h"
+#include "export/ReviewNotesPdf.h"
 #include "media/MediaDecoder.h"
 
 #include <QDir>
@@ -69,6 +70,22 @@ bool isGreen(const QImage& image)
     return c.red() == kMarker.red() && c.green() == kMarker.green() && c.blue() == kMarker.blue();
 }
 
+annotation::FrameAnnotation imageFrame()
+{
+    annotation::FrameAnnotation frame;
+    frame.frame = 10;
+    annotation::AnnotationItem item;
+    item.id = 1;
+    item.tool = annotation::AnnotationTool::Image;
+    item.points = {{0.1f, 0.1f}, {0.4f, 0.4f}};
+    item.rotation = 30;
+    QImage pixels(40, 40, QImage::Format_ARGB32);
+    pixels.fill(kMarker);
+    item.image = annotation::AnnotationImage::fromImage(pixels);
+    frame.items.append(item);
+    return frame;
+}
+
 QImage renderFrame(const exporter::ExportSpec& spec, qint64 frame)
 {
     exporter::ExportRenderer renderer;
@@ -98,6 +115,10 @@ class TestAnnotationExport : public QObject {
     Q_OBJECT
 private slots:
     void drawingsAppearOnlyOnTheirFrame();
+    void referenceImageFollowsBurnInAndHoldSettings();
+    void referenceImageExports_data();
+    void referenceImageExports();
+    void referenceImageCreatesNotesPage();
     void holdKeepsDrawingsUntilTheNextAnnotatedFrame();
     void notesBecomeACaption();
     void annotationsOffOrComparisonLeaveFramesClean();
@@ -107,6 +128,90 @@ private slots:
     void freezeSplicesSilenceIntoTheSound();
     void tracingPaperWashesExportedFrames();
 };
+
+void TestAnnotationExport::referenceImageFollowsBurnInAndHoldSettings()
+{
+    auto spec = specFor(0, 119);
+    spec.annotations.setFrame(imageFrame());
+    spec.burnIns.annotations = true;
+    spec.burnIns.annotationHoldFrames = 2;
+    QVERIFY(isGreen(renderFrame(spec, 10)));
+    QVERIFY(isGreen(renderFrame(spec, 12)));
+    QVERIFY(!isGreen(renderFrame(spec, 13)));
+    spec.burnIns.annotations = false;
+    QVERIFY(!isGreen(renderFrame(spec, 10)));
+}
+
+void TestAnnotationExport::referenceImageExports_data()
+{
+    QTest::addColumn<int>("kind");
+    QTest::newRow("png") << int(exporter::ExportKind::CurrentFrame);
+    QTest::newRow("sequence") << int(exporter::ExportKind::ImageSequence);
+    QTest::newRow("mp4") << int(exporter::ExportKind::ReviewVideo);
+}
+
+void TestAnnotationExport::referenceImageExports()
+{
+    QFETCH(int, kind);
+    const bool video = kind == int(exporter::ExportKind::ReviewVideo);
+    if (video && !exporter::FFmpegExporter::isSupported()) QSKIP("No permitted H.264 encoder available");
+    QTemporaryDir dir;
+    auto spec = specFor(10, 12);
+    spec.annotations.setFrame(imageFrame());
+    spec.burnIns.annotations = true;
+    spec.kind = exporter::ExportKind(kind);
+    spec.firstFrame = 10;
+    spec.lastFrame = spec.kind == exporter::ExportKind::CurrentFrame ? 10 : 12;
+    spec.imagePrefix = QStringLiteral("sample");
+    spec.outputPath = dir.filePath(video ? QStringLiteral("test.mp4") :
+        spec.kind == exporter::ExportKind::CurrentFrame ? QStringLiteral("sample.png") : QStringLiteral("frames"));
+    QVERIFY2(spec.validate().isEmpty(), qPrintable(spec.validate()));
+    exporter::ExportJob job(spec);
+    QSignalSpy completed(&job, &exporter::ExportJob::completed);
+    QSignalSpy failed(&job, &exporter::ExportJob::failed);
+    job.start();
+    QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
+    QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+    job.wait();
+    if (video) {
+        media::MediaDecoder decoder;
+        QString error;
+        QVERIFY2(decoder.open(spec.outputPath, &error), qPrintable(error));
+        media::VideoFrame first;
+        QVERIFY2(decoder.frameAtIndex(0, first, &error), qPrintable(error));
+        const auto c = first.image.pixelColor(first.image.width() / 4, first.image.height() / 4);
+        QVERIFY2(qAbs(c.red() - kMarker.red()) < 18 && qAbs(c.green() - kMarker.green()) < 18
+                 && qAbs(c.blue() - kMarker.blue()) < 18, qPrintable(c.name()));
+    } else if (spec.kind == exporter::ExportKind::CurrentFrame) {
+        QVERIFY(isGreen(QImage(spec.outputPath)));
+    } else {
+        const QDir out(spec.outputPath);
+        const auto files = out.entryList(QDir::Files, QDir::Name);
+        QCOMPARE(files.size(), 3);
+        QVERIFY(isGreen(QImage(out.filePath(files.first()))));
+        QVERIFY(!isGreen(QImage(out.filePath(files.last()))));
+    }
+}
+
+void TestAnnotationExport::referenceImageCreatesNotesPage()
+{
+    QTemporaryDir dir;
+    auto spec = specFor(0, 119);
+    spec.annotations.setFrame(imageFrame()); // no text or other drawings
+    exporter::ReviewNotesOptions options;
+    options.outputPath = dir.filePath(QStringLiteral("images.pdf"));
+    options.includeNoteText = false;
+    options.imageWidth = 320;
+    exporter::ReviewNotesJob job(spec, {}, options);
+    QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
+    QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
+    job.start();
+    QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
+    QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+    QCOMPARE(completed.first().at(1).toInt(), 1);
+    QString error;
+    QVERIFY2(exporter::ReviewNotesPdfWriter::verify(options.outputPath, &error), qPrintable(error));
+}
 
 void TestAnnotationExport::drawingsAppearOnlyOnTheirFrame()
 {

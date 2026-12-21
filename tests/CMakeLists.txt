@@ -72,6 +72,9 @@ set(ATK_UI_TEST_SOURCES
     tst_reviewworkflow.cpp
     tst_uipolish.cpp
 )
+if(TARGET Qt6::QMinimalIntegrationPlugin)
+    list(APPEND ATK_UI_TEST_SOURCES tst_playlistdrag.cpp)
+endif()
 
 foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TEST_SOURCES)
     get_filename_component(test_name "${test_source}" NAME_WE)
@@ -127,6 +130,8 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
        OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
        OR test_name STREQUAL "tst_comparison" OR test_name STREQUAL "tst_mediainformation"
        OR test_name STREQUAL "tst_export" OR test_name STREQUAL "tst_annotationproject"
+       OR test_name STREQUAL "tst_playlistpanel" OR test_name STREQUAL "tst_playlistdrag"
+       OR test_name STREQUAL "tst_viewertransform" OR test_name STREQUAL "tst_annotationviewer"
        OR test_name STREQUAL "tst_annotationworkflow")
         # This GUI-linked Windows test has no inherited console handle on the
         # hosted runner, so CTest cannot show Qt Test's assertion text. Keep a
@@ -173,6 +178,10 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
         )
     endif()
 endforeach()
+
+if(TARGET tst_playlistdrag)
+    set_tests_properties(tst_playlistdrag PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=minimal")
+endif()
 
 # The viewer again at 200% display scaling, as on a 4K pen display: painting on
 # a widget there mixes logical and device pixels, which 100% never shows.

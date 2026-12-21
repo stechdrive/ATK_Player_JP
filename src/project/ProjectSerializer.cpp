@@ -35,6 +35,8 @@ constexpr int kRotatedShapeVersion = 4;
 constexpr int kFootageMarkerVersion = 5;
 // Older readers would count through silent intervals and lose the outgoing cut.
 constexpr int kEdlMarkerVersion = 6;
+// A project with embedded images needs a reader that preserves their pixels.
+constexpr int kImageVersion = 7;
 /// Ids above this are refused on load, so allocating the next id can never
 /// wrap round to the reserved 0.
 constexpr quint64 kMaxAnnotationId = quint64(1) << 53;
@@ -243,6 +245,7 @@ QJsonObject annotationItemJson(const annotation::AnnotationItem& item)
     if (!item.text.isEmpty()) object.insert(QStringLiteral("text"), item.text);
     if (!item.brushId.isEmpty()) object.insert(QStringLiteral("brush"), item.brushId);
     if (item.rotation != 0.0) object.insert(QStringLiteral("rotation"), item.rotation);
+    if (!item.image.isNull()) object.insert(QStringLiteral("imageId"), item.image.id());
     return object;
 }
 
@@ -270,7 +273,24 @@ QJsonArray annotationsJson(const annotation::SourceAnnotations& annotations)
     return frames;
 }
 
-bool readAnnotationItem(const QJsonValue& value, annotation::AnnotationItem* out)
+bool readAnnotationImages(const QJsonValue& value, int version, annotation::AnnotationImages& images)
+{
+    if (version < kImageVersion) return value.isUndefined();
+    const auto data = value.toObject();
+    if (data.isEmpty() || data.size() > annotation::AnnotationImages::kMaxImages) return false;
+    for (auto it = data.constBegin(); it != data.constEnd(); ++it) {
+        const QString base64 = it.value().toString();
+        if (it.key().size() != 64 || base64.isEmpty()
+            || base64.size() > ((annotation::AnnotationImage::kMaxPngBytes + 2) / 3) * 4) return false;
+        const auto image = annotation::AnnotationImage::fromPng(
+            QByteArray::fromBase64(base64.toLatin1(), QByteArray::AbortOnBase64DecodingErrors));
+        if (image.id() != it.key() || !images.add(image)) return false;
+    }
+    return true;
+}
+
+bool readAnnotationItem(const QJsonValue& value, const annotation::AnnotationImages& images,
+                        annotation::AnnotationItem* out)
 {
     if (!value.isObject()) return false;
     const QJsonObject object = value.toObject();
@@ -280,6 +300,12 @@ bool readAnnotationItem(const QJsonValue& value, annotation::AnnotationItem* out
     if (!idOk || item.id == 0 || item.id > kMaxAnnotationId) return false;
     if (!annotation::toolFromName(object.value(QStringLiteral("tool")).toString(), &item.tool))
         return false;
+    if (item.tool == annotation::AnnotationTool::Image) {
+        item.image = images.find(object.value(QStringLiteral("imageId")).toString());
+        if (item.image.isNull()) return false;
+    } else if (object.contains(QStringLiteral("imageId"))) {
+        return false;
+    }
     item.color = QColor(object.value(QStringLiteral("color")).toString());
     if (!object.value(QStringLiteral("size")).isDouble()
         || !object.value(QStringLiteral("opacity")).isDouble())
@@ -325,7 +351,8 @@ bool readAnnotationItem(const QJsonValue& value, annotation::AnnotationItem* out
 
 /// Annotations are additive review state, like bookmarks. Malformed data
 /// rejects the project rather than silently dropping someone's drawings.
-bool readAnnotations(const QJsonValue& value, annotation::SourceAnnotations* out)
+bool readAnnotations(const QJsonValue& value, const annotation::AnnotationImages& images,
+                     annotation::SourceAnnotations* out)
 {
     if (value.isUndefined()) return true; // a project from before drawings
     // The writer never stores null: an explicit null is damage, not "none".
@@ -353,7 +380,7 @@ bool readAnnotations(const QJsonValue& value, annotation::SourceAnnotations* out
         frame.mediaTimeUs = mediaTime;
         for (const QJsonValue& itemValue : items) {
             annotation::AnnotationItem item;
-            if (!readAnnotationItem(itemValue, &item) || ids.contains(item.id)) return false;
+            if (!readAnnotationItem(itemValue, images, &item) || ids.contains(item.id)) return false;
             ids.insert(item.id);
             frame.items.append(std::move(item));
         }
@@ -456,7 +483,11 @@ static SerializerResult saveWithName(const Project& project, const QString& file
                 if (item.rotation != 0.0) return true;
         return false;
     });
-    const int version = hasEdlMarkers ? kEdlMarkerVersion
+    annotation::AnnotationImages images;
+    if (!project.collectAnnotationImages(images))
+        return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project contains invalid or oversized annotation images."));
+    const int version = !images.images().isEmpty() ? kImageVersion
+        : hasEdlMarkers        ? kEdlMarkerVersion
         : hasFootageMarkers    ? kFootageMarkerVersion
         : rotated              ? kRotatedShapeVersion
         : reviewed             ? kReviewVersion
@@ -466,6 +497,12 @@ static SerializerResult saveWithName(const Project& project, const QString& file
         {QStringLiteral("version"), version}, {QStringLiteral("name"), projectName},
         {QStringLiteral("currentSourceId"), project.currentSourceId().toString(QUuid::WithoutBraces)},
         {QStringLiteral("sources"), sources}};
+    if (!images.images().isEmpty()) {
+        QJsonObject data;
+        for (const auto& image : images.images())
+            data.insert(image.id(), QString::fromLatin1(image.png().toBase64()));
+        root.insert(QStringLiteral("annotationImages"), data);
+    }
     // Additive v1 field: where this project's exports are saved by default,
     // relative to the project file like the media when it sits beside it.
     if (!project.exportFolder().isEmpty())
@@ -529,12 +566,16 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
     if (!root.value(QStringLiteral("version")).isDouble())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
-    if (version < kVersion || version > kEdlMarkerVersion)
-        return SerializerResult::failure(version > kEdlMarkerVersion
+    if (version < kVersion || version > kImageVersion)
+        return SerializerResult::failure(version > kImageVersion
             ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
             : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project source list is invalid."));
+
+    annotation::AnnotationImages images;
+    if (!readAnnotationImages(root.value(QStringLiteral("annotationImages")), version, images))
+        return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project contains invalid or oversized annotation images."));
 
     // Embedded brush tips. A bad tip is skipped (its strokes fall back to a
     // round brush) rather than rejecting the whole project.
@@ -609,7 +650,7 @@ SerializerResult ProjectSerializer::load(Project& project, const QString& filePa
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid footage markers."));
         entry.status = clipStatusFromKey(review.value(QStringLiteral("status")).toString());
         entry.category = review.value(QStringLiteral("category")).toString().trimmed().left(200);
-        if (!readAnnotations(review.value(QStringLiteral("annotations")), &entry.annotations))
+        if (!readAnnotations(review.value(QStringLiteral("annotations")), images, &entry.annotations))
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid annotation data."));
         entries.append(std::move(entry));
     }

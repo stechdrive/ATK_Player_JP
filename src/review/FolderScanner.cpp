@@ -8,7 +8,6 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QHash>
-#include <QSet>
 
 #include <algorithm>
 
@@ -57,7 +56,7 @@ QVector<FoundClip> scanFolder(const QString& folder, bool includeSubfolders, con
 
     QDirIterator it(root.absolutePath(), QDir::Files | QDir::Readable | QDir::NoDotAndDotDot,
                     includeSubfolders ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags);
-    QSet<QString> sequencesSeen;
+    QStringList stills;
     while (it.hasNext()) {
         if (isCancelled && isCancelled()) return {};
         const QString path = it.next();
@@ -73,23 +72,36 @@ QVector<FoundClip> scanFolder(const QString& folder, bool includeSubfolders, con
         clip.displayName = info.fileName();
         clip.relativePath = relative;
         clip.modifiedMsUtc = info.lastModified().toMSecsSinceEpoch();
-        if (media::isStillImagePath(path)) {
-            if (const auto sequence = media::detectImageSequence(clip.path); sequence && sequence->length() > 1) {
-                if (sequencesSeen.contains(sequence->pattern)) continue; // one clip per sequence
-                sequencesSeen.insert(sequence->pattern);
-                clip.path = sequence->pattern;
-                clip.sequence = true;
-                clip.sequenceFirst = sequence->first;
-                clip.sequenceLast = sequence->last;
-                clip.displayName = media::sequenceDisplayName(sequence->pattern, sequence->first, sequence->last);
-                clip.relativePath = root.relativeFilePath(sequence->pattern);
-            }
-        }
+        if (media::isStillImagePath(path)) stills.append(clip.path);
         clips.append(std::move(clip));
     }
     std::sort(clips.begin(), clips.end(),
               [](const FoundClip& a, const FoundClip& b) { return naturalLess(a.relativePath, b.relativePath); });
-    return clips;
+    const auto sequences = media::indexImageSequences(stills);
+    if (sequences.isEmpty()) return clips;
+    QHash<QString, qsizetype> groupRows;
+    QVector<FoundClip> grouped;
+    for (auto& clip : clips) {
+        if (isCancelled && isCancelled()) return {};
+        const auto sequence = sequences.constFind(clip.path);
+        if (sequence != sequences.cend()) {
+            const auto row = groupRows.constFind(sequence->pattern);
+            if (row != groupRows.cend()) {
+                grouped[*row].sequenceFiles.append(clip.path);
+                continue;
+            }
+            groupRows.insert(sequence->pattern, grouped.size());
+            clip.sequenceFiles.append(clip.path);
+            clip.path = sequence->pattern;
+            clip.sequence = true;
+            clip.sequenceFirst = sequence->first;
+            clip.sequenceLast = sequence->last;
+            clip.displayName = media::sequenceDisplayName(clip.path, sequence->first, sequence->last);
+            clip.relativePath = root.relativeFilePath(clip.path);
+        }
+        grouped.append(std::move(clip));
+    }
+    return grouped;
 }
 
 } // namespace atk::review

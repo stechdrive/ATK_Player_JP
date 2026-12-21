@@ -5,6 +5,7 @@
 #include "annotation/AnnotationTransform.h"
 #include "annotation/AnnotationTypes.h"
 #include "media/VideoFrame.h"
+#include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
 #include "ui/FootageOverlay.h"
 
@@ -171,6 +172,7 @@ public:
     QPointF normalizedToWidget(const QPointF& normalized) const;
 
     bool isDrawing() const { return m_stroke.has_value(); }
+    bool isPanning() const { return m_pan.active(); }
     /// The in-progress item, for tests and the live preview.
     std::optional<annotation::AnnotationItem> strokePreview() const;
 
@@ -181,6 +183,8 @@ public:
     /// item; the selection is then unchanged.
     bool selectItem(quint64 id);
     void clearSelection();
+    std::optional<annotation::AnnotationItem> selectedImage() const;
+    void setSelectedImageOpacity(int percent);
 
     /// Free transform of the selection. Handle ids are those of
     /// annotation::TransformHandle; kNoHandle when `widgetPosition` is on none.
@@ -200,6 +204,9 @@ signals:
     void zoomChanged(qreal percent, bool fitMode);
     void activated();
     void footageOffsetRequested();
+    void playPauseRequested();
+    void videoFullScreenRequested();
+    void annotationSelectionChanged();
 
     /// A stroke, shape or text anchor was completed on `frameIndex` (the
     /// zero-based index of the frame displayed when the stroke started).
@@ -218,6 +225,7 @@ signals:
     void annotationItemDeleteRequested(qint64 frameIndex, quint64 itemId);
 
 protected:
+    bool event(QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
@@ -236,6 +244,7 @@ private:
     QSizeF displaySourceSize() const;
     void syncTransformSource(bool resetToFit = false);
     void notifyNavigationChanged();
+    void panBy(const QPointF& delta);
     void paintEmptyState(QPainter& painter);
     void paintMessage(QPainter& painter, const QString& headline, const QString& detail);
 
@@ -267,6 +276,7 @@ private:
     void cancelStroke();
     quint64 itemAt(const QPointF& widgetPosition, bool textOnly) const;
     std::optional<annotation::AnnotationItem> findItem(quint64 id) const;
+    void setSelectionId(quint64 id);
     std::optional<annotation::AnnotationItem> movePreview() const;
     /// Picture space: the on-screen picture, unflipped, origin at its top-left
     /// and one unit per widget pixel -- the space free transform works in.
@@ -323,8 +333,7 @@ private:
     media::FrameRate m_footageRate;
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;
-    bool m_middlePanning = false;
-    QPointF m_lastPanPosition;
+    ViewerPanGesture m_pan;
     QString m_placeholderText;
     QString m_placeholderSubtext;
     QString m_cornerLabel;

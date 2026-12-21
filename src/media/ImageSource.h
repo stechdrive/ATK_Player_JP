@@ -2,6 +2,7 @@
 
 #include "media/MediaMetadata.h"
 
+#include <QHash>
 #include <QMetaType>
 #include <QString>
 #include <QStringList>
@@ -104,6 +105,10 @@ struct ImageSequence {
 /// file has no frame number or has no numbered neighbours, so a lone numbered
 /// still is never mistaken for a sequence.
 std::optional<ImageSequence> detectImageSequence(const QString& filePath);
+
+/// As above for a complete folder listing. Only consider files supplied by
+/// the scanner, without asking the filesystem for every frame's neighbours.
+QHash<QString, ImageSequence> indexImageSequences(const QStringList& files);
 
 /// The file for `frameNumber` of `pattern` ("shot.%04d.exr", 7 -> "shot.0007.exr").
 /// Returns an empty string when `pattern` has no frame token.

@@ -4,14 +4,17 @@
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
 #include "ui/ApplicationSettings.h"
+#include "ui/ComparisonCompositeWidget.h"
 #include "ui/MainWindow.h"
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
 #include "ui/ViewerWidget.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -43,6 +46,14 @@ QAction* command(atk::ui::MainWindow& window, const char* key)
     return window.findChild<QAction*>(QString::fromLatin1(key));
 }
 
+void doubleClickPicture(QWidget* surface, QPoint at = {})
+{
+    if (at.isNull()) at = surface->rect().center();
+    QTest::mouseClick(surface, Qt::LeftButton, {}, at);
+    QTest::mouseDClick(surface, Qt::LeftButton, {}, at);
+    QTest::mouseRelease(surface, Qt::LeftButton, {}, at);
+}
+
 } // namespace
 
 class TestVideoFullscreen : public QObject {
@@ -52,6 +63,7 @@ private slots:
     void commandDefinitionAndNoMediaState();
     void enterExitPreservesPausedStateFrameSourceAndTransform();
     void shortcutAndEscapeSynchronizeAction();
+    void mouseControlsSurviveFullscreenAndComparison();
     void playingPlaylistTransitionRemainsFullscreen();
     void loopAndLayoutRemainUnchanged();
     void shutdownWhileFullscreenIsSafe();
@@ -157,6 +169,93 @@ void TestVideoFullscreen::playingPlaylistTransitionRemainsFullscreen()
     QTRY_COMPARE_WITH_TIMEOUT(window.project()->activeIndex(), 1, 10000);
     QTRY_VERIFY(window.isVideoFullScreen());
     QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Playing, 10000);
+}
+
+void TestVideoFullscreen::mouseControlsSurviveFullscreenAndComparison()
+{
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto* viewer = window.viewerA();
+    auto* player = window.playbackController();
+    auto* toggle = command(window, "view.toggleVideoFullScreen");
+    QSignalSpy transport(command(window, "playback.playPause"), &QAction::triggered);
+    doubleClickPicture(viewer);
+    QTest::mouseClick(viewer, Qt::MiddleButton);
+    QVERIFY(!window.isVideoFullScreen());
+    QCOMPARE(transport.size(), 0);
+    QVERIFY(window.openProjectFile(writeProject(directory, 2)));
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() >= 0, 10000);
+    viewer->zoomIn();
+    const auto transform = viewer->transform();
+    const auto frame = viewer->displayedFrameIndex();
+    doubleClickPicture(viewer);
+    QTRY_VERIFY(window.isVideoFullScreen());
+    QVERIFY(toggle->isChecked());
+    QCOMPARE(viewer->displayedFrameIndex(), frame);
+    QCOMPARE(transport.size(), 0);
+    QTest::mouseClick(viewer, Qt::MiddleButton);
+    QTRY_VERIFY(player->isPlaying());
+    doubleClickPicture(viewer);
+    QTRY_VERIFY(!window.isVideoFullScreen());
+    QVERIFY(player->isPlaying());
+    QVERIFY(!toggle->isChecked());
+    QCOMPARE(viewer->transform().scale(), transform.scale());
+    QCOMPARE(transport.size(), 1);
+    QTest::mouseClick(viewer, Qt::MiddleButton);
+    QCOMPARE(player->state(), PlayerState::Paused);
+    QCOMPARE(transport.size(), 2);
+    command(window, "view.zoomFit")->trigger();
+    QVERIFY(viewer->transform().isFit());
+
+    // A drag on a fitted image cannot shift the picture, but it still
+    // must not start playback. Drawing mode owns both mouse gestures.
+    const QPoint center = viewer->rect().center();
+    const QPoint edge = center + QPoint(QApplication::startDragDistance() + 4, 0);
+    QTest::mousePress(viewer, Qt::MiddleButton, {}, center);
+    QTest::mouseMove(viewer, edge);
+    QTest::mouseRelease(viewer, Qt::MiddleButton, {}, center);
+    command(window, "draw.annotateMode")->trigger();
+    QVERIFY(viewer->annotateMode());
+    QTest::mouseClick(viewer, Qt::MiddleButton);
+    doubleClickPicture(viewer);
+    QCOMPARE(transport.size(), 2);
+    QVERIFY(!window.isVideoFullScreen());
+    QCOMPARE(player->state(), PlayerState::Paused);
+    command(window, "draw.annotateMode")->trigger();
+    QVERIFY(!viewer->annotateMode());
+
+    command(window, "view.toggleComparison")->trigger();
+    QTRY_VERIFY(window.isComparisonActive());
+    auto* b = window.viewerB();
+    QTRY_VERIFY_WITH_TIMEOUT(b->displayedFrameIndex() >= 0, 10000);
+    doubleClickPicture(b);
+    QTRY_VERIFY(window.isVideoFullScreen());
+    QTest::mouseClick(b, Qt::MiddleButton);
+    QTRY_VERIFY(player->isPlaying());
+    QTest::mouseClick(viewer, Qt::MiddleButton);
+    QCOMPARE(player->state(), PlayerState::Paused);
+    doubleClickPicture(viewer);
+    QTRY_VERIFY(!window.isVideoFullScreen());
+    QCOMPARE(transport.size(), 4);
+
+    command(window, "view.compareWipe")->trigger();
+    auto* composite = window.comparisonComposite();
+    QTRY_VERIFY(composite->isVisible());
+    const int split = composite->wipePosition();
+    doubleClickPicture(composite, QPoint(composite->width() / 3, composite->height() / 2));
+    QTRY_VERIFY(window.isVideoFullScreen());
+    QCOMPARE(composite->wipePosition(), split);
+    QCOMPARE(window.compareSession()->wipePosition(), split);
+    QTest::mouseClick(composite, Qt::MiddleButton);
+    QTRY_VERIFY(player->isPlaying());
+    QTest::mouseClick(composite, Qt::MiddleButton);
+    QCOMPARE(player->state(), PlayerState::Paused);
+    doubleClickPicture(composite);
+    QTRY_VERIFY(!window.isVideoFullScreen());
+    QCOMPARE(transport.size(), 6);
+    QVERIFY(window.isComparisonActive());
 }
 
 void TestVideoFullscreen::loopAndLayoutRemainUnchanged()

@@ -342,7 +342,8 @@ annotation::AnnotationToolSettings ApplicationSettings::annotationTool() const
 {
     annotation::AnnotationToolSettings result;
     annotation::AnnotationTool tool;
-    if (annotation::toolFromName(m_settings->value(QString::fromLatin1(kDrawTool)).toString(), &tool))
+    if (annotation::toolFromName(m_settings->value(QString::fromLatin1(kDrawTool)).toString(), &tool)
+        && tool != annotation::AnnotationTool::Image)
         result.tool = tool;
     const QColor color(m_settings->value(QString::fromLatin1(kDrawColor)).toString());
     if (color.isValid()) result.color = color;

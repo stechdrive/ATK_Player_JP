@@ -169,17 +169,22 @@ bool Project::isValidIndex(int index) const
 
 int Project::addSource(std::shared_ptr<media::MediaSource> source)
 {
-    if (!source) {
-        return -1;
+    return addSources({std::move(source)});
+}
+
+int Project::addSources(const QVector<std::shared_ptr<media::MediaSource>>& sources)
+{
+    const int index = int(m_entries.size());
+    for (const auto& source : sources) {
+        if (!source) continue;
+        SourceEntry entry;
+        entry.displayName = source->displayName();
+        entry.source = source;
+        if (source->isProbed()) entry.availability = SourceAvailability::Ready;
+        m_entries.push_back(std::move(entry));
     }
-
-    SourceEntry entry;
-    entry.displayName = source->displayName();
-    entry.source = std::move(source);
-    m_entries.push_back(std::move(entry));
-
-    const int index = static_cast<int>(m_entries.size()) - 1;
-    qCInfo(log::project) << "Added source at playlist index" << index;
+    if (m_entries.size() == index) return -1;
+    qCInfo(log::project) << "Added" << m_entries.size() - index << "sources at playlist index" << index;
 
     emit entriesChanged();
     setModified(true);
@@ -192,20 +197,19 @@ int Project::addSource(std::shared_ptr<media::MediaSource> source)
 
 void Project::removeSourceAt(int index)
 {
-    if (!isValidIndex(index)) {
-        return;
-    }
+    if (isValidIndex(index)) removeSources({m_entries.at(index).id});
+}
 
-    m_entries.remove(index);
-
-    // Shift the indices that pointed past the removed entry.
-    auto adjust = [index](int& stored) {
-        if (stored == index)      stored = -1;
-        else if (stored > index)  --stored;
-    };
-    adjust(m_activeIndex);
-    adjust(m_compareA);
-    adjust(m_compareB);
+void Project::removeSources(const QSet<QUuid>& ids)
+{
+    if (ids.isEmpty()) return;
+    const QUuid active = currentSourceId();
+    const QUuid a = isValidIndex(m_compareA) ? m_entries.at(m_compareA).id : QUuid{};
+    const QUuid b = isValidIndex(m_compareB) ? m_entries.at(m_compareB).id : QUuid{};
+    if (!m_entries.removeIf([&ids](const SourceEntry& entry) { return ids.contains(entry.id); })) return;
+    m_activeIndex = indexForId(active);
+    m_compareA = indexForId(a);
+    m_compareB = indexForId(b);
 
     emit entriesChanged();
     emit activeIndexChanged(m_activeIndex);
@@ -329,6 +333,16 @@ bool Project::replaceFootageMarkers(const QUuid& id, const timeline::FootageMark
     m_entries[index].footageMarkers = after;
     setModified(true);
     emit footageMarkersChanged(id);
+    return true;
+}
+
+bool Project::collectAnnotationImages(annotation::AnnotationImages& images) const
+{
+    for (const auto& entry : m_entries)
+        for (const auto& frame : entry.annotations.frames())
+            for (const auto& item : frame.items)
+                if (item.tool == annotation::AnnotationTool::Image
+                    && (!annotation::isValidItem(item) || !images.add(item.image))) return false;
     return true;
 }
 

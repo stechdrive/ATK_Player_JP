@@ -2,9 +2,11 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QMap>
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <limits>
 
 namespace atk::media {
 namespace {
@@ -178,6 +180,70 @@ std::optional<ImageSequence> detectImageSequence(const QString& filePath)
     sequence.presentCount = frames.size();
     if (sequence.length() > ImageSourceOptions::kMaximumSequenceFrames) return std::nullopt;
     return sequence;
+}
+
+QHash<QString, ImageSequence> indexImageSequences(const QStringList& files)
+{
+    struct Member { QString path; qint64 number; int width; };
+    struct Family {
+        QString prefix, suffix;
+        QVector<Member> files;
+        QMap<int, ImageSequence> sequences;
+    };
+    QHash<QString, Family> families;
+    for (const auto& path : files) {
+        const QFileInfo info(path);
+        const auto name = splitNumberedName(info.fileName());
+        if (!name || !isStillImagePath(path)) continue;
+        bool ok = false;
+        const qint64 number = name->digits.toLongLong(&ok);
+        if (!ok || number == std::numeric_limits<qint64>::max()) continue;
+        const auto key = info.absoluteDir().filePath(name->prefix + QStringLiteral("%d") + name->suffix);
+        auto& family = families[key.toCaseFolded()];
+        if (family.files.isEmpty()) {
+            // Preserve the original path's spelling and the drive-root separator.
+            family.prefix = key.left(key.size() - name->suffix.size() - 2);
+            family.suffix = name->suffix;
+            family.sequences.insert(0, {}); // unpadded numbers
+        }
+        const int width = int(name->digits.size());
+        if (width > 1 && name->digits.startsWith(QLatin1Char('0'))) family.sequences.insert(width, {});
+        family.files.append({path, number, width});
+    }
+
+    QHash<QString, ImageSequence> result;
+    for (auto& family : families) {
+        // A counter can grow beyond its padding (08, 09, 10, ..., 100).
+        // Assign each physical file to just one compatible pattern. For a
+        // uniform unpadded run keep the fixed-width pattern used by Open File.
+        int plainWidth = -1;
+        for (auto& file : family.files) {
+            auto it = family.sequences.upperBound(file.width);
+            --it; // width 0 is always present
+            if (it.key() == 0) {
+                if (plainWidth < 0) plainWidth = file.width;
+                else if (plainWidth != file.width) plainWidth = 0;
+            }
+            file.width = it.key();
+            auto& seq = it.value();
+            if (seq.presentCount == 0) seq.first = file.number;
+            seq.first = std::min<int64_t>(seq.first, file.number);
+            seq.last = std::max<int64_t>(seq.last, file.number);
+            ++seq.presentCount;
+        }
+        for (auto it = family.sequences.begin(); it != family.sequences.end(); ++it) {
+            const int width = it.key() ? it.key() : plainWidth;
+            const auto token = width > 0 ? QStringLiteral("%0") + QString::number(width) + QLatin1Char('d')
+                                         : QStringLiteral("%d");
+            it->pattern = family.prefix + token + family.suffix;
+        }
+        for (const auto& file : family.files) {
+            const auto& seq = family.sequences.constFind(file.width).value();
+            if (seq.isValid() && seq.length() <= ImageSourceOptions::kMaximumSequenceFrames)
+                result.insert(file.path, seq);
+        }
+    }
+    return result;
 }
 
 QString sequenceFramePath(const QString& pattern, int64_t frameNumber)

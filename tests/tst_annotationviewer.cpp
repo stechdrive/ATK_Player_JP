@@ -115,6 +115,7 @@ private slots:
     void tabletPressureIsRecordedAndEventsAreAccepted();
     void stylusEraserEndErasesInsteadOfDrawing();
     void barrelButtonsFallThroughToMouseHandling();
+    void drawingAndPanNeverTriggerTransport();
     void fastEraserDragCannotJumpALine();
     void wholeStrokeModeRemovesTouchedStrokes();
     void eraserHasItsOwnSize();
@@ -329,6 +330,49 @@ void TestAnnotationViewer::barrelButtonsFallThroughToMouseHandling()
     QVERIFY(!sendTablet(&f.viewer, pen.get(), QEvent::TabletPress, f.at(0.5, 0.5), 0.5, Qt::MiddleButton));
     QVERIFY(!sendTablet(&f.viewer, pen.get(), QEvent::TabletPress, f.at(0.5, 0.5), 0.5, Qt::RightButton));
     QVERIFY(!f.viewer.isDrawing());
+}
+
+void TestAnnotationViewer::drawingAndPanNeverTriggerTransport()
+{
+    Fixture f;
+    auto* viewer = &f.viewer;
+    viewer->zoomToPercent(400 * viewer->devicePixelRatioF());
+    const QPoint at = f.at(0.5, 0.5);
+    QSignalSpy play(viewer, &ViewerWidget::playPauseRequested);
+    QSignalSpy fullScreen(viewer, &ViewerWidget::videoFullScreenRequested);
+    QSignalSpy drawn(viewer, &ViewerWidget::annotationItemDrawn);
+    QTest::mousePress(viewer, Qt::MiddleButton, {}, at);
+    viewer->setAnnotateMode(true);
+    QTest::mouseRelease(viewer, Qt::MiddleButton, {}, at);
+    QTest::mouseClick(viewer, Qt::MiddleButton, {}, at);
+    auto pen = makeStylus(QPointingDevice::PointerType::Pen);
+    QVERIFY(sendTablet(viewer, pen.get(), QEvent::TabletPress, at, 0.6));
+    QTest::mouseClick(viewer, Qt::MiddleButton, {}, at);
+    QVERIFY(viewer->isDrawing());
+    QVERIFY(sendTablet(viewer, pen.get(), QEvent::TabletMove, at + QPoint(15, 0), 0.7));
+    QVERIFY(sendTablet(viewer, pen.get(), QEvent::TabletRelease, at + QPoint(15, 0), 0.0));
+    QCOMPARE(drawn.size(), 1);
+    const QPointF pan = viewer->transform().pan();
+    QTest::mousePress(viewer, Qt::MiddleButton, {}, at);
+    QTest::mouseMove(viewer, at + QPoint(25, 0));
+    QTest::mouseRelease(viewer, Qt::MiddleButton, {}, at + QPoint(25, 0));
+    QCOMPARE(viewer->transform().pan(), pan + QPointF(25, 0));
+    QCOMPARE(drawn.size(), 1);
+    QTest::mouseDClick(viewer, Qt::LeftButton, {}, at);
+    QTest::mouseRelease(viewer, Qt::LeftButton, {}, at);
+    QCOMPARE(drawn.size(), 2);
+    viewer->setAnnotateMode(false);
+    // A barrel click delivered as a mouse event is not a playback command.
+    for (auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+        QMouseEvent mouse(type, at, viewer->mapToGlobal(at), Qt::MiddleButton,
+                          type == QEvent::MouseButtonPress ? Qt::MiddleButton : Qt::NoButton,
+                          Qt::NoModifier, pen.get());
+        QApplication::sendEvent(viewer, &mouse);
+    }
+    QCOMPARE(fullScreen.size(), 0);
+    QCOMPARE(play.size(), 0);
+    QTest::mouseClick(viewer, Qt::MiddleButton, {}, at);
+    QCOMPARE(play.size(), 1);
 }
 
 void TestAnnotationViewer::flippedViewStoresUnflippedCoordinates()
@@ -849,7 +893,10 @@ void TestAnnotationViewer::doubleClickDoesNotFitWhileAnnotating()
     f.viewer.zoomIn();
     QVERIFY(!f.viewer.transform().isFit());
     f.viewer.setAnnotateMode(true);
+    QSignalSpy fullScreen(&f.viewer, &ViewerWidget::videoFullScreenRequested);
     QTest::mouseDClick(&f.viewer, Qt::LeftButton, {}, f.at(0.5, 0.5));
+    QTest::mouseRelease(&f.viewer, Qt::LeftButton, {}, f.at(0.5, 0.5));
+    QCOMPARE(fullScreen.size(), 0);
     QVERIFY(!f.viewer.transform().isFit());
 }
 

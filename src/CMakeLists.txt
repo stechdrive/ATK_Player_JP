@@ -42,6 +42,7 @@ set(ATK_CORE_SOURCES
     playback/PlaybackController.cpp
     playback/ComparisonCompositor.cpp
 
+    annotation/AnnotationImage.cpp
     annotation/AnnotationTypes.cpp
     annotation/AnnotationTransform.cpp
     annotation/AnnotationGhosting.cpp
@@ -69,6 +70,7 @@ set(ATK_CORE_SOURCES
     review/BatchRename.cpp
     review/CompoundFile.cpp
     review/FolderScanner.cpp
+    review/PlaylistImport.cpp
     review/ReviewLibrary.cpp
     review/Roster.cpp
     review/RosterMatcher.cpp
@@ -124,6 +126,7 @@ set(ATK_CORE_HEADERS
     playback/PlaybackController.h
     playback/ComparisonCompositor.h
 
+    annotation/AnnotationImage.h
     annotation/AnnotationTypes.h
     annotation/AnnotationTransform.h
     annotation/AnnotationGhosting.h
@@ -150,6 +153,7 @@ set(ATK_CORE_HEADERS
     review/BatchRename.h
     review/CompoundFile.h
     review/FolderScanner.h
+    review/PlaylistImport.h
     review/ReviewLibrary.h
     review/Roster.h
     review/RosterMatcher.h

@@ -38,6 +38,7 @@ private slots:
     void naturalOrderPutsTwoBeforeTen();
     void scanFindsClipsInNaturalOrder();
     void scanGroupsImageSequencesAndSkipsHiddenFiles();
+    void scanGroupsCountersAcrossChangesInWidth();
     void scanCanIncludeSubfoldersAndBeCancelled();
 };
 
@@ -168,6 +169,25 @@ void TestReviewLibrary::scanGroupsImageSequencesAndSkipsHiddenFiles()
                         [](const FoundClip& c) { return c.relativePath == QStringLiteral("ref.0007.png") && !c.sequence; }));
     for (const FoundClip& clip : clips) QVERIFY(!clip.relativePath.contains(QStringLiteral("hidden")));
     for (const FoundClip& clip : clips) QVERIFY(!clip.relativePath.contains(QStringLiteral("inside")));
+}
+
+void TestReviewLibrary::scanGroupsCountersAcrossChangesInWidth()
+{
+    QTemporaryDir dir;
+    for (const auto* name : {"A.08.png", "A.09.png", "A.10.png", "A.100.png",
+                             "B.9.png", "B.10.png", "B.100.png", "ref/001.png", "ref/002.png",
+                             "ref/A.0010.png", "ref/A.0011.png"})
+        touch(dir.filePath(QString::fromLatin1(name)));
+    const auto clips = scanFolder(dir.path(), true);
+    QCOMPARE(clips.size(), 4);
+    QCOMPARE(clips[0].relativePath, QStringLiteral("A.%02d.png"));
+    QCOMPARE(clips[0].sequenceFirst, 8);
+    QCOMPARE(clips[0].sequenceLast, 100);
+    QCOMPARE(clips[0].sequenceFiles.size(), 4);
+    QCOMPARE(clips[1].relativePath, QStringLiteral("B.%d.png"));
+    QCOMPARE(clips[1].sequenceFiles.size(), 3);
+    QCOMPARE(clips[2].relativePath, QStringLiteral("ref/%03d.png"));
+    QCOMPARE(clips[3].relativePath, QStringLiteral("ref/A.%04d.png"));
 }
 
 void TestReviewLibrary::scanCanIncludeSubfoldersAndBeCancelled()

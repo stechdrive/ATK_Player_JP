@@ -366,9 +366,11 @@ sensible centre focus in Custom mode.
 
 Wheel zoom is multiplicative (1.1 per standard wheel notch), bounded from 5%
 to 800%, and keeps the source point under the cursor fixed where edge clamping
-allows. Double-clicking the viewer invokes Viewer Fit. `Ctrl+0` and `Ctrl+1`
-remain the registry-backed Viewer Fit and Viewer 100% commands; `F` remains
-exclusively Timeline Fit Entire Clip. Painting uses smooth minification through
+allows. A middle click requests Play / Pause on release. Crossing the platform
+drag distance commits to panning for the rest of the gesture. Double-clicking
+the viewer requests Video Full Screen, with drawing tools and the footage
+counter taking priority. `Ctrl+0` and `Ctrl+1` remain the registry-backed Viewer
+Fit and Viewer 100% commands. Painting uses smooth minification through
 100% and pixel-oriented sampling above 100%.
 
 Flip Horizontal (`view.flipHorizontal`, `H`) is a paint-time mirror about
@@ -526,8 +528,8 @@ Range Bookmarks (including stable IDs, notes and palette colours) and its active
 inclusive review range. `Project` owns order, current source, file path and dirty
 state; playback position and viewer repaint do not dirty it.
 
-`ProjectSerializer` reads and atomically writes human-readable UTF-8 `.atkproj`
-v1 JSON. It validates the `ATKProject` format marker and version before replacing
+`ProjectSerializer` reads and atomically writes UTF-8 `.atkproj` JSON.
+It validates the `ATKProject` format marker and version before replacing
 the live model, ignores unknown fields, and rejects malformed required data.
 Media below the project directory is stored relatively and resolved from the
 project location. Missing files remain as marked playlist entries so other clips
@@ -536,6 +538,15 @@ object (hold frames and rational rate). It is additive within v1. A missing
 object takes the current preference, and a malformed one rejects the file. Current frame is deliberately not persisted; source
 activation starts from its review-range start. Viewer transforms reset to Fit.
 
+Projects use the lowest version that represents the review. Pasted images
+require v7. The `annotationImages` object maps content IDs to embedded PNGs.
+Each image item stores its ID, two normalised corners, rotation and opacity.
+Unchanged images share immutable pixels across copies, undo and export.
+The renderer clips to the source picture. The eraser skips pasted images.
+The clipboard is read on the GUI thread. A window-owned worker converts the
+pixels and strips metadata. A changed frame, tool, clipboard or project
+invalidates a pending paste before it can modify the annotations.
+
 Source availability is explicit runtime state: `Unknown`, `Probing`, `Ready`,
 `Missing`, or `Error`. These states and probed metadata are derived from the
 filesystem/media and are deliberately neither serialized nor project-dirtying,
@@ -543,6 +554,13 @@ so existing v1 files remain fully compatible. A dedicated `PlaylistProbeWorker`
 owns short-lived `MediaDecoder` instances on one background thread. It opens
 containers only for stream metadata; it never decodes frames, fills the playback
 cache, creates waveform work, or touches audio output.
+
+Folder drops queue a separate import task on the same thread. The scanner
+indexes numbered names in a single folder listing, then the user can choose
+sequences or stills once for the drop. The import task checks each candidate
+with a private decoder and reads its first picture. The GUI appends accepted
+sources together, preserving the active clip and selection. Cancellation or
+project replacement invalidates pending results.
 
 Every probe result carries the source UUID, exact path and a monotonically
 increasing request token. The project accepts it only when all three still match.

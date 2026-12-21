@@ -390,8 +390,14 @@ bool AnnotationStore::eraseDiscs(int64_t frame, const QVector<QPointF>& centers,
     if (!changed) return false;
     // A split can multiply items; keep within the per-frame limit by keeping
     // the most recent ones (the oldest small fragments go first).
-    if (items.size() > AnnotationLimits::kMaxItemsPerFrame)
-        items.remove(0, items.size() - AnnotationLimits::kMaxItemsPerFrame);
+    auto excess = items.size() - AnnotationLimits::kMaxItemsPerFrame;
+    if (excess > 0) {
+        items.removeIf([&excess](const AnnotationItem& item) {
+            if (excess <= 0 || item.tool == AnnotationTool::Image) return false;
+            --excess;
+            return true;
+        });
+    }
     FrameAnnotation after = before;
     after.items = std::move(items);
     commit({{frame, std::move(before), std::move(after)}});

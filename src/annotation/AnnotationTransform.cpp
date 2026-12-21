@@ -43,7 +43,7 @@ void setFromPicture(StrokePoint* p, const QSizeF& imageSize, const QPointF& pict
 
 bool isRotatableShape(AnnotationTool tool)
 {
-    return tool == AnnotationTool::Rectangle || tool == AnnotationTool::Ellipse;
+    return tool == AnnotationTool::Rectangle || tool == AnnotationTool::Ellipse || tool == AnnotationTool::Image;
 }
 
 } // namespace
@@ -224,13 +224,23 @@ AnnotationItem transformedItem(const AnnotationItem& item, const QSizeF& imageSi
 
     AnnotationItem result = item;
     if (isRotatableShape(item.tool)) {
-        // The outline stays a true rectangle or ellipse: its centre and size
+        // The outline stays a true box or ellipse: its centre and size
         // follow the box, and the turn is kept as the item's rotation.
         const TransformBox own = transformBox(item, imageSize);
         const QPointF center = map(own.center);
         const QPointF half(own.size.width() * sx / 2.0, own.size.height() * sy / 2.0);
-        setFromPicture(&result.points[0], imageSize, center - half);
-        setFromPicture(&result.points[1], imageSize, center + half);
+        if (item.tool == AnnotationTool::Image) {
+            const qreal x = std::clamp(center.x() / imageSize.width(), 0.0, 1.0);
+            const qreal y = std::clamp(center.y() / imageSize.height(), 0.0, 1.0);
+            const qreal w = half.x() / imageSize.width();
+            const qreal h = half.y() / imageSize.height();
+            result.points[0] = {float(x - w), float(y - h)};
+            result.points[1] = {float(x + w), float(y + h)};
+            if (!isValidItem(result)) return item;
+        } else {
+            setFromPicture(&result.points[0], imageSize, center - half);
+            setFromPicture(&result.points[1], imageSize, center + half);
+        }
         result.rotation = normalizedAngle(item.rotation + to.angle - from.angle);
         if (qFuzzyIsNull(result.rotation)) result.rotation = 0.0;
         return result;

@@ -19,7 +19,15 @@ ComparisonCompositeWidget::ComparisonCompositeWidget(QWidget* parent) : QWidget(
 
 void ComparisonCompositeWidget::setFrameA(const media::VideoFrame& frame) { m_frameA = frame; invalidateComposite(); }
 void ComparisonCompositeWidget::setFrameB(const media::VideoFrame& frame) { m_frameB = frame; invalidateComposite(); }
-void ComparisonCompositeWidget::setMode(playback::CompareLayout mode) { if (m_mode == mode) return; m_mode = mode; invalidateComposite(); }
+void ComparisonCompositeWidget::setMode(playback::CompareLayout mode)
+{
+    if (m_mode == mode) return;
+    m_pan.suppressClick();
+    m_draggingWipe = false;
+    m_wipeBeforePress = -1;
+    m_mode = mode;
+    invalidateComposite();
+}
 void ComparisonCompositeWidget::setWipePosition(int value) { value = std::clamp(value, 0, 100); if (m_wipePosition == value) return; m_wipePosition = value; if (m_mode == playback::CompareLayout::Wipe) invalidateComposite(); }
 void ComparisonCompositeWidget::setBlendAmount(int value) { value = std::clamp(value, 0, 100); if (m_blendAmount == value) return; m_blendAmount = value; if (m_mode == playback::CompareLayout::Blend) invalidateComposite(); }
 void ComparisonCompositeWidget::fitImage() { m_transform.fit(); emit zoomChanged(m_transform.zoomRatio() * 100.0, true); update(); }
@@ -98,7 +106,28 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
 }
 
 void ComparisonCompositeWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); syncTransform(); }
-void ComparisonCompositeWidget::wheelEvent(QWheelEvent* event) { const qreal steps = event->angleDelta().y() / 120.0; if (!qFuzzyIsNull(steps)) { m_transform.zoomAt(std::pow(ViewerTransform::kWheelStepFactor, steps), event->position()); update(); event->accept(); } }
+bool ComparisonCompositeWidget::event(QEvent* event)
+{
+    if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::UngrabMouse
+        || event->type() == QEvent::Hide) {
+        if (m_pan.active()) unsetCursor();
+        m_pan.reset();
+        m_draggingWipe = false;
+        m_wipeBeforePress = -1;
+    }
+    return QWidget::event(event);
+}
+
+void ComparisonCompositeWidget::wheelEvent(QWheelEvent* event)
+{
+    m_pan.suppressClick();
+    const qreal steps = event->angleDelta().y() / 120.0;
+    if (!qFuzzyIsNull(steps)) {
+        m_transform.zoomAt(std::pow(ViewerTransform::kWheelStepFactor, steps), event->position());
+        update();
+        event->accept();
+    }
+}
 
 bool ComparisonCompositeWidget::onFootageCounter(const QPointF& position) const
 {
@@ -108,14 +137,20 @@ bool ComparisonCompositeWidget::onFootageCounter(const QPointF& position) const
 void ComparisonCompositeWidget::mousePressEvent(QMouseEvent* event)
 {
     emit activated();
-    if (event->button() == Qt::MiddleButton) {
-        m_middlePanning = true;
-        m_lastPanPosition = event->position();
-        setCursor(Qt::ClosedHandCursor);
+    m_wipeBeforePress = -1;
+    if (m_pan.active()) {
+        m_pan.suppressClick();
+        event->accept();
+    } else if (event->button() == Qt::MiddleButton) {
+        if (!m_draggingWipe && event->buttons() == Qt::MiddleButton) {
+            m_pan.begin(*event, m_frameA.isValid());
+            setCursor(Qt::ClosedHandCursor);
+        }
         event->accept();
     } else if (event->button() == Qt::LeftButton && m_mode == playback::CompareLayout::Wipe) {
-        // The first press of a double click must not move the wipe.
+        // A press on the footage counter belongs to its editor.
         if (!onFootageCounter(event->position())) {
+            m_wipeBeforePress = m_wipePosition;
             m_draggingWipe = true;
             updateWipeFromPosition(event->position().x());
         }
@@ -123,16 +158,59 @@ void ComparisonCompositeWidget::mousePressEvent(QMouseEvent* event)
     }
 }
 
-void ComparisonCompositeWidget::mouseMoveEvent(QMouseEvent* event) { if (m_middlePanning) { m_transform.panBy(event->position() - m_lastPanPosition); m_lastPanPosition = event->position(); update(); event->accept(); } else if (m_draggingWipe) { updateWipeFromPosition(event->position().x()); event->accept(); } }
-void ComparisonCompositeWidget::mouseReleaseEvent(QMouseEvent* event) { if (event->button() == Qt::MiddleButton && m_middlePanning) { m_middlePanning = false; unsetCursor(); event->accept(); } if (event->button() == Qt::LeftButton && m_draggingWipe) { m_draggingWipe = false; event->accept(); } }
+void ComparisonCompositeWidget::panBy(const QPointF& delta)
+{
+    if (delta.isNull()) return;
+    m_transform.panBy(delta);
+    update();
+}
+
+void ComparisonCompositeWidget::mouseMoveEvent(QMouseEvent* event)
+{
+    if (m_pan.active()) {
+        panBy(m_pan.move(*event));
+        event->accept();
+    } else if (m_draggingWipe) {
+        updateWipeFromPosition(event->position().x());
+        event->accept();
+    }
+}
+
+void ComparisonCompositeWidget::mouseReleaseEvent(QMouseEvent* event)
+{
+    if (event->button() == Qt::MiddleButton && m_pan.active()) {
+        const auto [delta, click] = m_pan.finish(*event);
+        panBy(delta);
+        unsetCursor();
+        event->accept();
+        if (click && rect().contains(event->pos()) && m_frameA.isValid()) emit playPauseRequested();
+    } else if (event->button() == Qt::LeftButton && m_draggingWipe) {
+        m_draggingWipe = false;
+        event->accept();
+    }
+}
 
 void ComparisonCompositeWidget::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    if (m_pan.active()) {
+        m_pan.suppressClick();
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton) {
+        // The first press already moved the split. Restore it before moving
+        // the widget to the full-screen host, keeping single clicks immediate.
+        m_draggingWipe = false;
+        if (m_wipeBeforePress >= 0 && m_wipeBeforePress != m_wipePosition) {
+            setWipePosition(m_wipeBeforePress);
+            emit wipePositionChanged(m_wipePosition);
+        }
+        m_wipeBeforePress = -1;
         if (onFootageCounter(event->position()))
             emit footageOffsetRequested();
-        else
-            fitImage();
+        else if (m_frameA.isValid() && event->modifiers() == Qt::NoModifier
+                 && event->buttons() == Qt::LeftButton)
+            emit videoFullScreenRequested();
         event->accept();
         return;
     }

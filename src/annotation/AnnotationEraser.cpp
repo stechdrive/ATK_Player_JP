@@ -30,6 +30,8 @@ EraseResult eraseDisc(const AnnotationItem& item, const QSizeF& imageSize, const
                       qreal radius, EraserMode mode)
 {
     EraseResult result;
+    // Keep reference images intact while erasing the drawing above them.
+    if (item.tool == AnnotationTool::Image) return result;
     if (!isValidItem(item) || imageSize.width() <= 0 || imageSize.height() <= 0 || !(radius > 0.0))
         return result;
     const QRectF rect(QPointF(0, 0), imageSize);

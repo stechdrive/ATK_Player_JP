@@ -143,6 +143,7 @@ private slots:
     void notesRoundTripIncludingNoteOnlyFrames();
     void projectsWithDrawingsAreVersionTwoSoOlderBuildsRefuseThem();
     void rotatedShapesRoundTripAsVersionFour();
+    void imagesTravelOnceAndRejectDamagedData();
     void nullAnnotationsAndHugeIdsAreRejected();
 };
 
@@ -510,14 +511,79 @@ void TestAnnotationProject::projectsWithDrawingsAreVersionTwoSoOlderBuildsRefuse
     QVERIFY(project::ProjectSerializer::load(fromDevBuild, fx.projectPath).ok);
     QCOMPARE(fromDevBuild.entries()[0].annotations, sampleAnnotations());
 
-    // Version 6 adds EDL marker metadata. Refuse anything newer without
+    // Version 7 adds embedded images. Refuse anything newer without
     // partially loading the document and losing newer review data.
-    root.insert(QStringLiteral("version"), 7);
+    root.insert(QStringLiteral("version"), 8);
     writeProject(fx.projectPath, root);
     project::Project newer;
     const auto result = project::ProjectSerializer::load(newer, fx.projectPath);
     QVERIFY(!result.ok);
     QVERIFY(result.errorMessage.contains(QStringLiteral("newer")));
+}
+
+void TestAnnotationProject::imagesTravelOnceAndRejectDamagedData()
+{
+    Fixture fx;
+    project::Project original;
+    original.addSource(std::make_shared<media::MediaSource>(fx.mediaPath));
+    const auto source = original.entries()[0].id;
+    QImage pixels(80, 40, QImage::Format_RGBA8888);
+    pixels.fill(QColor(20, 80, 220, 140));
+    pixels.setPixelColor(1, 2, Qt::transparent);
+    pixels.setText(QStringLiteral("Private"), QStringLiteral("Discard"));
+    annotation::AnnotationItem item;
+    item.tool = annotation::AnnotationTool::Image;
+    item.image = annotation::AnnotationImage::fromImage(pixels);
+    pixels.fill(Qt::red);
+    item.points = {{-0.2f, 0.0f}, {0.4f, 0.3f}};
+    item.opacity = 0.4;
+    item.rotation = -30.0;
+    item.id = 1;
+    QVERIFY(annotation::isValidItem(item));
+    annotation::SourceAnnotations annotations;
+    annotation::FrameAnnotation frame;
+    frame.items.append(item);
+    annotations.setFrame(frame);
+    frame.frame = 8;
+    frame.items[0].id = 2;
+    frame.items[0].rotation = 60.0;
+    annotations.setFrame(frame);
+    QVERIFY(original.setAnnotations(source, annotations));
+    QVERIFY(project::ProjectSerializer::save(original, fx.projectPath).ok);
+    const auto root = readProject(fx.projectPath);
+    QCOMPARE(root.value(QStringLiteral("version")).toInt(), 7);
+    const auto images = root.value(QStringLiteral("annotationImages")).toObject();
+    QCOMPARE(images.size(), 1);
+    QCOMPARE(images.value(item.image.id()).toString().toLatin1(), item.image.png().toBase64());
+
+    project::Project loaded;
+    const auto result = project::ProjectSerializer::load(loaded, fx.projectPath);
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    QCOMPARE(loaded.entries()[0].annotations, annotations);
+    const auto copy = loaded.entries()[0].annotations.frame(8).items.first().image;
+    QCOMPARE(copy.pixels(), item.image.pixels());
+    QCOMPARE(copy.pixels().pixelColor(1, 2).alpha(), 0);
+    QVERIFY(copy.pixels().text(QStringLiteral("Private")).isEmpty());
+    QCOMPARE(copy.pixels().cacheKey(), loaded.entries()[0].annotations.frame(0).items.first().image.pixels().cacheKey());
+
+    for (int fault = 0; fault < 5; ++fault) {
+        auto bad = root;
+        if (fault == 0) bad.remove(QStringLiteral("annotationImages"));
+        if (fault == 1) bad.insert(QStringLiteral("version"), 6);
+        if (fault == 2) bad.insert(QStringLiteral("annotationImages"), QJsonObject{{item.image.id(), "bad!"}});
+        if (fault == 3) bad.insert(QStringLiteral("annotationImages"), QJsonObject{
+            {item.image.id(), QString::fromLatin1(annotation::AnnotationImage::fromImage(pixels).png().toBase64())}});
+        if (fault == 4) bad.insert(QStringLiteral("annotationImages"), QJsonObject{
+            {item.image.id(), QString::fromLatin1(QByteArray("not png").toBase64())}});
+        writeProject(fx.projectPath, bad);
+        QVERIFY(!project::ProjectSerializer::load(loaded, fx.projectPath).ok);
+        QCOMPARE(loaded.entries()[0].annotations, annotations);
+    }
+    QVERIFY(original.setAnnotations(source, sampleAnnotations()));
+    QVERIFY(project::ProjectSerializer::save(original, fx.projectPath).ok);
+    const auto without = readProject(fx.projectPath);
+    QVERIFY(!without.contains(QStringLiteral("annotationImages")));
+    QCOMPARE(without.value(QStringLiteral("version")).toInt(), 2);
 }
 
 void TestAnnotationProject::rotatedShapesRoundTripAsVersionFour()

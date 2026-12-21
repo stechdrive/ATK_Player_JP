@@ -7,7 +7,8 @@
 
 namespace atk::annotation {
 
-/// How the eraser treats what it touches.
+/// How the eraser treats ink, shapes and text. Pasted images are removed
+/// explicitly by selecting them and pressing Delete, in either mode.
 enum class EraserMode {
     /// Removes only the ink under the eraser; a crossed stroke is split into
     /// the pieces either side. Shapes and text, which have no meaningful

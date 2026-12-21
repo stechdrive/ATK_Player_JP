@@ -1,5 +1,6 @@
 #include "annotation/AnnotationRenderer.h"
 
+#include "annotation/AnnotationTransform.h"
 #include "annotation/BrushTip.h"
 
 #include <QFont>
@@ -562,6 +563,8 @@ QRectF AnnotationRenderer::itemBounds(const QRectF& imageRect, const AnnotationI
 {
     if (item.points.isEmpty()) return {};
     if (item.tool == AnnotationTool::Text) return textRect(imageRect, item);
+    if (item.tool == AnnotationTool::Image)
+        return transformBox(item, imageRect.size()).polygon().boundingRect().translated(imageRect.topLeft());
     if (!qFuzzyIsNull(item.rotation)) {
         const qreal pad = baseRadius(imageRect, item);
         return shapeOutline(imageRect, item).boundingRect().adjusted(-pad - 1, -pad - 1, pad + 1, pad + 1);
@@ -585,6 +588,17 @@ bool AnnotationRenderer::hitTest(const QRectF& imageRect, const AnnotationItem& 
                                  const QPointF& position, qreal tolerance)
 {
     if (item.points.isEmpty()) return false;
+    if (item.tool == AnnotationTool::Image) {
+        if (!imageRect.contains(position) || item.image.isNull()) return false;
+        const auto box = transformBox(item, imageRect.size());
+        if (box.size.isEmpty()) return false;
+        const auto p = box.toLocal(position - imageRect.topLeft());
+        const qreal x = p.x() / box.size.width() + 0.5;
+        const qreal y = p.y() / box.size.height() + 0.5;
+        if (x < 0 || x >= 1 || y < 0 || y >= 1) return false;
+        const QImage pixels = item.image.pixels();
+        return qAlpha(pixels.pixel(int(x * pixels.width()), int(y * pixels.height()))) != 0;
+    }
     const qreal reach = baseRadius(imageRect, item) + tolerance;
     if (!itemBounds(imageRect, item).adjusted(-tolerance, -tolerance, tolerance, tolerance).contains(position))
         return false;
@@ -634,6 +648,18 @@ void AnnotationRenderer::paintItem(QPainter& painter, const QRectF& imageRect, c
     if (isFreehandTool(item.tool)) paintFreehand(painter, imageRect, item);
     else if (isShapeTool(item.tool)) paintShape(painter, imageRect, item);
     else if (item.tool == AnnotationTool::Text) paintText(painter, imageRect, item);
+    else if (item.tool == AnnotationTool::Image) {
+        const auto box = transformBox(item, imageRect.size());
+        painter.save();
+        painter.setClipRect(imageRect, Qt::IntersectClip);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform);
+        painter.setOpacity(painter.opacity() * item.opacity);
+        painter.translate(imageRect.topLeft() + box.center);
+        painter.rotate(box.angle);
+        painter.drawImage(QRectF(QPointF(-box.size.width() / 2, -box.size.height() / 2), box.size),
+                          item.image.pixels());
+        painter.restore();
+    }
 }
 
 void AnnotationRenderer::paintFrame(QPainter& painter, const QRectF& imageRect, const FrameAnnotation& frame)

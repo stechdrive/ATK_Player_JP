@@ -53,7 +53,8 @@ private slots:
 void TestIconProvider::everyBundledIconRenders()
 {
     QVERIFY(icons::exists(QStringLiteral("pencil"))); // also registers the resources
-    const QStringList files = QDir(QStringLiteral(":/icons/lucide")).entryList({QStringLiteral("*.svg")});
+    QStringList files = QDir(QStringLiteral(":/icons/lucide")).entryList({QStringLiteral("*.svg")});
+    files += QDir(QStringLiteral(":/icons/atk")).entryList({QStringLiteral("*.svg")});
     QVERIFY2(files.size() >= 60, qPrintable(QString::number(files.size())));
     for (const QString& file : files) {
         const QString name = file.chopped(4);
@@ -68,6 +69,8 @@ void TestIconProvider::iconsUsedByTheInterfaceExist()
     // Names referenced from the widgets: a typo would otherwise only show up
     // as a blank button.
     const QStringList used{QStringLiteral("play"),         QStringLiteral("pause"),
+                           QStringLiteral("atk-folder-plus"), QStringLiteral("atk-image-plus"),
+                           QStringLiteral("atk-opacity"),
                            QStringLiteral("pencil"),       QStringLiteral("skip-back"),
                            QStringLiteral("step-back"),    QStringLiteral("rewind"),
                            QStringLiteral("step-forward"), QStringLiteral("fast-forward"),

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "annotation/AnnotationImage.h"
+
 #include <QColor>
 #include <QMap>
 #include <QPointF>
@@ -31,6 +33,7 @@ enum class AnnotationTool {
     Text,
     Select,
     Stamp,
+    Image, // pasted via the clipboard, never an active drawing tool
 };
 
 /// Stable names used by the project file. Never reorder or rename: they are
@@ -59,7 +62,7 @@ struct StrokePoint {
     friend bool operator==(const StrokePoint&, const StrokePoint&) = default;
 };
 
-/// One undoable unit: a stroke, a shape or a text label.
+/// One undoable unit: a stroke, a shape, a text label or a pasted image.
 struct AnnotationItem {
     quint64 id = 0;
     AnnotationTool tool = AnnotationTool::Pen;
@@ -74,10 +77,13 @@ struct AnnotationItem {
     QString text;
     /// Stamp only: id of the BrushTip to repeat along the stroke.
     QString brushId;
-    /// Rectangle and Ellipse only: degrees clockwise on screen, about the
+    /// Rectangle, Ellipse and Image: degrees clockwise on screen, about the
     /// centre of the outline `points` describe, in (-180, 180]. Other items
     /// that are rotated carry the turn in their points.
     qreal rotation = 0.0;
+    /// Image only: the unrotated corners can extend past the frame, while
+    /// the centre stays on the picture. Transforms never resample these pixels.
+    AnnotationImage image;
 
     friend bool operator==(const AnnotationItem&, const AnnotationItem&) = default;
 };
@@ -93,6 +99,7 @@ struct AnnotationLimits {
     static constexpr int kMaxNoteLength = 10000;
     static constexpr qreal kMinSize = 0.0005;
     static constexpr qreal kMaxSize = 0.5;
+    static constexpr float kMaxImageExtent = 16.0f;
 };
 
 /// True when the item is storable: a stored tool, the right number of finite
@@ -105,7 +112,7 @@ bool isValidItem(const AnnotationItem& item);
 bool isBoxText(const AnnotationItem& item);
 
 /// `item` moved by `delta` (normalised), with the delta clamped so every point
-/// stays on the picture. Used by the Select tool.
+/// (for images, the centre) stays on the picture. Used by the Select tool.
 AnnotationItem translatedItem(const AnnotationItem& item, const QPointF& delta);
 
 /// A written review note attached to one frame, like a SyncSketch frame note.

@@ -123,7 +123,20 @@ open, nothing is renamed and you are told which file.
 The **playlist** on the left shows a card for each clip: its number in a
 strip down the left edge, a thumbnail, the frame count, and badges for notes,
 drawings and status. The loaded clip's number strip is filled with the accent
-colour. Drag cards to reorder; `F4` shows or hides the panel.
+colour. Click a card to select it, press `Enter` to open it or double-click to
+play it. Shift-click selects a range and Ctrl-click adds or removes individual
+cards. Drag the selection or use the arrows to move it. The minus button removes
+selected clips from the playlist and leaves the files on disk. Hidden clips
+keep their places when you reorder a filtered list. `F4` shows or hides the panel.
+
+**Add a folder** by dropping it on the playlist or clicking the folder with a
+plus sign. Hold `Shift` while dropping or clicking to include subfolders.
+You can drop several folders and files together. Within each folder, readable
+clips are appended in natural order (`cut2` before `cut10`). Hidden files,
+unsupported formats, duplicate paths and files without a readable first
+picture are skipped. The current clip stays open. An empty playlist opens
+the first clip. When numbered images are found, choose **Image Sequences**
+or **Individual Images** once for the whole drop. Cancel to add none of them.
 
 **Arrange Playlist**: the list button at the bottom right of the playlist (or
 **Arrange Playlist…** on a card's right-click menu) opens a window for bulk
@@ -168,6 +181,11 @@ bar, between the step and skip buttons. `Space` plays and pauses wherever you
 are in the player, including just after typing a frame number; only fields
 you type text into, such as notes, take the space instead.
 
+Middle-click the picture to play or pause. Drag with the middle button to pan.
+Double-click the picture to enter or leave Video Full Screen. Double-clicking
+the footage counter opens its editor. In drawing mode the middle button only
+pans and left clicks stay with the drawing tools. Use `Ctrl+0` to fit the image.
+
 **Saving**: the **Save** and **Save As** buttons at the top right, beside
 Export, save the review project (`Ctrl+S` / `Ctrl+Shift+S`).
 
@@ -203,7 +221,7 @@ and the in/out range bar are hidden, leaving the frame track, markers and the
 playback buttons. Press it again to put everything back. The other panels, and
 the full-screen modes, work as before.
 
-Frame stepping (`Left` / `Right`), in and out points (`[` / `]`), bookmarks (`B`)
+Frame stepping (`Left` / `Right`), in and out points (`I` / `O`), bookmarks (`B`)
 and A/B comparison work as described in the README.
 
 ## 5. Notes, drawings and status
@@ -214,6 +232,18 @@ and A/B comparison work as described in the README.
   eraser and select, with colour and size (`[` / `]`). Tracing paper (`T`),
   ghosts (`G`), Hold Drawings, Drag Markers and Flip Canvas (`H`) sit in the
   bottom bar; Flip Canvas is also on the drawing row.
+- **Paste an image** while drawing with `D`. Copy the picture itself, then
+  press `Ctrl+V` over the viewer or click **Paste Image**. The image is
+  selected immediately. Drag to move, drag a corner or side to resize, or
+  drag the round handle to rotate. Hold `Shift` on corners to keep the
+  aspect ratio or on the rotation handle to snap to 15 degrees. Hold `Alt`
+  to scale about the centre. **Image opacity** affects the selected image
+  independently of the brush. The eraser leaves it in place. Press `Delete`
+  to remove it. A newer copy of a drawing or note takes priority for
+  `Ctrl+V`. **Paste Image** always uses the system clipboard.
+  PNG data is embedded once per distinct image. Projects with images use
+  format v7 and require a compatible player. Use **Save As** to keep a copy
+  for older builds. Images follow drawing hold and burn-in settings.
 - **Hold Drawings** (`Shift+H`, the pin button): a drawing stays on screen on
   the frames after it until the next drawing, like a held key drawing, and a
   faint bar under the timeline shows how far each one holds. The arrow beside

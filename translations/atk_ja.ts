@@ -978,6 +978,10 @@
     <context>
         <name>ProjectSerializer</name>
         <message>
+            <source>The project contains invalid or oversized annotation images.</source>
+            <translation>プロジェクトに読み込めない画像、または容量制限を超える画像が含まれています。</translation>
+        </message>
+        <message>
             <source>ATK Player Project (*.atkproj)</source>
             <translation>ATK Playerプロジェクト (*.atkproj)</translation>
         </message>
@@ -1298,6 +1302,26 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
     </context>
     <context>
         <name>atk::ui::AnnotationToolbar</name>
+        <message>
+            <source>Paste Image</source>
+            <translation>画像を貼り付け</translation>
+        </message>
+        <message>
+            <source>Paste a clipboard image and select it for moving, scaling and rotation</source>
+            <translation>クリップボードの画像を貼り付けます。貼り付け後すぐに移動・拡大縮小・回転できます。</translation>
+        </message>
+        <message>
+            <source>Image opacity</source>
+            <translation>画像の不透明度</translation>
+        </message>
+        <message>
+            <source>Image opacity: %1%</source>
+            <translation>画像の不透明度 %1%</translation>
+        </message>
+        <message>
+            <source>Select a pasted image to change its opacity</source>
+            <translation>貼り付けた画像を選択すると、不透明度を調整できます。</translation>
+        </message>
         <message>
             <source>Drawing</source>
             <translation>描き込み</translation>
@@ -2643,6 +2667,42 @@ Kept once the project is saved.</source>
     <context>
         <name>atk::ui::MainWindow</name>
         <message>
+            <source>Add Folder to Playlist</source>
+            <translation>プレイリストにフォルダを追加</translation>
+        </message>
+        <message>
+            <source>No supported media found in the folder.</source>
+            <translation>フォルダ内に対応するメディアが見つかりませんでした。</translation>
+        </message>
+        <message>
+            <source>Added %1 clips. Skipped %2 duplicates and %3 unreadable files.</source>
+            <translation>%1 件追加しました。重複 %2 件、読み込めないファイル %3 件をスキップしました。</translation>
+        </message>
+        <message>
+            <source>The project image limit was reached. Remove an image or paste a smaller one.</source>
+            <translation>画像の保存容量の上限に達しました。画像を削除するか、小さい画像を貼り付けてください。</translation>
+        </message>
+        <message>
+            <source>Copy an image to the clipboard first.</source>
+            <translation>先に画像をクリップボードにコピーしてください。</translation>
+        </message>
+        <message>
+            <source>Preparing clipboard image…</source>
+            <translation>貼り付ける画像を準備中…</translation>
+        </message>
+        <message>
+            <source>Image paste canceled because the editing context changed.</source>
+            <translation>コマや編集状態が変わったため、画像の貼り付けを中止しました。</translation>
+        </message>
+        <message>
+            <source>The clipboard image is invalid or too large. Try a smaller image.</source>
+            <translation>画像を読み込めないか、サイズが上限を超えています。小さい画像で試してください。</translation>
+        </message>
+        <message>
+            <source>Image pasted. Drag to move, drag handles to scale or rotate, Delete to remove.</source>
+            <translation>画像を貼り付けました。ドラッグで移動、ハンドルで拡大縮小・回転、Delete で削除できます。</translation>
+        </message>
+        <message>
             <source>Create Footage Markers from EDL</source>
             <translation>EDLから尺マーカーを作成</translation>
         </message>
@@ -2759,8 +2819,8 @@ Kept once the project is saved.</source>
             <translation>選択中の描き込みを切り取ります。何も選んでいないときは、このコマの描き込みとメモをすべて切り取ります。</translation>
         </message>
         <message>
-            <source>Paste copied drawings and notes onto this frame</source>
-            <translation>コピーした描き込みとメモをこのコマに貼り付けます。</translation>
+            <source>Paste copied drawings, notes or a clipboard image onto this frame</source>
+            <translation>コピーした描き込み、メモ、クリップボードの画像をこのコマに貼り付けます。</translation>
         </message>
         <message>
             <source>Recent Projects</source>
@@ -4567,7 +4627,54 @@ The clips and the review's project file stay where they are; you can open the pr
         </message>
     </context>
     <context>
+        <name>atk::ui::PlaylistFolderImport</name>
+        <message>
+            <source>Looking for media…</source>
+            <translation>メディアを検索中…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Add Folder to Playlist</source>
+            <translation>プレイリストにフォルダを追加</translation>
+        </message>
+        <message>
+            <source>Numbered Images</source>
+            <translation>連番画像の読み込み</translation>
+        </message>
+        <message>
+            <source>Found %1 numbered image groups, including %2.</source>
+            <translation>%2 などの連番画像が %1 組見つかりました。</translation>
+        </message>
+        <message>
+            <source>Use each group as one sequence at %1, or add each image separately?</source>
+            <translation>各組を %1 の連番としてまとめますか？　それとも１枚ずつ静止画として追加しますか？</translation>
+        </message>
+        <message>
+            <source>Image Sequences</source>
+            <translation>連番としてまとめる</translation>
+        </message>
+        <message>
+            <source>Individual Images</source>
+            <translation>１枚ずつ追加</translation>
+        </message>
+        <message>
+            <source>Checking media…</source>
+            <translation>再生できるメディアを確認中…</translation>
+        </message>
+    </context>
+    <context>
         <name>atk::ui::SourcesPanel</name>
+        <message>
+            <source>Hold Shift to include subfolders</source>
+            <translation>Shift を押しながらドロップするとサブフォルダも含めます。</translation>
+        </message>
+        <message>
+            <source>Add folder to playlist (Shift to include subfolders)</source>
+            <translation>フォルダをプレイリストに追加（Shift＋クリックでサブフォルダも含める）</translation>
+        </message>
         <message>
             <source>PLAYLIST</source>
             <translation>プレイリスト</translation>
@@ -4585,8 +4692,8 @@ The clips and the review's project file stay where they are; you can open the pr
             <translation>プレイリスト</translation>
         </message>
         <message>
-            <source>Drop clips here to add them</source>
-            <translation>ここにクリップをドロップして追加</translation>
+            <source>Drop clips or folders here</source>
+            <translation>クリップやフォルダをドロップ</translation>
         </message>
         <message>
             <source>Add media to playlist</source>
@@ -4609,10 +4716,10 @@ The clips and the review's project file stay where they are; you can open the pr
             <translation>クリップをまとめて移動したり、名前・更新日時・尺で並べ替えたり、カテゴリに分けたりできます。</translation>
         </message>
         <message>
-            <source>No clips in playlist.
-Drop clips here, or click + to add media.</source>
-            <translation>クリップがありません。
-ここにドロップするか、＋で追加してください。</translation>
+            <source>Drop clips or folders here.
+Hold Shift to include subfolders.</source>
+            <translation>クリップやフォルダをドロップ
+Shift でサブフォルダも追加</translation>
         </message>
         <message>
             <source>Activate</source>
@@ -4645,6 +4752,10 @@ Drop clips here, or click + to add media.</source>
         <message>
             <source>Remove</source>
             <translation>プレイリストから外す</translation>
+        </message>
+        <message>
+            <source>Remove %1 clips from playlist</source>
+            <translation>選択した%1本をプレイリストから外す</translation>
         </message>
         <message>
             <source>New Category</source>

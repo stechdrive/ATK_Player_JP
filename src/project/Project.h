@@ -8,6 +8,7 @@
 #include "timeline/PlaybackRange.h"
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QUuid>
@@ -58,9 +59,9 @@ struct SourceEntry {
     /// categories(), or empty for none.
     QString category;
 
-    /// Comparison can open a clip before probing finishes. A known missing
-    /// file stays unavailable while its link is being checked again.
-    bool isComparisonCandidate() const
+    /// A clip can open before probing finishes. A known missing file stays
+    /// unavailable while its link is being checked again.
+    bool canOpen() const
     {
         return source && !missing && availability != SourceAvailability::Missing
             && availability != SourceAvailability::Error;
@@ -139,7 +140,12 @@ public:
     QVector<SourceEntry>& mutableEntries() { return m_entries; }
     /// Appends a source and returns its playlist index.
     int addSource(std::shared_ptr<media::MediaSource> source);
+    /// Publish a batch in one change. Returns the first new index, or -1.
+    int addSources(const QVector<std::shared_ptr<media::MediaSource>>& sources);
     void removeSourceAt(int index);
+    /// Remove a selection in one change so observers never load a clip
+    /// that is about to disappear. Surviving assignments follow their ids.
+    void removeSources(const QSet<QUuid>& ids);
     void moveSource(int fromIndex, int toIndex);
     void clear();
 
@@ -162,6 +168,8 @@ public:
     /// here), marks the project modified and emits annotationsChanged. Returns
     /// false for an unknown id; no change is made then.
     bool setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations);
+    /// Collect only referenced images. Paste and save enforce the same limits.
+    bool collectAnnotationImages(annotation::AnnotationImages& images) const;
     bool changeFootageMarker(const QUuid& id, const std::optional<timeline::FootageMarker>& before,
                              const std::optional<timeline::FootageMarker>& after);
     bool replaceFootageMarkers(const QUuid& id, const timeline::FootageMarkers& before,

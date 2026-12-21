@@ -8,14 +8,20 @@
 #include "project/Project.h"
 
 #include <QComboBox>
+#include <QApplication>
+#include <QDropEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QInputDialog>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMouseEvent>
+#include <QScrollBar>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -86,13 +92,16 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_list->setAttribute(Qt::WA_Hover, true);
-    m_list->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setDragDropMode(QAbstractItemView::InternalMove);
     m_list->setDefaultDropAction(Qt::MoveAction);
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_list->installEventFilter(this);
+    m_list->viewport()->installEventFilter(this);
     layout->addWidget(m_list, 1);
     // Files dropped anywhere on the window are added to the playlist.
-    m_dropHint = new QLabel(tr("Drop clips here to add them"), this);
+    m_dropHint = new QLabel(tr("Drop clips or folders here"), this);
+    m_dropHint->setToolTip(tr("Hold Shift to include subfolders"));
     m_dropHint->setObjectName(QStringLiteral("PlaylistDropHint"));
     m_dropHint->setProperty("atkRole", "placeholder");
     m_dropHint->setAlignment(Qt::AlignCenter);
@@ -101,6 +110,9 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     auto* controls = new QHBoxLayout;
     controls->setContentsMargins(4, 4, 4, 4);
     auto* add = new QPushButton(icons::icon(QStringLiteral("plus")), QString(), this); add->setToolTip(tr("Add media to playlist"));
+    auto* folder = new QPushButton(icons::icon(QStringLiteral("atk-folder-plus")), QString(), this);
+    folder->setObjectName(QStringLiteral("PlaylistAddFolder"));
+    folder->setToolTip(tr("Add folder to playlist (Shift to include subfolders)"));
     auto* remove = new QPushButton(icons::icon(QStringLiteral("minus")), QString(), this); remove->setToolTip(tr("Remove selected playlist item"));
     auto* up = new QPushButton(icons::icon(QStringLiteral("arrow-up")), QString(), this); up->setToolTip(tr("Move selected item up"));
     auto* down = new QPushButton(icons::icon(QStringLiteral("arrow-down")), QString(), this); down->setToolTip(tr("Move selected item down"));
@@ -108,7 +120,7 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     arrange->setObjectName(QStringLiteral("PlaylistArrangeButton"));
     arrange->setToolTip(tr("Arrange the playlist: move several clips at once, sort by name, date or length, "
                            "and file clips under categories"));
-    for (QPushButton* button : {add, remove, up, down, arrange}) {
+    for (QPushButton* button : {add, folder, remove, up, down, arrange}) {
         button->setProperty("atkRole", "iconButton");
         button->setAccessibleName(button->toolTip());
         button->setIconSize(QSize(theme::metrics::iconSmall, theme::metrics::iconSmall));
@@ -118,48 +130,57 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     controls->insertStretch(controls->indexOf(arrange), 1);
     layout->addLayout(controls);
     connect(add, &QPushButton::clicked, this, &SourcesPanel::addMediaRequested);
-    connect(remove, &QPushButton::clicked, this, [this] { emit removeRequested(selectedIndex()); });
-    connect(up, &QPushButton::clicked, this, [this] { emit moveRequested(selectedIndex(), selectedIndex() - 1); });
-    connect(down, &QPushButton::clicked, this, [this] { emit moveRequested(selectedIndex(), selectedIndex() + 1); });
+    connect(folder, &QPushButton::clicked, this, [this] {
+        emit addFolderRequested(QApplication::keyboardModifiers().testFlag(Qt::ShiftModifier));
+    });
+    connect(remove, &QPushButton::clicked, this, &SourcesPanel::removeRequested);
+    connect(up, &QPushButton::clicked, this, [this] { moveSelected(-1); });
+    connect(down, &QPushButton::clicked, this, [this] { moveSelected(1); });
     connect(arrange, &QPushButton::clicked, this, &SourcesPanel::arrangeRequested);
 
     // The hint replaces the list rather than sitting beneath it, so the empty
     // state reads as one panel instead of an empty box with a caption below it.
-    m_emptyHint = new QLabel(tr("No clips in playlist.\nDrop clips here, or click + to add media."), this);
+    m_emptyHint = new QLabel(tr("Drop clips or folders here.\nHold Shift to include subfolders."), this);
     m_emptyHint->setProperty("atkRole", "placeholder");
     m_emptyHint->setWordWrap(true);
     m_emptyHint->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     layout->addWidget(m_emptyHint, 1);
 
-    connect(m_list, &QListWidget::itemActivated, this, [this](QListWidgetItem* item) {
-        if (item != nullptr) {
-            emit sourceActivated(m_list->row(item));
-        }
+    // Qt emits one rowsMoved per dragged row. Only publish the final order,
+    // after the drop has finished using the list's persistent model indexes.
+    connect(m_list->model(), &QAbstractItemModel::rowsMoved, this, [this] {
+        if (m_reorderPending) return;
+        m_reorderPending = true;
+        QTimer::singleShot(0, this, [this] {
+            requestOrder(visibleOrder());
+            m_reorderPending = false;
+            refresh();
+        });
     });
-    connect(m_list->model(), &QAbstractItemModel::rowsMoved, this,
-            [this](const QModelIndex&, int first, int, const QModelIndex&, int destination) {
-                if (m_refreshing) return;
-                const int target = destination > first ? destination - 1 : destination;
-                emit moveRequested(first, target);
-            });
     connect(m_list, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
-        if (QListWidgetItem* item = m_list->itemAt(position)) m_list->setCurrentItem(item);
-        if (selectedIndex() < 0) return;
+        auto* item = m_list->itemAt(position);
+        if (!item) return;
+        if (!item->isSelected()) m_list->setCurrentItem(item, QItemSelectionModel::ClearAndSelect);
+        const auto ids = selectedSourceIds();
+        if (ids.isEmpty()) return;
+        const int index = selectedIndex();
         QMenu menu(this);
         QAction* activate = menu.addAction(tr("Activate"));
         QAction* relink = menu.addAction(tr("Relink Media..."));
+        activate->setEnabled(index >= 0);
+        relink->setEnabled(index >= 0);
         // Only image sources have a rate of their own; a video's comes from the file.
         QAction* frameRate = nullptr;
-        if (m_project != nullptr && selectedIndex() < m_project->entries().size()) {
-            const auto& source = m_project->entries().at(selectedIndex()).source;
+        if (m_project && index >= 0 && index < m_project->entries().size()) {
+            const auto& source = m_project->entries().at(index).source;
             if (source && (source->isImageSequence() || source->isStillImage()))
                 frameRate = menu.addAction(tr("Frame Rate..."));
         }
         // Category: none, one of the project's, or a new one.
         QMenu* category = nullptr;
         QAction* newCategory = nullptr;
-        if (m_project != nullptr && selectedIndex() < m_project->entries().size()) {
-            const QString current = m_project->entries().at(selectedIndex()).category;
+        if (m_project && index >= 0 && index < m_project->entries().size()) {
+            const QString current = m_project->entries().at(index).category;
             category = menu.addMenu(icons::icon(QStringLiteral("tag")), tr("Category"));
             category->setObjectName(QStringLiteral("PlaylistCategoryMenu"));
             const auto addChoice = [category, &current](const QString& text, const QString& name) {
@@ -176,31 +197,129 @@ SourcesPanel::SourcesPanel(QWidget* parent)
         }
         QAction* arrangeAction = menu.addAction(icons::icon(QStringLiteral("list-ordered")), tr("Arrange Playlist…"));
         menu.addSeparator();
-        QAction* remove = menu.addAction(tr("Remove"));
+        QAction* remove = menu.addAction(ids.size() > 1 ? tr("Remove %1 clips from playlist").arg(ids.size()) : tr("Remove"));
         QAction* selected = menu.exec(m_list->viewport()->mapToGlobal(position));
-        if (selected != nullptr && selected == newCategory) {
+        if (!selected || ids != selectedSourceIds()) return;
+        if (selected == newCategory) {
             bool ok = false;
             const QString name = QInputDialog::getText(this, tr("New Category"), tr("Category name:"),
                                                        QLineEdit::Normal, QString(), &ok).trimmed();
             if (ok && !name.isEmpty()) emit categoryRequested(selectedIndex(), name);
             return;
         }
-        if (selected != nullptr && category != nullptr && selected->parent() == category) {
+        if (category && selected->parent() == category) {
             emit categoryRequested(selectedIndex(), selected->data().toString());
             return;
         }
         if (selected == arrangeAction) { emit arrangeRequested(); return; }
         if (selected == activate) emit sourceActivated(selectedIndex());
         else if (selected == relink) emit relinkRequested(selectedIndex());
-        else if (selected != nullptr && selected == frameRate) emit frameRateRequested(selectedIndex());
-        else if (selected == remove) emit removeRequested(selectedIndex());
+        else if (selected == frameRate) emit frameRateRequested(selectedIndex());
+        else if (selected == remove) emit removeRequested();
     });
 
     setMinimumWidth(200);
     refresh();
 }
 
-int SourcesPanel::selectedIndex() const { return m_list->currentRow(); }
+bool SourcesPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    // Some platforms post a final mouse release after a drop. Over the blank
+    // space below the list Qt would treat it as a click to clear selection.
+    if (watched == m_list->viewport()) {
+        if (event->type() == QEvent::Drop)
+            m_waitingForDropRelease = static_cast<QDropEvent*>(event)->source() == m_list;
+        else if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonDblClick)
+            m_waitingForDropRelease = false;
+        else if (event->type() == QEvent::MouseButtonRelease && m_waitingForDropRelease) {
+            m_waitingForDropRelease = false;
+            return true;
+        }
+    }
+    // itemActivated conflates Enter, mouse activation and (on some styles)
+    // single clicks. Only an unmodified left double-click starts playback.
+    if (watched == m_list->viewport() && event->type() == QEvent::MouseButtonDblClick) {
+        auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton && mouse->modifiers() == Qt::NoModifier) {
+            auto* item = m_list->itemAt(mouse->pos());
+            if (item && m_project && !m_showingSingleSource) {
+                const int index = m_project->indexForId(item->data(Qt::UserRole).toUuid());
+                m_list->setCurrentItem(item, QItemSelectionModel::ClearAndSelect);
+                if (index >= 0) emit sourcePlayRequested(index);
+            }
+            return true;
+        }
+    }
+    if (watched == m_list && event->type() == QEvent::KeyPress) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+            auto* current = m_list->currentItem();
+            if (current && current->isSelected() && !current->isHidden() && m_project)
+                emit sourceActivated(m_project->indexForId(current->data(Qt::UserRole).toUuid()));
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+QSet<QUuid> SourcesPanel::selectedSourceIds() const
+{
+    QSet<QUuid> ids;
+    if (m_showingSingleSource) return ids;
+    for (auto* item : m_list->selectedItems())
+        if (!item->isHidden()) ids.insert(item->data(Qt::UserRole).toUuid());
+    return ids;
+}
+
+int SourcesPanel::selectedIndex() const
+{
+    const auto ids = selectedSourceIds();
+    return m_project && ids.size() == 1 ? m_project->indexForId(*ids.cbegin()) : -1;
+}
+
+QVector<QUuid> SourcesPanel::visibleOrder() const
+{
+    QVector<QUuid> visible;
+    for (int row = 0; row < m_list->count(); ++row) {
+        const auto* item = m_list->item(row);
+        if (showsCategory(item->data(playlistrole::Category).toString()))
+            visible.append(item->data(Qt::UserRole).toUuid());
+    }
+    return visible;
+}
+
+void SourcesPanel::moveSelected(int direction)
+{
+    const auto ids = selectedSourceIds();
+    if (ids.isEmpty() || (direction != -1 && direction != 1)) return;
+    auto visible = visibleOrder();
+    // Work from the leading edge so disjoint selections move one place
+    // without overtaking each other or crossing the beginning/end.
+    const int count = int(visible.size());
+    for (int i = 1; i < count; ++i) {
+        const int row = direction < 0 ? i : count - i - 1;
+        if (ids.contains(visible[row]) && !ids.contains(visible[row + direction]))
+            visible.swapItemsAt(row, row + direction);
+    }
+    requestOrder(visible);
+}
+
+void SourcesPanel::requestOrder(const QVector<QUuid>& visible)
+{
+    if (!m_project || m_showingSingleSource) return;
+    // Keep hidden categories in their original slots.
+    QVector<QUuid> order;
+    int next = 0;
+    for (const auto& entry : m_project->entries()) {
+        if (showsCategory(entry.category)) {
+            if (next >= visible.size()) return;
+            order.append(visible.at(next++));
+        } else {
+            order.append(entry.id);
+        }
+    }
+    if (next == visible.size()) emit reorderRequested(order);
+}
 
 SourcesPanel::~SourcesPanel() = default;
 
@@ -219,8 +338,11 @@ void SourcesPanel::setProject(project::Project* project)
     if (m_project != nullptr) {
         connect(m_project, &project::Project::entriesChanged,
                 this, &SourcesPanel::refresh);
-        connect(m_project, &project::Project::activeIndexChanged,
-                this, [this](int) { refresh(); });
+        connect(m_project, &project::Project::activeIndexChanged, this, [this](int index) {
+            if (m_showingSingleSource || m_reorderPending) return;
+            for (int row = 0; row < m_list->count(); ++row)
+                m_list->item(row)->setData(playlistrole::Active, row == index);
+        });
         // Drawing and notes change only the counts: update the card in place
         // rather than rebuilding the list (which would lose the scroll position).
         connect(m_project, &project::Project::annotationsChanged,
@@ -262,13 +384,20 @@ void SourcesPanel::clearCurrentMedia()
 
 void SourcesPanel::refresh()
 {
-    if (m_showingSingleSource) {
-        // A single loaded source takes precedence over the (empty) project.
-        return;
-    }
+    // A queued drop publishes the complete order and then refreshes once,
+    // including any probe results that arrived during the move.
+    if (m_showingSingleSource || m_reorderPending) return;
 
-    m_refreshing = true;
-    m_list->clear();
+    // A probe completing must not discard the shift anchor, the selection or
+    // a drag in progress. Reuse cards unless the actual order has changed.
+    const int oldCount = m_list->count();
+    const int scroll = m_list->verticalScrollBar()->value();
+    const QUuid currentId = m_list->currentIndex().data(Qt::UserRole).toUuid();
+    bool rebuild = !m_project || oldCount > m_project->entries().size();
+    for (int row = 0; !rebuild && row < oldCount; ++row)
+        rebuild = m_list->item(row)->data(Qt::UserRole).toUuid() != m_project->entries().at(row).id;
+    const auto selected = rebuild ? selectedSourceIds() : QSet<QUuid>{};
+    if (rebuild) m_list->clear();
 
     if (m_project != nullptr) {
         int order = 1;
@@ -286,8 +415,11 @@ void SourcesPanel::refresh()
                 const bool current = m_project->activeIndex() == order - 1;
                 const bool unavailable = entry.availability == project::SourceAvailability::Missing
                     || entry.availability == project::SourceAvailability::Error;
-                auto* item = new QListWidgetItem(name, m_list);
+                auto* item = m_list->item(order - 1);
+                if (!item) item = new QListWidgetItem(m_list);
+                item->setText(name);
                 item->setData(Qt::UserRole, entry.id);
+                if (selected.contains(entry.id)) item->setSelected(true);
                 item->setData(playlistrole::Order, order);
                 item->setData(playlistrole::Subtitle, state);
                 item->setData(playlistrole::Active, current);
@@ -312,15 +444,16 @@ void SourcesPanel::refresh()
                 }
             }
         }
-        m_list->setCurrentRow(m_project->activeIndex());
+        if (!oldCount && m_list->count()) m_list->setCurrentRow(std::max(0, m_project->activeIndex()));
+        else if (rebuild) m_list->setCurrentRow(m_project->indexForId(currentId), QItemSelectionModel::NoUpdate);
     }
     refreshFilterChoices();
+    if (rebuild) m_list->verticalScrollBar()->setValue(scroll);
 
     const bool empty = m_list->count() == 0;
     m_emptyHint->setVisible(empty);
     m_list->setVisible(!empty);
     m_dropHint->setVisible(!empty);
-    m_refreshing = false;
 }
 
 void SourcesPanel::setCategoryFilter(const QString& category)
@@ -389,6 +522,7 @@ void SourcesPanel::applyCategoryLayout()
         QListWidgetItem* item = m_list->item(row);
         const QString category = item->data(playlistrole::Category).toString();
         const bool shown = !filtering || category == m_categoryFilter;
+        if ((!shown || item->isHidden()) && item->isSelected()) item->setSelected(false);
         m_list->setRowHidden(row, !shown);
         QString heading;
         if (shown && categorized) {

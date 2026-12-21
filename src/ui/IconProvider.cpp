@@ -21,6 +21,7 @@ namespace {
 
 QString resourcePath(const QString& name)
 {
+    if (name.startsWith(QLatin1StringView("atk-"))) return QStringLiteral(":/icons/atk/%1.svg").arg(name);
     return QStringLiteral(":/icons/lucide/%1.svg").arg(name);
 }
 

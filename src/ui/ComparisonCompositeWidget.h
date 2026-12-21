@@ -2,6 +2,7 @@
 
 #include "media/VideoFrame.h"
 #include "playback/CompareSession.h"
+#include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
 #include "ui/FootageOverlay.h"
 #include <QWidget>
@@ -46,9 +47,12 @@ signals:
     void wipePositionChanged(int percent);
     void activated();
     void footageOffsetRequested();
+    void playPauseRequested();
+    void videoFullScreenRequested();
     void zoomChanged(qreal percent, bool fitMode);
 
 protected:
+    bool event(QEvent*) override;
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
     void wheelEvent(QWheelEvent*) override;
@@ -60,6 +64,7 @@ protected:
 private:
     void invalidateComposite();
     void syncTransform(bool resetToFit = false);
+    void panBy(const QPointF& delta);
     void updateWipeFromPosition(qreal x);
     bool onFootageCounter(const QPointF& position) const;
     media::VideoFrame m_frameA;
@@ -75,8 +80,8 @@ private:
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;
     bool m_draggingWipe = false;
-    bool m_middlePanning = false;
-    QPointF m_lastPanPosition;
+    int m_wipeBeforePress = -1;
+    ViewerPanGesture m_pan;
 };
 
 } // namespace atk::ui

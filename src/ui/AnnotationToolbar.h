@@ -13,6 +13,7 @@ class QActionGroup;
 class QCheckBox;
 class QComboBox;
 class QSpinBox;
+class QSlider;
 class QToolButton;
 
 namespace atk::ui {
@@ -47,6 +48,9 @@ public:
     /// Adds the owner's actions (for example undo, redo and clear) to the row,
     /// after the colour. The toolbar shows them as icons; it does not own them.
     void addEditActions(const QList<QAction*>& actions);
+    void setImagePasteEnabled(bool enabled);
+    /// Zero when the selection is empty or not an image.
+    void setSelectedImageOpacity(int percent);
 
     /// The button that opens eraser mode, pressure and stabiliser options.
     QToolButton* toolOptionsButton() const { return m_optionsButton; }
@@ -68,6 +72,10 @@ public:
 signals:
     void settingsChanged(const atk::annotation::AnnotationToolSettings& settings);
     void importBrushesRequested();
+    void pasteImageRequested();
+    void imageOpacityStarted();
+    void imageOpacityChanged(int percent);
+    void imageOpacityFinished();
     void removeBrushSetRequested(const QString& setName);
     /// Tracing paper turned on/off or set to a level (percent, 0 = off).
     void tracingPaperRequested(int percent);
@@ -81,9 +89,14 @@ private:
     void refreshColorButton();
     void chooseCustomColor();
     void refreshBrushButton();
+    void addImageControls();
 
     annotation::AnnotationToolSettings m_settings;
     QActionGroup* m_toolGroup = nullptr;
+    QAction* m_pasteImage = nullptr;
+    QToolButton* m_imageOpacityButton = nullptr;
+    QSlider* m_imageOpacity = nullptr;
+    QSpinBox* m_imagePercent = nullptr;
     QHash<int, QAction*> m_toolActions;
     QToolButton* m_colorButton = nullptr;
     QPointer<BrushSizePill> m_pill;

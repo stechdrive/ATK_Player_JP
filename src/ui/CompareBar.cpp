@@ -217,7 +217,7 @@ void CompareBar::refresh(const QUuid& a, const QUuid& b)
     if (!m_project) return;
     for (const auto& entry : m_project->entries()) {
         QString name = entry.displayName;
-        const bool usable = entry.isComparisonCandidate();
+        const bool usable = entry.canOpen();
         if (!usable) name += tr(" (Unavailable)");
         for (QComboBox* combo : {m_sourceA, m_sourceB}) {
             combo->addItem(name, entry.id);

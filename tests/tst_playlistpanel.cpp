@@ -1,11 +1,15 @@
 #include "annotation/AnnotationTypes.h"
 #include "media/MediaSource.h"
+#include "playback/CompareSession.h"
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
 #include "ui/AnnotationToolbar.h"
 #include "ui/ArrangePlaylistDialog.h"
 #include "ui/MainWindow.h"
 #include "ui/PlaylistCardDelegate.h"
+#include "ui/PlaylistFolderImport.h"
+#include "ui/Language.h"
+#include "ui/Theme.h"
 #include "ui/ReviewHeaderBar.h"
 #include "ui/SourcesPanel.h"
 #include "ui/TimelineWidget.h"
@@ -18,8 +22,14 @@
 #include <QToolButton>
 #include <QLabel>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QFile>
+#include <QMessageBox>
+#include <QMimeData>
 #include <QListWidget>
 #include <QPushButton>
+#include <QProgressDialog>
+#include <QScopeGuard>
 #include <QSpinBox>
 #include <QTreeWidget>
 #include <QMenu>
@@ -50,6 +60,42 @@ std::shared_ptr<media::MediaSource> readySource(const QString& path, int64_t fra
     source->setMetadata(metadata);
     return source;
 }
+
+bool dropFolders(QWidget* target, const QStringList& paths, Qt::KeyboardModifiers modifiers = {})
+{
+    QList<QUrl> urls;
+    for (const QString& path : paths) urls.append(QUrl::fromLocalFile(path));
+    QMimeData mime;
+    mime.setUrls(urls);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    const QPointF point = target->rect().center();
+#else
+    const QPoint point = target->rect().center();
+#endif
+    const auto actions = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(point, actions, &mime, Qt::LeftButton, modifiers);
+    QApplication::sendEvent(target, &enter);
+    if (!enter.isAccepted()) return false;
+    QDragMoveEvent move(point, actions, &mime, Qt::LeftButton, modifiers);
+    QApplication::sendEvent(target, &move);
+    if (!move.isAccepted()) return false;
+    QDropEvent drop(point, actions, &mime, Qt::LeftButton, modifiers);
+    QApplication::sendEvent(target, &drop);
+    return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
+}
+
+void clickClip(QListWidget* list, int row, Qt::KeyboardModifiers modifiers = {}, bool twice = false)
+{
+    auto* item = list->item(row);
+    list->scrollToItem(item);
+    const QPoint point = list->visualItemRect(item).center();
+    QCOMPARE(list->itemAt(point), item);
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, modifiers, point);
+    if (twice) {
+        QTest::mouseDClick(list->viewport(), Qt::LeftButton, modifiers, point);
+        QTest::mouseRelease(list->viewport(), Qt::LeftButton, modifiers, point);
+    }
+}
 } // namespace
 
 class TestPlaylistPanel : public QObject {
@@ -65,7 +111,368 @@ private slots:
     void arrangingKeepsTheLoadedClipAndShowsCategories();
     void inOutButtonsMarkTheTimeline();
     void categoryHeadingsAndFilter();
+    void extendedSelectionSurvivesRefreshAndReorder();
+    void multiRowDropAndFilteredCommandsKeepClipIds();
+    void doubleClickPlaysOnlyTheRequestedClip();
+    void folderDropsAppendOnlyPlayableClips();
+    void chooseImageGroupsOnceAndCancelOnProjectChange();
+    void cancelFolderThenImportAnother();
 };
+
+void TestPlaylistPanel::folderDropsAppendOnlyPlayableClips()
+{
+    QTemporaryDir dir;
+    QDir root(dir.path());
+    QVERIFY(root.mkpath(QStringLiteral("撮影/old")));
+    QVERIFY(root.mkpath(QStringLiteral("empty")));
+    QVERIFY(root.mkpath(QStringLiteral("second")));
+    for (const auto* relative : {"撮影/C10.MP4", "撮影/C2.mp4", "撮影/old/prior.mp4", "second/b.mp4",
+                                 "direct.mp4", "撮影/ignored.txt"})
+        QVERIFY(QFile::copy(fixture("atk_fixture_48f.mp4"), root.filePath(QString::fromUtf8(relative))));
+    QFile broken(root.filePath(QStringLiteral("撮影/broken.mov")));
+    QVERIFY(broken.open(QIODevice::WriteOnly));
+    broken.write("not a movie");
+    broken.close();
+    QVERIFY(QFile::copy(fixture("atk_external_32k.wav"), root.filePath(QStringLiteral("撮影/audio.mp4"))));
+    ui::MainWindow window(root.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto* panel = window.findChild<ui::SourcesPanel*>();
+    QVERIFY(!panel->findChild<QPushButton*>(QStringLiteral("PlaylistAddFolder"))->icon().isNull());
+    auto* importer = window.findChild<ui::PlaylistFolderImport*>();
+    QSignalSpy done(importer, &ui::PlaylistFolderImport::completed);
+    auto* project = window.project();
+    QSignalSpy changed(project, &project::Project::entriesChanged);
+    const QString folder = root.filePath(QStringLiteral("撮影"));
+    QVERIFY(dropFolders(panel, {folder}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 10000);
+    QCOMPARE(done.at(0).at(2).toInt(), 2);
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(project->entries().size(), 2);
+    QCOMPARE(project->entries()[0].displayName, QStringLiteral("C2.mp4"));
+    QCOMPARE(project->entries()[1].displayName, QStringLiteral("C10.MP4"));
+    auto* player = window.playbackController();
+    QTRY_COMPARE(player->state(), playback::PlayerState::Ready);
+    const auto id = project->currentSourceId();
+    clickClip(panel->list(), 0);
+    clickClip(panel->list(), 1, Qt::ControlModifier);
+    const auto selected = panel->selectedSourceIds();
+    QSignalSpy opened(player, &playback::PlaybackController::mediaOpened);
+    QVERIFY(dropFolders(panel->list()->viewport(),
+                        {folder, root.filePath(QStringLiteral("direct.mp4")), root.filePath(QStringLiteral("second"))},
+                        Qt::ShiftModifier));
+    QVERIFY(dropFolders(&window, {root.filePath(QStringLiteral("empty"))}));
+    QTRY_COMPARE_WITH_TIMEOUT(done.size(), 3, 10000);
+    QCOMPARE(done.at(1).at(1).toInt(), 2);
+    QCOMPARE(done.at(2).at(0).toInt(), 0);
+    QCOMPARE(project->entries().size(), 5);
+    QCOMPARE(project->entries()[2].displayName, QStringLiteral("prior.mp4"));
+    QCOMPARE(project->entries()[3].displayName, QStringLiteral("direct.mp4"));
+    QCOMPARE(project->entries()[4].displayName, QStringLiteral("b.mp4"));
+    QCOMPARE(project->currentSourceId(), id);
+    QCOMPARE(panel->selectedSourceIds(), selected);
+    QCOMPARE(opened.size(), 0);
+    QVERIFY(QFile::exists(root.filePath(QStringLiteral("撮影/old/prior.mp4"))));
+}
+
+void TestPlaylistPanel::cancelFolderThenImportAnother()
+{
+    QTemporaryDir dir;
+    QDir root(dir.path());
+    QVERIFY(root.mkpath(QStringLiteral("skip")));
+    QVERIFY(root.mkpath(QStringLiteral("keep")));
+    for (const auto* path : {"skip/a.mp4", "skip/b.mp4", "keep/c.mp4"})
+        QVERIFY(QFile::copy(fixture("atk_fixture_48f.mp4"), root.filePath(QString::fromLatin1(path))));
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    auto* importer = window.findChild<ui::PlaylistFolderImport*>();
+    QSignalSpy done(importer, &ui::PlaylistFolderImport::completed);
+    QVERIFY(dropFolders(&window, {dir.filePath(QStringLiteral("skip"))}));
+    QVERIFY(dropFolders(&window, {dir.filePath(QStringLiteral("keep"))}));
+    auto* dialog = window.findChild<QProgressDialog*>(QStringLiteral("PlaylistFolderProgress"));
+    QVERIFY(dialog && dialog->findChild<QPushButton*>());
+    dialog->findChild<QPushButton*>()->click();
+    QTRY_COMPARE(done.size(), 1);
+    QTRY_COMPARE(window.playbackController()->state(), playback::PlayerState::Ready);
+    QCOMPARE(window.project()->entries().size(), 1);
+    QCOMPARE(window.project()->entries().first().displayName, QStringLiteral("c.mp4"));
+}
+
+void TestPlaylistPanel::chooseImageGroupsOnceAndCancelOnProjectChange()
+{
+    QTemporaryDir dir;
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    const auto restoreStyle = qScopeGuard([style = qApp->styleSheet()] { qApp->setStyleSheet(style); });
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    QDir root(dir.path());
+    QImage image(40, 24, QImage::Format_ARGB32);
+    image.fill(Qt::red);
+    for (const auto* name : {"a.0001.png", "a.0003.png", "b2.png", "b10.png"})
+        QVERIFY(image.save(root.filePath(QString::fromLatin1(name))));
+    for (const bool grouped : {true, false}) {
+        ui::MainWindow window(root.filePath(QStringLiteral("settings.ini")));
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* importer = window.findChild<ui::PlaylistFolderImport*>();
+        QSignalSpy done(importer, &ui::PlaylistFolderImport::completed);
+        QVERIFY(dropFolders(&window, {root.path()}));
+        const auto button = grouped ? QStringLiteral("FolderAsSequences") : QStringLiteral("FolderAsStills");
+        QTRY_VERIFY(window.findChild<QPushButton*>(button));
+        auto* prompt = window.findChild<QMessageBox*>(QStringLiteral("FolderSequencePrompt"));
+        QVERIFY(prompt);
+        QCOMPARE(prompt->windowTitle(), QStringLiteral("連番画像の読み込み"));
+        const auto output = qEnvironmentVariable("ATK_PROOF_DIR");
+        if (grouped && !output.isEmpty())
+            QVERIFY(prompt->grab().save(QDir(output).filePath(QStringLiteral("folder-sequences.png"))));
+        window.findChild<QPushButton*>(button)->click();
+        QTRY_COMPARE_WITH_TIMEOUT(done.size(), 1, 10000);
+        const auto& entries = window.project()->entries();
+        QCOMPARE(entries.size(), grouped ? 2 : 4);
+        QCOMPARE(entries[0].source->isImageSequence(), grouped);
+        if (grouped) {
+            QCOMPARE(entries[0].source->imageOptions().sequenceLength(), 3);
+        } else {
+            QCOMPARE(entries[1].displayName, QStringLiteral("a.0003.png"));
+            QCOMPARE(entries[2].displayName, QStringLiteral("b2.png"));
+        }
+    }
+    ui::MainWindow window(root.filePath(QStringLiteral("other.ini")));
+    window.show();
+    QVERIFY(dropFolders(&window, {root.path()}));
+    QTRY_VERIFY(window.findChild<QMessageBox*>(QStringLiteral("FolderSequencePrompt")));
+    window.openMediaFile(fixture("atk_fixture_48f.mp4"));
+    QTRY_COMPARE(window.playbackController()->state(), playback::PlayerState::Ready);
+    QCOMPARE(window.project()->entries().size(), 1);
+    QVERIFY(!window.findChild<QMessageBox*>(QStringLiteral("FolderSequencePrompt")));
+}
+
+void TestPlaylistPanel::extendedSelectionSurvivesRefreshAndReorder()
+{
+    project::Project project;
+    QVector<QUuid> ids;
+    for (int i = 0; i < 6; ++i) {
+        project.addSource(readySource(fixture("atk_fixture_48f.mp4"), 48));
+        ids.append(project.entries().last().id);
+    }
+    ui::SourcesPanel panel;
+    panel.resize(300, 700);
+    panel.setProject(&project);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    auto* list = panel.list();
+    QSignalSpy opened(&panel, &ui::SourcesPanel::sourceActivated);
+    QSignalSpy played(&panel, &ui::SourcesPanel::sourcePlayRequested);
+    clickClip(list, 1);
+    clickClip(list, 3, Qt::ShiftModifier);
+    QCOMPARE(panel.selectedSourceIds(), (QSet<QUuid>{ids[1], ids[2], ids[3]}));
+    auto* first = list->item(1);
+    project.setDisplayName(ids[1], QStringLiteral("Renamed"));
+    project.setActiveIndex(4);
+    QCOMPARE(list->item(1), first);
+    QVERIFY(list->item(4)->data(role::Active).toBool());
+    clickClip(list, 4, Qt::ShiftModifier);
+    QCOMPARE(panel.selectedSourceIds(), (QSet<QUuid>{ids[1], ids[2], ids[3], ids[4]}));
+    clickClip(list, 3, Qt::ControlModifier);
+    clickClip(list, 0, Qt::ControlModifier);
+    const QSet<QUuid> picked{ids[0], ids[1], ids[2], ids[4]};
+    QCOMPARE(panel.selectedSourceIds(), picked);
+    QCOMPARE(panel.selectedIndex(), -1);
+    QCOMPARE(project.currentSourceId(), ids[4]);
+    project.moveSource(0, 5);
+    QCOMPARE(panel.selectedSourceIds(), picked);
+    QCOMPARE(list->currentItem()->data(Qt::UserRole).toUuid(), ids[0]);
+    clickClip(list, 2);
+    QCOMPARE(panel.selectedIndex(), 2);
+    clickClip(list, 2, Qt::ControlModifier);
+    QVERIFY(panel.selectedSourceIds().isEmpty());
+    QCOMPARE(panel.selectedIndex(), -1);
+    emit project.entriesChanged();
+    QVERIFY(panel.selectedSourceIds().isEmpty());
+    QTest::keyClick(list, Qt::Key_A, Qt::ControlModifier);
+    QCOMPARE(panel.selectedSourceIds().size(), 6);
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, QPoint(20, list->viewport()->height() - 10));
+    QVERIFY(panel.selectedSourceIds().isEmpty());
+    QCOMPARE(opened.size(), 0);
+    QCOMPARE(played.size(), 0);
+    clickClip(list, 2, {}, true);
+    QCOMPARE(played.size(), 1);
+    QCOMPARE(played.first().first().toInt(), 2);
+    QCOMPARE(opened.size(), 0);
+    clickClip(list, 1, Qt::ControlModifier, true);
+    QCOMPARE(played.size(), 1);
+    QCOMPARE(opened.size(), 0);
+    clickClip(list, 0);
+    clickClip(list, 2, Qt::ControlModifier);
+    clickClip(list, 4, Qt::ControlModifier | Qt::ShiftModifier);
+    QCOMPARE(panel.selectedSourceIds(), (QSet<QUuid>{ids[1], ids[3], ids[4], ids[5]}));
+}
+
+void TestPlaylistPanel::multiRowDropAndFilteredCommandsKeepClipIds()
+{
+    QTemporaryDir dir;
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    auto* project = window.project();
+    QVector<QUuid> ids;
+    for (int i = 0; i < 6; ++i) {
+        project->addSource(readySource(fixture("atk_fixture_48f.mp4"), 48));
+        ids.append(project->entries().last().id);
+    }
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto* panel = window.findChild<ui::SourcesPanel*>();
+    auto* list = panel->list();
+    const auto order = [project] {
+        QVector<QUuid> result;
+        for (const auto& e : project->entries()) result.append(e.id);
+        return result;
+    };
+    clickClip(list, 1);
+    clickClip(list, 3, Qt::ControlModifier);
+    const QSet<QUuid> picked{ids[1], ids[3]};
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    // The two moveRow calls made during a drop must reach the project once.
+    QSignalSpy changed(project, &project::Project::entriesChanged);
+    QVERIFY(list->model()->moveRow({}, 1, {}, 6));
+    QVERIFY(list->model()->moveRow({}, 2, {}, 6));
+    // A probe result can follow the last row move before the queued update.
+    project->setDisplayName(ids[3], QStringLiteral("New metadata"));
+    changed.clear();
+    QTRY_COMPARE(changed.size(), 1);
+    QCOMPARE(order(), (QVector<QUuid>{ids[0], ids[2], ids[4], ids[5], ids[1], ids[3]}));
+    QCOMPARE(list->item(5)->text(), QStringLiteral("New metadata"));
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    project->setClipCategory(ids[4], QStringLiteral("Shown"));
+    project->setClipCategory(ids[1], QStringLiteral("Shown"));
+    project->setClipCategory(ids[3], QStringLiteral("Shown"));
+    clickClip(list, 1, Qt::ControlModifier);
+    panel->setCategoryFilter(QStringLiteral("Shown"));
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    QTest::keyClick(list, Qt::Key_A, Qt::ControlModifier);
+    panel->setCategoryFilter({});
+    QCOMPARE(panel->selectedSourceIds(), (QSet<QUuid>{ids[1], ids[3], ids[4]}));
+    panel->setCategoryFilter(QStringLiteral("Shown"));
+    clickClip(list, 2, Qt::ControlModifier);
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    window.findChild<QAction*>(QStringLiteral("playlist.moveUp"))->trigger();
+    QCOMPARE(order(), (QVector<QUuid>{ids[0], ids[2], ids[1], ids[5], ids[3], ids[4]}));
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    window.findChild<QAction*>(QStringLiteral("playlist.moveDown"))->trigger();
+    QCOMPARE(order(), (QVector<QUuid>{ids[0], ids[2], ids[4], ids[5], ids[1], ids[3]}));
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    // Reordering under the filter keeps the three hidden slots unchanged.
+    QVERIFY(list->model()->moveRow({}, 4, {}, 2));
+    QVERIFY(list->model()->moveRow({}, 5, {}, 3));
+    QTRY_COMPARE(order(), (QVector<QUuid>{ids[0], ids[2], ids[1], ids[5], ids[3], ids[4]}));
+    QCOMPARE(panel->selectedSourceIds(), picked);
+    changed.clear();
+    window.findChild<QAction*>(QStringLiteral("playlist.remove"))->trigger();
+    QCOMPARE(changed.size(), 1);
+    QCOMPARE(order(), (QVector<QUuid>{ids[0], ids[2], ids[5], ids[4]}));
+    QCOMPARE(project->currentSourceId(), ids[0]);
+    QVERIFY(panel->selectedSourceIds().isEmpty());
+    window.findChild<QAction*>(QStringLiteral("playlist.remove"))->trigger();
+    QCOMPARE(project->entries().size(), 4);
+}
+
+void TestPlaylistPanel::doubleClickPlaysOnlyTheRequestedClip()
+{
+    using playback::PlayerState;
+    QTemporaryDir dir;
+    project::Project saved;
+    for (const auto* name : {"atk_fixture_48f.mp4", "atk_sync_10s.mkv", "missing.mp4", "atk_review_10s.mkv"})
+        saved.addSource(std::make_shared<media::MediaSource>(fixture(name)));
+    saved.mutableEntries()[1].playbackRange = {12, 180, true};
+    const QString path = dir.filePath(QStringLiteral("play.atkproj"));
+    QVERIFY(project::ProjectSerializer::save(saved, path).ok);
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(window.openProjectFile(path));
+    auto* player = window.playbackController();
+    auto* list = window.findChild<ui::SourcesPanel*>()->list();
+    auto* project = window.project();
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    QTRY_VERIFY(list->item(2)->data(role::Unavailable).toBool());
+    QSignalSpy opened(player, &playback::PlaybackController::mediaOpened);
+    clickClip(list, 1);
+    clickClip(list, 3, Qt::ControlModifier);
+    QCOMPARE(player->state(), PlayerState::Ready);
+    QCOMPARE(project->activeIndex(), 0);
+    clickClip(list, 1, {}, true);
+    QTRY_VERIFY_WITH_TIMEOUT(player->isPlaying(), 10000);
+    QCOMPARE(project->activeIndex(), 1);
+    QCOMPARE(opened.size(), 1);
+    QVERIFY(player->currentFrame() >= 12);
+    clickClip(list, 1, {}, true);
+    QVERIFY(player->isPlaying());
+    player->pause();
+    player->seekFrame(50);
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, 50);
+    clickClip(list, 1, {}, true);
+    QTRY_VERIFY(player->isPlaying());
+    QVERIFY(player->currentFrame() >= 50);
+    player->pause();
+    player->seekFrame(180);
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, 180);
+    clickClip(list, 1, {}, true);
+    QTRY_VERIFY(player->isPlaying());
+    QCOMPARE(project->activeIndex(), 1);
+    QVERIFY(player->currentFrame() >= 12 && player->currentFrame() < 180);
+    QCOMPARE(opened.size(), 1);
+    player->pause();
+    clickClip(list, 2, {}, true);
+    QCOMPARE(project->activeIndex(), 1);
+    QVERIFY(!player->isPlaying());
+    clickClip(list, 3);
+    QTest::keyClick(list, Qt::Key_Return);
+    QTRY_COMPARE(project->activeIndex(), 3);
+    QTRY_COMPARE(player->state(), PlayerState::Ready);
+    QCOMPARE(opened.size(), 2);
+    clickClip(list, 0, {}, true);
+    clickClip(list, 3, {}, true);
+    QTRY_VERIFY_WITH_TIMEOUT(player->isPlaying(), 10000);
+    QCOMPARE(project->activeIndex(), 3);
+    QCOMPARE(player->metadata().fileName, QStringLiteral("atk_review_10s.mkv"));
+
+    // In a comparison the clicked clip must be the master, including when
+    // the choice was the old B. Removing a selection must open only one survivor.
+    player->pause();
+    window.findChild<QAction*>(QStringLiteral("view.toggleComparison"))->trigger();
+    QTRY_VERIFY(window.isComparisonActive());
+    const auto a = project->entries().at(3).id;
+    const auto b = project->entries().at(1).id;
+    QCOMPARE(window.compareSession()->sourceBId(), b);
+    clickClip(list, 1, {}, true);
+    QTRY_VERIFY(player->isPlaying());
+    QCOMPARE(window.compareSession()->sourceAId(), b);
+    QCOMPARE(window.compareSession()->sourceBId(), a);
+    QCOMPARE(project->currentSourceId(), b);
+    player->pause();
+    clickClip(list, 3);
+    QTest::keyClick(list, Qt::Key_Return);
+    QTRY_COMPARE(player->state(), PlayerState::Ready);
+    QCOMPARE(window.compareSession()->sourceAId(), a);
+    QCOMPARE(window.compareSession()->sourceBId(), b);
+    QCOMPARE(project->currentSourceId(), a);
+    clickClip(list, 1, {}, true);
+    QTRY_VERIFY(player->isPlaying());
+    QCOMPARE(window.compareSession()->sourceAId(), b);
+    player->pause();
+    opened.clear();
+    clickClip(list, 0);
+    clickClip(list, 2, Qt::ShiftModifier);
+    window.findChild<QAction*>(QStringLiteral("playlist.remove"))->trigger();
+    QTRY_COMPARE(player->state(), PlayerState::Ready);
+    QCOMPARE(opened.size(), 1);
+    QCOMPARE(project->entries().size(), 1);
+    QCOMPARE(project->currentSourceId(), a);
+    QVERIFY(!window.isComparisonActive());
+    QTest::keyClick(list, Qt::Key_A, Qt::ControlModifier);
+    window.findChild<QAction*>(QStringLiteral("playlist.remove"))->trigger();
+    QVERIFY(project->entries().isEmpty());
+    QVERIFY(!player->hasMedia());
+}
 
 void TestPlaylistPanel::cardsCarryTheClipDetails()
 {

@@ -1,4 +1,5 @@
 #include "annotation/AnnotationRenderer.h"
+#include "annotation/AnnotationEraser.h"
 #include "annotation/AnnotationTransform.h"
 #include "annotation/AnnotationTypes.h"
 
@@ -64,7 +65,48 @@ private slots:
     void lineEndsMoveIndependently();
     void rotationIsValidatedPerKind();
     void rotatedShapesRenderHitTestAndBoundTurned();
+    void pastedImageKeepsItsPixelsAndClipsToTheFrame();
 };
+
+void TestAnnotationTransform::pastedImageKeepsItsPixelsAndClipsToTheFrame()
+{
+    QImage pixels(40, 20, QImage::Format_RGBA8888);
+    pixels.fill(Qt::transparent);
+    { QPainter p(&pixels); p.fillRect(0, 0, 20, 20, QColor(23, 99, 211, 160)); }
+    auto image = shape(AnnotationTool::Image, {0.25, 0.25}, {0.75, 0.75});
+    QVERIFY(!isValidItem(image));
+    image.image = AnnotationImage::fromImage(pixels);
+    image.opacity = 0.5;
+    QVERIFY(isValidItem(image));
+    QVERIFY(canRotate(image) && hasEdgeHandles(image) && hasBoxHandles(image));
+    const QRectF picture(10, 20, 200, 100);
+    const auto start = transformBox(image, picture.size());
+    const auto turned = transformedItem(image, picture.size(), start, box({100, 50}, {100, 40}, 90));
+    QCOMPARE(turned.rotation, 90.0);
+    QCOMPARE(turned.image.pixels().cacheKey(), image.image.pixels().cacheKey());
+    QVERIFY(near(AnnotationRenderer::itemBounds(picture, turned).size(), {40, 100}, 1e-4));
+    QVERIFY(AnnotationRenderer::hitTest(picture, turned, {110, 45}, 0));
+    QVERIFY(!AnnotationRenderer::hitTest(picture, turned, {110, 95}, 0)); // transparent half
+    QVERIFY(!AnnotationRenderer::hitTest(picture, turned, {145, 50}, 0));
+    QImage out(240, 150, QImage::Format_ARGB32_Premultiplied);
+    out.fill(Qt::transparent);
+    { QPainter p(&out); AnnotationRenderer::paintItem(p, picture, turned); }
+    QVERIFY(std::abs(out.pixelColor(110, 45).alpha() - 80) <= 1);
+    QCOMPARE(out.pixelColor(110, 95).alpha(), 0);
+    const auto moved = translatedItem(turned, {0, -1});
+    QVERIFY(isValidItem(moved));
+    QVERIFY(near(transformBox(moved, picture.size()).size, {100, 40}, 1e-4));
+    out.fill(Qt::transparent);
+    { QPainter p(&out); AnnotationRenderer::paintItem(p, picture, moved); }
+    QCOMPARE(out.pixelColor(110, 10).alpha(), 0);
+    for (auto mode : {EraserMode::Area, EraserMode::WholeStroke})
+        QVERIFY(!eraseDisc(image, picture.size(), {0.35, 0.5}, 20, mode).changed);
+    image.points[0].x = -100;
+    QVERIFY(!isValidItem(image));
+    image.tool = AnnotationTool::Rectangle;
+    image.points[0].x = 0.25f;
+    QVERIFY(!isValidItem(image)); // image payload on a different tool
+}
 
 void TestAnnotationTransform::cornerAndEdgeHandlesMoveOnlyTheirSides()
 {

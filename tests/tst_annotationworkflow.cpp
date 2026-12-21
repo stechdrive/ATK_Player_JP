@@ -1,4 +1,5 @@
 #include "annotation/AnnotationRenderer.h"
+#include "annotation/AnnotationTransform.h"
 #include "annotation/AnnotationTypes.h"
 #include "annotation/BrushLibrary.h"
 #include "media/MediaSource.h"
@@ -11,6 +12,8 @@
 #include "ui/ExportDialog.h"
 #include "ui/ExportUi.h"
 #include "ui/MainWindow.h"
+#include "ui/Language.h"
+#include "ui/Theme.h"
 #include "ui/NotesPanel.h"
 #include "ui/ReviewNotesDialog.h"
 #include "ui/TimelineWidget.h"
@@ -20,6 +23,11 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
+#include <QMimeData>
+#include <QPainter>
+#include <QScopeGuard>
+#include <QSlider>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFile>
@@ -117,6 +125,8 @@ private slots:
     void savingAProjectSaysSo();
     void exportProgressWindowCancelsAndCloses();
     void copyCutAndPasteBetweenFrames();
+    void imagePasteTransformAndCopy();
+    void imagePasteRespectsInputAndHeldFrames();
     void dragTimelineMarkersToMoveOrCopyAFrame();
     void selectSeveralTimelineMarkersAndMoveThemTogether();
     void holdDrawingsUntilTheNextDrawing();
@@ -1236,6 +1246,226 @@ void TestAnnotationWorkflow::copyCutAndPasteBetweenFrames()
     viewer->setFocus();
     QTest::keyClick(viewer, Qt::Key_V, Qt::ControlModifier);
     QCOMPARE(annotations().frame(70).notes.size(), 2);
+}
+
+void TestAnnotationWorkflow::imagePasteTransformAndCopy()
+{
+    using namespace atk::annotation;
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+        QSKIP("Use the private Qt offscreen clipboard only.");
+    auto* clipboard = QApplication::clipboard();
+    const auto cleanup = qScopeGuard([clipboard] { clipboard->clear(); });
+    QTemporaryDir directory;
+    atk::ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    const auto restoreStyle = qScopeGuard([style = qApp->styleSheet()] { qApp->setStyleSheet(style); });
+    qApp->setStyleSheet(atk::ui::theme::styleSheet(true));
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.resize(1400, 900);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(openAt(window, writeProject(directory), 30));
+    auto* viewer = window.viewerA();
+    auto* toolbar = window.findChild<atk::ui::AnnotationToolbar*>();
+    auto* pasteImage = command(window, "AnnotationPasteImage");
+    auto* paste = command(window, "draw.paste");
+    auto* opacity = window.findChild<QToolButton*>(QStringLiteral("AnnotationImageOpacity"));
+    auto* slider = window.findChild<QSlider*>(QStringLiteral("AnnotationImageOpacitySlider"));
+    QVERIFY(toolbar && pasteImage && paste && opacity && slider);
+    QVERIFY(!pasteImage->icon().isNull() && !opacity->icon().isNull());
+    QImage pixels(800, 400, QImage::Format_RGBA8888);
+    pixels.fill(QColor(11, 143, 188, 220));
+    {
+        QPainter p(&pixels);
+        p.scale(4, 4);
+        p.fillRect(12, 12, 76, 76, QColor(252, 224, 158));
+        p.fillRect(112, 12, 76, 76, QColor(249, 139, 113));
+    }
+    clipboard->setImage(pixels);
+    QVERIFY(!paste->isEnabled());
+    QVERIFY(!pasteImage->isEnabled());
+    viewer->setFocus();
+    QTest::keyClick(viewer, Qt::Key_D);
+    QTRY_VERIFY(viewer->annotateMode() && toolbar->isVisible());
+    QVERIFY(pasteImage->isEnabled() && paste->isEnabled());
+    QVERIFY(!opacity->isEnabled());
+    const qreal brushOpacity = toolbar->settings().opacity;
+    QTest::keyClick(viewer, Qt::Key_V, Qt::ControlModifier);
+    QTRY_VERIFY(viewer->selectedImage().has_value());
+    const auto original = *viewer->selectedImage();
+    QCOMPARE(original.image.pixels().size(), pixels.size());
+    QCOMPARE(original.image.pixels().pixelColor(0, 0).alpha(), 220);
+    QCOMPARE(viewer->annotationTool().tool, AnnotationTool::Select);
+    QVERIFY(opacity->isEnabled());
+    QCOMPARE(slider->value(), 100);
+    const auto picture = viewer->transform().imageRect().size();
+    const auto initial = transformBox(original, picture);
+    QVERIFY(std::abs(initial.size.width() / initial.size.height() - 2) < 0.001);
+    QVERIFY(initial.size.width() <= picture.width() * 0.801);
+    drawStroke(viewer, {0.5, 0.5}, {0.55, 0.55});
+    QVERIFY(viewer->selectedImage() && viewer->selectedImage()->points != original.points);
+    const auto drag = [viewer](int handle, QPointF to, Qt::KeyboardModifiers modifiers) {
+        const auto pressed = viewer->transformHandlePosition(handle);
+        QVERIFY(pressed);
+        const QPoint from = pressed->toPoint();
+        QCOMPARE(viewer->transformHandleAt(from), handle);
+        QTest::mousePress(viewer, Qt::LeftButton, modifiers, from);
+        QMouseEvent move(QEvent::MouseMove, to, viewer->mapToGlobal(to), Qt::NoButton, Qt::LeftButton, modifiers);
+        QApplication::sendEvent(viewer, &move);
+        QTest::mouseRelease(viewer, Qt::LeftButton, modifiers, to.toPoint());
+    };
+    const auto corner = viewer->transformHandlePosition(4);
+    QVERIFY(corner);
+    const auto moved = transformBox(*viewer->selectedImage(), picture);
+    drag(4, *corner - QPointF(18, 9), Qt::ShiftModifier | Qt::AltModifier);
+    const auto resized = transformBox(*viewer->selectedImage(), picture);
+    QVERIFY(resized.size.width() < moved.size.width());
+    QVERIFY(std::abs(resized.size.width() / resized.size.height() - 2) < 0.001);
+    QVERIFY(QLineF(resized.center, moved.center).length() < 0.01);
+    const QPointF center = viewer->transform().imageRect().topLeft() + resized.center;
+    drag(kRotateHandle, center + QPointF(70, -115), Qt::ShiftModifier);
+    QVERIFY(viewer->selectedImage());
+    QCOMPARE(viewer->selectedImage()->rotation, 30.0);
+    QCOMPARE(viewer->selectedImage()->image.pixels().cacheKey(), original.image.pixels().cacheKey());
+    slider->setSliderDown(true);
+    slider->setValue(80);
+    slider->setValue(65);
+    slider->setSliderDown(false);
+    QCOMPARE(viewer->selectedImage()->opacity, 0.65);
+    QCOMPARE(toolbar->settings().opacity, brushOpacity);
+    command(window, "draw.undo")->trigger();
+    QCOMPARE(viewer->selectedImage()->opacity, 1.0);
+    QCOMPARE(slider->value(), 100);
+    command(window, "draw.redo")->trigger();
+    QCOMPARE(slider->value(), 65);
+    const QString output = qEnvironmentVariable("ATK_PROOF_DIR");
+    if (!output.isEmpty())
+        QVERIFY(window.grab().save(QDir(output).filePath(QStringLiteral("image-transform.png"))));
+    bool opened = false;
+    QTimer::singleShot(0, opacity, [&] {
+        opened = QTest::qWaitForWindowExposed(opacity->menu(), 1000);
+        QApplication::processEvents();
+        if (!output.isEmpty())
+            opened &= opacity->menu()->grab().save(QDir(output).filePath(QStringLiteral("image-opacity.png")));
+        QTest::keyClick(opacity->menu(), Qt::Key_Escape);
+    });
+    QTest::mouseClick(opacity, Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(opened, 1000);
+    QTRY_VERIFY(!QApplication::activePopupWidget());
+    QApplication::processEvents();
+    QCOMPARE(window.focusWidget(), static_cast<QWidget*>(viewer));
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->hasFocus(), 1000);
+
+    const auto edited = *viewer->selectedImage();
+    command(window, "draw.copy")->trigger();
+    seekAndWait(window, 40);
+    paste->trigger();
+    QVERIFY(viewer->selectedImage());
+    QVERIFY(viewer->selectedItemId() != edited.id);
+    QCOMPARE(viewer->selectedImage()->points, edited.points);
+    QCOMPARE(viewer->selectedImage()->opacity, 0.65);
+    QCOMPARE(viewer->selectedImage()->rotation, 30.0);
+    QCOMPARE(viewer->selectedImage()->image, edited.image);
+    QTest::keyClick(viewer, Qt::Key_Delete);
+    QVERIFY(viewer->annotationFrame().items.isEmpty());
+    QVERIFY(!opacity->isEnabled());
+    command(window, "draw.undo")->trigger();
+    QCOMPARE(viewer->annotationFrame().items.size(), 1);
+    // The explicit image button can still insert the untouched OS image.
+    pasteImage->trigger();
+    QTRY_COMPARE(viewer->annotationFrame().items.size(), 2);
+    QCOMPARE(viewer->selectedImage()->opacity, 1.0);
+    QCOMPARE(viewer->selectedImage()->rotation, 0.0);
+    // A newer PNG-only clipboard replaces the internal copy for Ctrl+V.
+    QImage next(60, 80, QImage::Format_RGBA8888);
+    next.fill(QColor(255, 30, 130, 125));
+    auto* mime = new QMimeData;
+    mime->setData(QStringLiteral("image/png"), AnnotationImage::fromImage(next).png());
+    clipboard->setMimeData(mime);
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->hasFocus(), 1000);
+    QVERIFY(paste->isEnabled());
+    QTest::keyClick(viewer, Qt::Key_V, Qt::ControlModifier);
+    QTRY_COMPARE(viewer->annotationFrame().items.size(), 3);
+    QCOMPARE(viewer->selectedImage()->image.pixels().size(), next.size());
+    QCOMPARE(viewer->selectedImage()->image.pixels().pixelColor(0, 0).alpha(), 125);
+}
+
+void TestAnnotationWorkflow::imagePasteRespectsInputAndHeldFrames()
+{
+    if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+        QSKIP("Use the private Qt offscreen clipboard only.");
+    auto* clipboard = QApplication::clipboard();
+    const auto cleanup = qScopeGuard([clipboard] { clipboard->clear(); });
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.resize(1400, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(openAt(window, writeProject(directory), 30));
+    auto* viewer = window.viewerA();
+    auto* pasteImage = command(window, "AnnotationPasteImage");
+    auto* panel = window.findChild<atk::ui::NotesPanel*>();
+    QVERIFY(pasteImage && panel);
+    const auto frame = [&window](int index) { return window.project()->entries().at(0).annotations.frame(index); };
+    command(window, "draw.annotateMode")->trigger();
+    QImage pixels(100, 60, QImage::Format_RGBA8888);
+    pixels.fill(Qt::yellow);
+    auto* mime = new QMimeData;
+    mime->setImageData(pixels);
+    mime->setText(QStringLiteral("a caption"));
+    clipboard->setMimeData(mime);
+    panel->composer()->setFocus();
+    QTest::keyClick(panel->composer(), Qt::Key_V, Qt::ControlModifier);
+    QCOMPARE(panel->composer()->toPlainText(), QStringLiteral("a caption"));
+    panel->composer()->clear();
+    viewer->setFocus();
+    const QPoint p = viewer->normalizedToWidget({0.5, 0.5}).toPoint();
+    QTest::mousePress(viewer, Qt::MiddleButton, {}, p);
+    QVERIFY(viewer->isPanning());
+    QTest::keyClick(viewer, Qt::Key_V, Qt::ControlModifier);
+    QTest::mouseRelease(viewer, Qt::MiddleButton, {}, p + QPoint(30, 0));
+    QVERIFY(!viewer->isPanning() && !window.playbackController()->isPlaying());
+    QVERIFY(frame(30).items.isEmpty() && pasteImage->isEnabled());
+    QTest::mousePress(viewer, Qt::LeftButton, {}, p);
+    QVERIFY(viewer->isDrawing());
+    QTest::keyClick(viewer, Qt::Key_V, Qt::ControlModifier);
+    QVERIFY(viewer->isDrawing());
+    QTest::mouseRelease(viewer, Qt::LeftButton, {}, p);
+    QCOMPARE(frame(30).items.size(), 1);
+    QVERIFY(frame(30).items.first().image.isNull());
+    // A queued result cannot paste behind the user after D is switched off.
+    pasteImage->trigger();
+    QVERIFY(!pasteImage->isEnabled());
+    command(window, "draw.annotateMode")->trigger();
+    command(window, "draw.annotateMode")->trigger();
+    QTRY_VERIFY(pasteImage->isEnabled());
+    QCOMPARE(frame(30).items.size(), 1);
+    auto* bad = new QMimeData;
+    bad->setData(QStringLiteral("image/png"), QByteArray("broken"));
+    clipboard->setMimeData(bad);
+    pasteImage->trigger();
+    QTRY_VERIFY(pasteImage->isEnabled());
+    QCOMPARE(frame(30).items.size(), 1);
+
+    clipboard->setImage(pixels);
+    command(window, "draw.holdDrawings")->trigger();
+    seekAndWait(window, 40);
+    QVERIFY(command(window, "draw.holdAddToCurrent")->isChecked());
+    pasteImage->trigger();
+    QTRY_VERIFY(viewer->selectedImage().has_value());
+    QCOMPARE(frame(30).items.size(), 2);
+    QVERIFY(frame(40).items.isEmpty());
+    viewer->setSelectedImageOpacity(48);
+    QCOMPARE(frame(30).items.last().opacity, 0.48);
+    command(window, "draw.holdAddNew")->trigger();
+    command(window, "draw.showAnnotations")->trigger();
+    QVERIFY(!viewer->annotationsVisible());
+    pasteImage->trigger();
+    QTRY_COMPARE(frame(40).items.size(), 1);
+    QVERIFY(viewer->annotationsVisible() && command(window, "draw.showAnnotations")->isChecked());
+    QCOMPARE(frame(40).items.first().opacity, 1.0);
+    QCOMPARE(frame(30).items.last().opacity, 0.48);
+    QCOMPARE(viewer->selectedItemId(), frame(40).items.first().id);
 }
 
 void TestAnnotationWorkflow::dragTimelineMarkersToMoveOrCopyAFrame()

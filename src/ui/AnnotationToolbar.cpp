@@ -15,10 +15,12 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QFormLayout>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QWidgetAction>
+#include <QVBoxLayout>
 
 #include <algorithm>
 
@@ -91,6 +93,7 @@ AnnotationToolbar::AnnotationToolbar(QWidget* parent) : QToolBar(tr("Drawing"), 
     addToolAction(AnnotationTool::Select, QStringLiteral("mouse-pointer-2"), tr("Select"),
                   tr("Select: click a drawing or text to select it, drag to move it, Delete to remove it, "
                      "double-click text to edit it"));
+    addImageControls();
     addSeparator();
     addToolAction(AnnotationTool::Pencil, QStringLiteral("pencil"), tr("Pencil"),
                   tr("Pencil: grainy, pressure sets width and darkness"));
@@ -310,6 +313,76 @@ AnnotationToolbar::AnnotationToolbar(QWidget* parent) : QToolBar(tr("Drawing"), 
     apply(m_settings, false);
     setTracingPaper(0, m_traceLevel);
     setGhostSettings(m_ghost);
+}
+
+void AnnotationToolbar::addImageControls()
+{
+    m_pasteImage = addAction(icons::icon(QStringLiteral("atk-image-plus")), tr("Paste Image"));
+    m_pasteImage->setObjectName(QStringLiteral("AnnotationPasteImage"));
+    m_pasteImage->setToolTip(tr("Paste a clipboard image and select it for moving, scaling and rotation"));
+    m_pasteImage->setEnabled(false);
+    connect(m_pasteImage, &QAction::triggered, this, &AnnotationToolbar::pasteImageRequested);
+
+    m_imageOpacityButton = new QToolButton(this);
+    m_imageOpacityButton->setObjectName(QStringLiteral("AnnotationImageOpacity"));
+    m_imageOpacityButton->setText(tr("Image opacity"));
+    m_imageOpacityButton->setPopupMode(QToolButton::InstantPopup);
+    m_imageOpacityButton->setFocusPolicy(Qt::NoFocus);
+    addIconButton(m_imageOpacityButton, QStringLiteral("atk-opacity"));
+    auto* menu = new QMenu(m_imageOpacityButton);
+    menu->setAttribute(Qt::WA_ShowWithoutActivating);
+    auto* panel = new QWidget(menu);
+    auto* column = new QVBoxLayout(panel);
+    auto* label = new QLabel(tr("Image opacity"), panel);
+    column->addWidget(label);
+    auto* layout = new QHBoxLayout;
+    column->addLayout(layout);
+    m_imageOpacity = new QSlider(Qt::Horizontal, panel);
+    m_imageOpacity->setObjectName(QStringLiteral("AnnotationImageOpacitySlider"));
+    m_imageOpacity->setRange(1, 100);
+    m_imageOpacity->setMinimumWidth(150);
+    m_imageOpacity->setAccessibleName(tr("Image opacity"));
+    m_imagePercent = new QSpinBox(panel);
+    label->setBuddy(m_imagePercent);
+    m_imagePercent->setRange(1, 100);
+    m_imagePercent->setSuffix(QStringLiteral("%"));
+    m_imagePercent->setKeyboardTracking(false);
+    m_imagePercent->setAccessibleName(tr("Image opacity"));
+    layout->addWidget(m_imageOpacity);
+    layout->addWidget(m_imagePercent);
+    auto* action = new QWidgetAction(menu);
+    action->setDefaultWidget(panel);
+    menu->addAction(action);
+    m_imageOpacityButton->setMenu(menu);
+    connect(m_imagePercent, &QSpinBox::valueChanged, m_imageOpacity, &QSlider::setValue);
+    connect(m_imageOpacity, &QSlider::valueChanged, m_imagePercent, &QSpinBox::setValue);
+    connect(m_imageOpacity, &QSlider::valueChanged, this, &AnnotationToolbar::imageOpacityChanged);
+    connect(m_imageOpacity, &QSlider::sliderPressed, this, &AnnotationToolbar::imageOpacityStarted);
+    connect(m_imageOpacity, &QSlider::sliderReleased, this, &AnnotationToolbar::imageOpacityFinished);
+    connect(menu, &QMenu::aboutToHide, this, [this] {
+        if (m_imageOpacity->isSliderDown()) m_imageOpacity->setSliderDown(false);
+    });
+    setSelectedImageOpacity(0);
+}
+
+void AnnotationToolbar::setImagePasteEnabled(bool enabled)
+{
+    m_pasteImage->setEnabled(enabled);
+}
+
+void AnnotationToolbar::setSelectedImageOpacity(int percent)
+{
+    m_imageOpacityButton->setEnabled(percent > 0);
+    m_imageOpacityButton->setToolTip(percent > 0 ? tr("Image opacity: %1%").arg(percent)
+                                                 : tr("Select a pasted image to change its opacity"));
+    if (percent <= 0) {
+        m_imageOpacityButton->menu()->hide();
+        return;
+    }
+    const QSignalBlocker slider(m_imageOpacity);
+    const QSignalBlocker spin(m_imagePercent);
+    m_imageOpacity->setValue(percent);
+    m_imagePercent->setValue(percent);
 }
 
 void AnnotationToolbar::setTracingPaper(int percent, int level)

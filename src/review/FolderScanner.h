@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <cstdint>
@@ -18,6 +19,7 @@ struct FoundClip {
     int64_t sequenceFirst = -1;
     int64_t sequenceLast = -1;
     qint64 modifiedMsUtc = 0; ///< of the file (a sequence: its first frame)
+    QStringList sequenceFiles; ///< actual members, in natural order, with gaps omitted
 };
 
 /// Natural order: "clip2" before "clip10", case-insensitive, by relative path.

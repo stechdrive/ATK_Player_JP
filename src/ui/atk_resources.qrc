@@ -28,6 +28,11 @@
         <file alias="128.png">../../assets/icons/ATK_Icon_Pack/png/ATK_Player_Icon_128x128.png</file>
         <file alias="256.png">../../assets/icons/ATK_Icon_Pack/png/ATK_Player_Icon_256x256.png</file>
     </qresource>
+    <qresource prefix="/icons/atk">
+        <file alias="atk-folder-plus.svg">../../assets/icons/atk/atk-folder-plus.svg</file>
+        <file alias="atk-image-plus.svg">../../assets/icons/atk/atk-image-plus.svg</file>
+        <file alias="atk-opacity.svg">../../assets/icons/atk/atk-opacity.svg</file>
+    </qresource>
     <!-- Lucide outline icons (ISC), tinted at runtime by ui/IconProvider. -->
     <qresource prefix="/icons/lucide">
         <file alias="archive.svg">../../assets/icons/lucide/archive.svg</file>

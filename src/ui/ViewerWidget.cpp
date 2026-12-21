@@ -66,7 +66,7 @@ void ViewerWidget::setFrame(const media::VideoFrame& frame)
     if (frame.frameIndex != m_frame.frameIndex) {
         // Text being typed belongs to the frame it started on; finish it there.
         commitTextEdit();
-        m_selectedItemId = 0;
+        setSelectionId(0);
     }
     m_frame = frame;
     m_state = State::Loaded;
@@ -78,8 +78,9 @@ void ViewerWidget::setFrame(const media::VideoFrame& frame)
 
 void ViewerWidget::clear()
 {
+    m_pan.suppressClick();
     commitTextEdit();
-    m_selectedItemId = 0;
+    setSelectionId(0);
     m_frame = media::VideoFrame{};
     m_state = State::Empty;
     cancelStroke();
@@ -88,6 +89,7 @@ void ViewerWidget::clear()
 
 void ViewerWidget::setLoading()
 {
+    m_pan.suppressClick();
     // Dropping the frame here is what stops a failed open from leaving the
     // previous clip's picture on screen under a new file's name.
     m_frame = media::VideoFrame{};
@@ -98,6 +100,7 @@ void ViewerWidget::setLoading()
 
 void ViewerWidget::setError(const QString& message)
 {
+    m_pan.suppressClick();
     m_frame = media::VideoFrame{};
     m_errorMessage = message;
     m_state = State::Error;
@@ -344,8 +347,19 @@ void ViewerWidget::resizeEvent(QResizeEvent* event)
     notifyNavigationChanged();
 }
 
+bool ViewerWidget::event(QEvent* event)
+{
+    if (m_pan.active() && (event->type() == QEvent::WindowDeactivate
+                          || event->type() == QEvent::UngrabMouse || event->type() == QEvent::Hide)) {
+        m_pan.reset();
+        updateAnnotateCursor();
+    }
+    return QWidget::event(event);
+}
+
 void ViewerWidget::wheelEvent(QWheelEvent* event)
 {
+    m_pan.suppressClick();
     qreal steps = event->angleDelta().y() / 120.0;
     if (qFuzzyIsNull(steps) && !event->pixelDelta().isNull()) {
         steps = event->pixelDelta().y() / 100.0;
@@ -363,10 +377,17 @@ void ViewerWidget::wheelEvent(QWheelEvent* event)
 void ViewerWidget::mousePressEvent(QMouseEvent* event)
 {
     emit activated();
+    if (m_pan.active()) {
+        m_pan.suppressClick();
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::MiddleButton) {
-        m_middlePanning = true;
-        m_lastPanPosition = event->position();
-        setCursor(Qt::ClosedHandCursor);
+        // A second button must not steal a pen stroke or a text-box drag.
+        if (!m_stroke && event->buttons() == Qt::MiddleButton) {
+            m_pan.begin(*event, m_state == State::Loaded && !m_annotateMode && !m_textEdit);
+            setCursor(Qt::ClosedHandCursor);
+        }
         event->accept();
         return;
     }
@@ -381,13 +402,18 @@ void ViewerWidget::mousePressEvent(QMouseEvent* event)
     QWidget::mousePressEvent(event);
 }
 
+void ViewerWidget::panBy(const QPointF& delta)
+{
+    if (delta.isNull()) return;
+    m_transform.panBy(delta);
+    notifyNavigationChanged();
+    update();
+}
+
 void ViewerWidget::mouseMoveEvent(QMouseEvent* event)
 {
-    if (m_middlePanning) {
-        m_transform.panBy(event->position() - m_lastPanPosition);
-        m_lastPanPosition = event->position();
-        notifyNavigationChanged();
-        update();
+    if (m_pan.active()) {
+        panBy(m_pan.move(*event));
         event->accept();
         return;
     }
@@ -415,10 +441,14 @@ void ViewerWidget::mouseMoveEvent(QMouseEvent* event)
 
 void ViewerWidget::mouseReleaseEvent(QMouseEvent* event)
 {
-    if (event->button() == Qt::MiddleButton && m_middlePanning) {
-        m_middlePanning = false;
+    if (event->button() == Qt::MiddleButton && m_pan.active()) {
+        const auto [delta, click] = m_pan.finish(*event);
+        panBy(delta);
         updateAnnotateCursor();
         event->accept();
+        if (click && rect().contains(event->pos()) && m_state == State::Loaded
+            && !m_annotateMode && !m_stroke && !m_textEdit)
+            emit playPauseRequested();
         return;
     }
     if (event->button() == Qt::LeftButton && m_stroke && !m_stroke->fromTablet) {
@@ -431,9 +461,14 @@ void ViewerWidget::mouseReleaseEvent(QMouseEvent* event)
 
 void ViewerWidget::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    if (m_pan.active()) {
+        m_pan.suppressClick();
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && m_annotateMode) {
         // While drawing, a double click is a second press (two dots, or a
-        // double-click on text with Select), never "fit". Platforms differ in
+        // double-click on text with Select). Platforms differ in
         // whether a plain press precedes this event; if that press already
         // opened the text editor, leave it open.
         if (m_textEdit || (m_stroke && m_stroke->fromTablet)) {
@@ -444,7 +479,7 @@ void ViewerWidget::mouseDoubleClickEvent(QMouseEvent* event)
         // the Select tool, that means "edit".
         if (m_tool.tool == annotation::AnnotationTool::Select && canAnnotate()) {
             if (const auto text = findItem(itemAt(event->position(), true))) {
-                m_selectedItemId = text->id;
+                setSelectionId(text->id);
                 beginTextEdit(m_frame.frameIndex, *text, true);
                 event->accept();
                 return;
@@ -458,8 +493,9 @@ void ViewerWidget::mouseDoubleClickEvent(QMouseEvent* event)
         // Keep drawing and text editing gestures above in control of the whole picture.
         if (m_state == State::Loaded && m_footage.visible && m_footageBounds.contains(event->position()))
             emit footageOffsetRequested();
-        else
-            fitImage();
+        else if (m_state == State::Loaded && event->modifiers() == Qt::NoModifier
+                 && event->buttons() == Qt::LeftButton)
+            emit videoFullScreenRequested();
         event->accept();
         return;
     }
@@ -470,7 +506,7 @@ void ViewerWidget::tabletEvent(QTabletEvent* event)
 {
     // Outside annotate mode, or while panning with a barrel button, let Qt
     // synthesise mouse events so the viewer behaves exactly as with a mouse.
-    if (!m_annotateMode || m_middlePanning) {
+    if (!m_annotateMode || m_pan.active()) {
         event->ignore();
         return;
     }
@@ -541,7 +577,8 @@ void ViewerWidget::setAnnotationFrame(const annotation::FrameAnnotation& frame)
     m_annotationFrame = frame;
     // Any hidden item has now been replaced by the owner's updated data.
     if (!m_textEdit || !m_textEdit->existing) m_hiddenItemId = 0;
-    if (m_selectedItemId && !findItem(m_selectedItemId)) m_selectedItemId = 0;
+    if (m_selectedItemId && !findItem(m_selectedItemId)) setSelectionId(0);
+    else if (m_selectedItemId && !sameItems) emit annotationSelectionChanged(); // undo/redo of opacity
     if (m_hiddenItemId != hiddenBefore || !(sameItems || appended)) ++m_annotationGeneration;
     updateWhileDrawing(rect()); // the eraser sends a new frame per pen sample
 }
@@ -575,6 +612,7 @@ void ViewerWidget::setAnnotationsVisible(bool visible)
 void ViewerWidget::setScrubbing(bool scrubbing)
 {
     if (m_fastAnnotations == scrubbing) return;
+    m_pan.suppressClick();
     m_fastAnnotations = scrubbing;
     if (!scrubbing) {
         // Redraw anything drawn quickly at full resolution.
@@ -588,6 +626,7 @@ void ViewerWidget::setScrubbing(bool scrubbing)
 void ViewerWidget::setAnnotateMode(bool enabled)
 {
     if (m_annotateMode == enabled) return;
+    m_pan.suppressClick();
     m_annotateMode = enabled;
     if (!enabled) {
         // Leaving the mode abandons an unfinished stroke rather than committing
@@ -624,11 +663,34 @@ void ViewerWidget::setAnnotationTool(const annotation::AnnotationToolSettings& s
     update();
 }
 
+void ViewerWidget::setSelectionId(quint64 id)
+{
+    if (m_selectedItemId == id) return;
+    m_selectedItemId = id;
+    emit annotationSelectionChanged();
+}
+
+std::optional<annotation::AnnotationItem> ViewerWidget::selectedImage() const
+{
+    auto item = findItem(m_selectedItemId);
+    if (item && item->tool == annotation::AnnotationTool::Image) return item;
+    return std::nullopt;
+}
+
+void ViewerWidget::setSelectedImageOpacity(int percent)
+{
+    if (!m_annotateMode || m_stroke || m_pan.active() || m_textEdit) return;
+    auto image = selectedImage();
+    if (!image) return;
+    image->opacity = std::clamp(percent, 1, 100) / 100.0;
+    emit annotationItemChanged(m_annotationFrame.frame, *image);
+}
+
 bool ViewerWidget::selectItem(quint64 id)
 {
     if (id == 0 || !findItem(id)) return false;
     if (m_selectedItemId != id) {
-        m_selectedItemId = id;
+        setSelectionId(id);
         update();
     }
     return true;
@@ -637,7 +699,7 @@ bool ViewerWidget::selectItem(quint64 id)
 void ViewerWidget::clearSelection()
 {
     if (m_selectedItemId == 0) return;
-    m_selectedItemId = 0;
+    setSelectionId(0);
     update();
 }
 
@@ -770,7 +832,7 @@ int ViewerWidget::transformHandleAt(const QPointF& widgetPosition) const
 
 void ViewerWidget::updateSelectCursor(const QPointF& position)
 {
-    if (!m_annotateMode || m_middlePanning || m_tool.tool != annotation::AnnotationTool::Select) return;
+    if (!m_annotateMode || m_pan.active() || m_tool.tool != annotation::AnnotationTool::Select) return;
     const int handle = transformHandleAt(position);
     if (handle == annotation::kNoHandle) {
         setCursor(Qt::ArrowCursor);
@@ -997,11 +1059,11 @@ bool ViewerWidget::beginStroke(const QPointF& position, float pressure, float ti
         }
         const auto item = findItem(hit);
         if (isDoublePress(position, hit) && item && item->tool == AnnotationTool::Text) {
-            m_selectedItemId = hit;
+            setSelectionId(hit);
             beginTextEdit(stroke.frameIndex, *item, true);
             return true;
         }
-        m_selectedItemId = hit;
+        setSelectionId(hit);
         if (item) {
             stroke.kind = Kind::Move;
             stroke.item = *item;
@@ -1449,7 +1511,7 @@ void ViewerWidget::keyPressEvent(QKeyEvent* event)
     if (m_annotateMode && m_selectedItemId != 0 && findItem(m_selectedItemId)
         && (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)) {
         const quint64 id = m_selectedItemId;
-        m_selectedItemId = 0;
+        setSelectionId(0);
         emit annotationItemDeleteRequested(m_frame.frameIndex, id);
         event->accept();
         return;
@@ -1464,7 +1526,7 @@ void ViewerWidget::keyPressEvent(QKeyEvent* event)
 
 void ViewerWidget::updateAnnotateCursor()
 {
-    if (m_middlePanning) return;
+    if (m_pan.active()) return;
     if (!m_annotateMode) {
         unsetCursor();
         return;
@@ -1800,7 +1862,7 @@ void ViewerWidget::paintAnnotations(QPainter& painter, const QRectF& target)
 void ViewerWidget::paintBrushCursor(QPainter& painter)
 {
     using annotation::AnnotationTool;
-    if (!m_annotateMode || !m_hoverPosition || m_middlePanning) return;
+    if (!m_annotateMode || !m_hoverPosition || m_pan.active()) return;
     const bool erasing = m_hoverIsEraser || m_tool.tool == AnnotationTool::Eraser || (m_stroke && m_stroke->isEraser());
     if (!annotation::isFreehandTool(m_tool.tool) && !erasing) return;
     const qreal imagePixels = erasing ? m_tool.eraserRadius(1.0f) : 0.5 * m_tool.sizePixels;

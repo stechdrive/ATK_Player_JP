@@ -47,6 +47,7 @@
 #include "ui/ReviewNotesDialog.h"
 #include "ui/BatchNotesPdfDialog.h"
 #include "ui/SourcesPanel.h"
+#include "ui/PlaylistFolderImport.h"
 #include "ui/StatusInfoBar.h"
 #include "ui/Theme.h"
 #include "ui/TimelineWidget.h"
@@ -74,6 +75,7 @@
 #include <QStyle>
 #include <QWidgetAction>
 #include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 #include <QWindow>
 
@@ -213,15 +215,18 @@ QStringList droppedEdls(const QMimeData* mime)
     return files;
 }
 
-/// Local, existing, supported media files carried by a drag.
-QStringList droppedMediaPaths(const QMimeData* mime)
+/// Check only the top-level URLs on drag enter. Never scan during a drag.
+QStringList droppedMediaPaths(const QMimeData* mime, bool* hasFolder = nullptr)
 {
     QStringList paths;
     if (mime == nullptr || !mime->hasUrls()) return paths;
     for (const QUrl& url : mime->urls()) {
         if (!url.isLocalFile()) continue;
         const QFileInfo info(url.toLocalFile());
-        if (info.isFile() && isSupportedMediaPath(info.filePath()))
+        if (info.isDir()) {
+            if (hasFolder) *hasFolder = true;
+            paths << info.absoluteFilePath();
+        } else if (info.isFile() && isSupportedMediaPath(info.filePath()))
             paths << info.absoluteFilePath();
     }
     return paths;
@@ -312,6 +317,8 @@ MainWindow::MainWindow(const QString& settingsIniPath, QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    m_folderImport->cancelAll();
+    if (m_imagePool) m_imagePool->waitForDone();
     if (m_exportJob) { m_exportJob->cancel(); m_exportJob->wait(); }
     exitVideoFullScreen();
     saveApplicationLayout();
@@ -390,6 +397,7 @@ void MainWindow::buildModels()
             m_project->applyProbeResult(id, path, token, metadata, error, missing);
         });
     m_probeThread->start();
+    m_folderImport = new PlaylistFolderImport(m_project.get(), m_probeWorker, this);
     m_thumbnailThread = new QThread(this);
     m_thumbnailThread->setObjectName(QStringLiteral("ThumbnailThread"));
     m_thumbnailWorker = new media::ThumbnailWorker;
@@ -690,7 +698,7 @@ void MainWindow::buildMenus()
     m_commands->action(CommandId::CutAnnotations)
         ->setToolTip(tr("Cut the selected drawing, or everything on this frame"));
     m_commands->action(CommandId::PasteAnnotations)
-        ->setToolTip(tr("Paste copied drawings and notes onto this frame"));
+        ->setToolTip(tr("Paste copied drawings, notes or a clipboard image onto this frame"));
     m_commands->action(CommandId::RenameFromRoster)->setIcon(icons::icon(QStringLiteral("text-cursor-input")));
     m_commands->action(CommandId::SaveProject)->setIcon(icons::icon(QStringLiteral("save")));
     m_commands->action(CommandId::SaveProjectAs)->setIcon(icons::icon(QStringLiteral("save-all")));
@@ -883,8 +891,28 @@ void MainWindow::connectSignals()
     connect(m_playback.get(), &playback::PlaybackController::authoritativeNavigationStarted,
             m_timelineWidget, &TimelineWidget::followAuthoritativeFrame);
     connect(m_sources, &SourcesPanel::addMediaRequested, this, &MainWindow::addMediaDialog);
-    connect(m_sources, &SourcesPanel::removeRequested, this, &MainWindow::removePlaylistIndex);
-    connect(m_sources, &SourcesPanel::moveRequested, this, &MainWindow::movePlaylistIndex);
+    connect(m_sources, &SourcesPanel::addFolderRequested, this, [this](bool recursive) {
+        const QString folder = QFileDialog::getExistingDirectory(this, tr("Add Folder to Playlist"), m_lastMediaDirectory);
+        if (!folder.isEmpty()) addPlaylistFolders({folder}, recursive);
+    });
+    connect(m_folderImport, &PlaylistFolderImport::completed, this,
+            [this](int added, int duplicates, int unreadable, bool wasEmpty) {
+        if (added > 0) {
+            showPlayer();
+            if (wasEmpty) {
+                m_project->setActiveIndex(-1);
+                activatePlaylistIndex(0);
+            }
+            updateWindowTitle();
+        }
+        const auto message = !added && !duplicates && !unreadable
+            ? tr("No supported media found in the folder.")
+            : tr("Added %1 clips. Skipped %2 duplicates and %3 unreadable files.")
+                  .arg(added).arg(duplicates).arg(unreadable);
+        statusBar()->showMessage(message, 6000);
+    });
+    connect(m_sources, &SourcesPanel::removeRequested, this, &MainWindow::removeSelectedClips);
+    connect(m_sources, &SourcesPanel::reorderRequested, m_project.get(), &project::Project::reorder);
     connect(m_sources, &SourcesPanel::arrangeRequested, this, &MainWindow::arrangePlaylist);
     connect(m_sources, &SourcesPanel::categoryRequested, this, [this](int index, const QString& category) {
         if (index < 0 || index >= m_project->entries().size()) return;
@@ -893,7 +921,9 @@ void MainWindow::connectSignals()
     connect(m_sources, &SourcesPanel::relinkRequested, this, [this](int) { relinkSelectedMedia(); });
     connect(m_sources, &SourcesPanel::frameRateRequested, this, &MainWindow::changeSourceFrameRate);
     connect(m_sources, &SourcesPanel::sourceActivated, this,
-            [this](int index) { activatePlaylistIndex(index); });
+            [this](int index) { openPlaylistSelection(index, false); });
+    connect(m_sources, &SourcesPanel::sourcePlayRequested, this,
+            [this](int index) { openPlaylistSelection(index, true); });
 
     // Decoded frames reach the viewer through the controller, so the viewer
     // never talks to the decoder and never decodes inside a paint event.
@@ -904,6 +934,7 @@ void MainWindow::connectSignals()
                     m_mediaInformationDialog->setDecoder(frame.hardwareDecoder);
                 if (frame.frameIndex != m_displayedFrameIndex
                     || frame.image.height() != m_displayedImageHeight) {
+                    ++m_imagePasteContext;
                     m_displayedFrameIndex = frame.frameIndex;
                     m_displayedImageHeight = frame.image.height();
                     m_displayedFramePtsUs = frame.ptsUs;
@@ -919,6 +950,7 @@ void MainWindow::connectSignals()
             });
 
     // --- Drawing on frames ------------------------------------------------
+    connectImageTools();
     connect(m_viewer, &ViewerWidget::annotationItemDrawn, this,
             [this](qint64 frameIndex, const annotation::AnnotationItem& item) {
                 if (m_annotationSourceId.isNull() || frameIndex < 0) return;
@@ -984,6 +1016,7 @@ void MainWindow::connectSignals()
     connect(m_annotationToolbar, &AnnotationToolbar::tracingPaperRequested, this, &MainWindow::applyTracingPaper);
     connect(m_annotationToolbar, &AnnotationToolbar::ghostSettingsRequested, this, &MainWindow::applyGhostSettings);
     connect(m_annotations.get(), &annotation::AnnotationStore::annotationsEdited, this, [this] {
+        ++m_imagePasteContext;
         if (!m_annotationSourceId.isNull())
             m_project->setAnnotations(m_annotationSourceId, m_annotations->annotations());
     });
@@ -1016,6 +1049,22 @@ void MainWindow::connectSignals()
             [this] { if (isComparisonActive()) m_compare->setActivePane(playback::ComparePane::A); });
     connect(m_viewerB, &ViewerWidget::activated, this,
             [this] { if (isComparisonActive()) m_compare->setActivePane(playback::ComparePane::B); });
+    // Reuse the transport's end-of-clip policy and the video-only host's
+    // transform/shortcut handling, including when the surface is reparented.
+    auto connectViewerControls = [this]<typename Surface>(Surface* surface) {
+        auto connectAction = [this, surface](auto signal, CommandId id) {
+            connect(surface, signal, this, [this, id] {
+                if (!m_playback->hasMedia() || m_viewer->state() != ViewerWidget::State::Loaded
+                    || m_viewer->annotateMode() || m_viewer->isScrubbing()) return;
+                if (auto* action = m_commands->action(id); action && action->isEnabled()) action->trigger();
+            });
+        };
+        connectAction(&Surface::playPauseRequested, CommandId::PlayPause);
+        connectAction(&Surface::videoFullScreenRequested, CommandId::ToggleVideoFullScreen);
+    };
+    connectViewerControls(m_viewer);
+    connectViewerControls(m_viewerB);
+    connectViewerControls(m_compareComposite);
     connectFootageMarkers();
     connect(m_compareComposite, &ComparisonCompositeWidget::zoomChanged, this,
             [this](qreal percent, bool fit) {
@@ -1101,6 +1150,7 @@ void MainWindow::connectSignals()
 
     connect(m_playback.get(), &playback::PlaybackController::mediaClosed,
             this, [this] {
+                m_playAfterSourceOpen = false;
                 exitVideoFullScreen();
                 m_viewer->setEmpty();
                 m_viewer->setSourceAspectRatio(0.0);
@@ -1286,6 +1336,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
         m_playback->togglePlayPause();
         return;
     case CommandId::Stop:
+        m_playAfterSourceOpen = false;
         m_playback->stop();
         return;
     case CommandId::PreviousFrame:
@@ -1331,11 +1382,11 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::NextPlaylistItem:
         activatePlaylistIndex(m_project->activeIndex() + 1, m_playback->isPlaying()); return;
     case CommandId::RemovePlaylistItem:
-        removePlaylistIndex(m_sources->selectedIndex()); return;
+        removeSelectedClips(); return;
     case CommandId::MovePlaylistItemUp:
-        movePlaylistIndex(m_sources->selectedIndex(), m_sources->selectedIndex() - 1); return;
+        m_sources->moveSelected(-1); return;
     case CommandId::MovePlaylistItemDown:
-        movePlaylistIndex(m_sources->selectedIndex(), m_sources->selectedIndex() + 1); return;
+        m_sources->moveSelected(1); return;
     case CommandId::RelinkMedia:
         relinkSelectedMedia(); return;
 
@@ -2084,12 +2135,18 @@ void MainWindow::openMediaDialog()
     openMediaFile(path);
 }
 
+void MainWindow::beginProjectChange()
+{
+    ++m_projectGeneration;
+    m_folderImport->cancelAll();
+}
+
 void MainWindow::openMediaFile(const QString& filePath)
 {
     if (!cancelExportForProjectChange()) return;
     exitComparison();
     if (!confirmDiscardChanges()) return;
-    ++m_projectGeneration;
+    beginProjectChange();
     m_restoringSourceState = true;
     m_project->clear();
     m_project->setName(QStringLiteral("Untitled"));
@@ -2158,11 +2215,9 @@ int MainWindow::nextUsablePlaylistIndex(bool wrap) const
     const int steps = wrap ? count : count - active - 1;
     for (int step = 1; step <= steps; ++step) {
         const int i = (active + step) % count;
-        const auto availability = m_project->entries().at(i).availability;
+        const auto& entry = m_project->entries().at(i);
         // Playing through follows the playlist's category filter.
-        if (availability != project::SourceAvailability::Missing
-            && availability != project::SourceAvailability::Error
-            && m_sources->showsCategory(m_project->entries().at(i).category)) {
+        if (entry.canOpen() && m_sources->showsCategory(entry.category)) {
             return i;
         }
     }
@@ -2199,6 +2254,7 @@ void MainWindow::setPlaylistMode(PlaylistMode mode)
 
 void MainWindow::onMediaError(const QString& message)
 {
+    m_playAfterSourceOpen = false;
     m_restoringSourceState = false;
     m_sources->clearCurrentMedia();
     m_statusInfo->clearMediaInfo();
@@ -2212,6 +2268,17 @@ void MainWindow::addMediaDialog()
     const QStringList paths = QFileDialog::getOpenFileNames(
         this, tr("Add Media to Playlist"), m_lastMediaDirectory, mediaFileFilter());
     if (!paths.isEmpty()) { m_lastMediaDirectory = QFileInfo(paths.first()).absolutePath(); addMediaFiles(paths); }
+}
+
+void MainWindow::addPlaylistFolders(const QStringList& paths, bool recursive)
+{
+    if (paths.isEmpty()) return;
+    const QFileInfo first(paths.first());
+    m_lastMediaDirectory = first.isDir() ? first.absoluteFilePath() : first.absolutePath();
+    media::ImageSourceOptions still;
+    still.holdFrames = m_settings->stillImageHoldFrames();
+    still.frameRate = m_settings->imageSequenceFrameRate();
+    m_folderImport->enqueue(paths, recursive, still);
 }
 
 void MainWindow::addMediaFiles(const QStringList& paths, bool interactive)
@@ -2676,7 +2743,7 @@ bool MainWindow::createReview(const QString& name, const QString& folder, bool i
     if (!cancelExportForProjectChange()) return false;
     exitComparison();
     if (interactive && !confirmDiscardChanges()) return false;
-    ++m_projectGeneration;
+    beginProjectChange();
     m_playback->closeMedia();
     m_project->replace(name, QString(), {}, QUuid{});
     media::ImageSourceOptions still;
@@ -2871,40 +2938,84 @@ void MainWindow::restoreActiveReviewState()
     bindAnnotationsToActiveSource();
 }
 
+void MainWindow::openPlaylistSelection(int index, bool play)
+{
+    if (index < 0 || index >= m_project->entries().size() || m_viewer->isDrawing()) return;
+    // An explicit choice must never fall through to a different clip, unlike
+    // automatic playlist advancement. Finish text on its original source.
+    m_viewer->commitTextEdit();
+    const auto& entry = m_project->entries().at(index);
+    if (!entry.canOpen()) {
+        statusBar()->showMessage(tr("Missing media: %1").arg(entry.displayName), 5000);
+        return;
+    }
+    if (index == m_project->activeIndex()) {
+        if (m_playback->state() == playback::PlayerState::Loading) {
+            m_playAfterSourceOpen = play;
+            return;
+        }
+        if (m_playback->hasMedia() && m_playback->state() != playback::PlayerState::Error) {
+            // play() resumes, or restarts at the in point at EOF. PlayPause
+            // would pause a playing clip or advance to the next one at EOF.
+            if (play && !m_playback->isPlaying()) m_playback->play();
+            return;
+        }
+        // Closing the media leaves its card in the project.
+        m_project->setActiveIndex(-1);
+    }
+    activatePlaylistIndex(index, play);
+}
+
 void MainWindow::activatePlaylistIndex(int index, bool continuePlayback)
 {
     if (index < 0 || index >= m_project->entries().size() || index == m_project->activeIndex()) return;
     saveActiveReviewState();
     const auto& entry = m_project->entries().at(index);
-    if (!entry.source || entry.availability == project::SourceAvailability::Missing
-        || entry.availability == project::SourceAvailability::Error) {
+    if (!entry.canOpen()) {
         statusBar()->showMessage(tr("Missing media: %1").arg(entry.displayName), 5000);
         if (continuePlayback && index + 1 < m_project->entries().size()) activatePlaylistIndex(index + 1, true);
         return;
     }
+    const auto source = entry.source;
+    // The main transport is always A. Choosing the current B from the
+    // playlist swaps the panes so the same clip never occupies both.
+    if (isComparisonActive() && entry.id != m_compare->sourceAId()) {
+        const bool swap = entry.id == m_compare->sourceBId();
+        const QUuid b = swap ? m_compare->sourceAId() : m_compare->sourceBId();
+        if (!m_compare->setSources(entry.id, b)) return;
+        if (swap) openComparisonSourceB();
+        refreshComparisonUi();
+    }
     m_project->setActiveIndex(index);
     m_playAfterSourceOpen = continuePlayback;
     m_restoringSourceState = true;
-    m_playback->openMedia(entry.source->filePath(), entry.source->imageOptions());
+    m_playback->openMedia(source->filePath(), source->imageOptions());
 }
 
-void MainWindow::removePlaylistIndex(int index)
+void MainWindow::removeSelectedClips()
 {
-    if (index < 0 || index >= m_project->entries().size()) return;
-    const bool current = index == m_project->activeIndex();
-    if (current) saveActiveReviewState();
-    const int next = index + 1 < m_project->entries().size() ? index : index - 1;
-    m_project->removeSourceAt(index);
-    if (current) {
-        if (next >= 0 && next < m_project->entries().size()) activatePlaylistIndex(next);
+    const auto ids = m_sources->selectedSourceIds();
+    if (ids.isEmpty() || m_viewer->isDrawing()) return;
+    const bool removingCurrent = ids.contains(m_project->currentSourceId());
+    QUuid replacement;
+    if (removingCurrent) {
+        m_viewer->commitTextEdit();
+        saveActiveReviewState();
+        // Prefer the next surviving visible clip, otherwise the previous one.
+        for (int i = 0; i < m_project->entries().size(); ++i) {
+            const auto& entry = m_project->entries().at(i);
+            if (ids.contains(entry.id) || !entry.canOpen()
+                || !m_sources->showsCategory(entry.category)) continue;
+            replacement = entry.id;
+            if (i > m_project->activeIndex()) break;
+        }
+    }
+    m_project->removeSources(ids);
+    if (removingCurrent) {
+        const int next = m_project->indexForId(replacement);
+        if (next >= 0) activatePlaylistIndex(next);
         else m_playback->closeMedia();
     }
-}
-
-void MainWindow::movePlaylistIndex(int from, int to)
-{
-    if (from < 0 || to < 0 || from >= m_project->entries().size() || to >= m_project->entries().size()) return;
-    m_project->moveSource(from, to);
 }
 
 void MainWindow::arrangePlaylist()
@@ -2929,6 +3040,11 @@ void MainWindow::arrangePlaylist()
         clips.append(clip);
     }
     ArrangePlaylistDialog dialog(std::move(clips), m_project->categories(), this);
+    const auto selected = m_sources->selectedSourceIds();
+    QVector<int> rows;
+    for (int i = 0; i < m_project->entries().size(); ++i)
+        if (selected.contains(m_project->entries().at(i).id)) rows.append(i);
+    if (!rows.isEmpty()) dialog.selectRows(rows);
     if (dialog.exec() != QDialog::Accepted) return;
     applyPlaylistArrangement(dialog.clips(), dialog.categories());
 }
@@ -2963,7 +3079,7 @@ void MainWindow::newProject()
     if (!cancelExportForProjectChange()) return;
     exitComparison();
     if (!confirmDiscardChanges()) return;
-    ++m_projectGeneration;
+    beginProjectChange();
     m_playback->closeMedia();
     m_project->replace(QStringLiteral("Untitled"), QString(), {}, QUuid{});
 }
@@ -2989,7 +3105,7 @@ bool MainWindow::openProjectFile(const QString& path)
         if (!m_suppressProjectOpenError) QMessageBox::critical(this, tr("Open Project"), result.errorMessage);
         return false;
     }
-    ++m_projectGeneration;
+    beginProjectChange();
     m_playback->closeMedia();
     m_project->replace(loaded.name(), loaded.filePath(), loaded.entries(), loaded.currentSourceId(),
                        loaded.exportFolder(), loaded.exportBurnIns(), loaded.categories());
@@ -3875,9 +3991,28 @@ void MainWindow::showWelcome()
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    if ((!droppedEdls(event->mimeData()).isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled())
-        || !droppedMediaPaths(event->mimeData()).isEmpty()) event->acceptProposedAction();
-    else event->ignore();
+    bool hasFolder = false;
+    const auto paths = droppedMediaPaths(event->mimeData(), &hasFolder);
+    if (hasFolder && (event->possibleActions() & Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else if (!hasFolder && (!paths.isEmpty() || (!droppedEdls(event->mimeData()).isEmpty()
+               && m_commands->action(CommandId::ImportEdl)->isEnabled()))) {
+        event->acceptProposedAction();
+    } else event->ignore();
+}
+
+void MainWindow::dragMoveEvent(QDragMoveEvent* event)
+{
+    // Only a drag already accepted on entry reaches the window. Keep the
+    // copy cursor even when Shift changes in flight, without probing paths
+    // on every mouse move. Internal playlist moves stay in the list view.
+    if (event->mimeData()->hasUrls() && (event->possibleActions() & Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        QMainWindow::dragMoveEvent(event);
+    }
 }
 
 void MainWindow::dropEvent(QDropEvent* event)
@@ -3888,8 +4023,17 @@ void MainWindow::dropEvent(QDropEvent* event)
         importEdl(edls);
         return;
     }
-    const QStringList paths = droppedMediaPaths(event->mimeData());
+    bool hasFolder = false;
+    const QStringList paths = droppedMediaPaths(event->mimeData(), &hasFolder);
     if (paths.isEmpty()) { event->ignore(); return; }
+    if (hasFolder) {
+        // Shift requests recursion. Never signal a move to Explorer.
+        if (!(event->possibleActions() & Qt::CopyAction)) { event->ignore(); return; }
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        addPlaylistFolders(paths, event->modifiers().testFlag(Qt::ShiftModifier));
+        return;
+    }
     event->acceptProposedAction();
     m_lastMediaDirectory = QFileInfo(paths.first()).absolutePath();
     addMediaFiles(paths);
@@ -4058,7 +4202,7 @@ void MainWindow::updateComparisonToggle()
 bool MainWindow::sourceUsableForComparison(int index) const
 {
     return index >= 0 && index < m_project->entries().size()
-        && m_project->entries().at(index).isComparisonCandidate();
+        && m_project->entries().at(index).canOpen();
 }
 
 int MainWindow::defaultComparisonBIndex(int sourceAIndex) const
@@ -4520,7 +4664,7 @@ api::ApiResponse MainWindow::handleApiApplicationCommand(
         if (!mayDiscard()) return fail(QStringLiteral("current project has unsaved changes"));
         if (exportInProgress()) return fail(QStringLiteral("an export is active"));
         exitComparison();
-        ++m_projectGeneration;
+        beginProjectChange();
         m_restoringSourceState = true;
         m_project->clear();
         m_project->setName(QStringLiteral("Untitled"));
@@ -4550,7 +4694,7 @@ api::ApiResponse MainWindow::handleApiApplicationCommand(
         if (!mayDiscard()) return fail(QStringLiteral("current project has unsaved changes"));
         if (exportInProgress()) return fail(QStringLiteral("an export is active"));
         exitComparison();
-        ++m_projectGeneration;
+        beginProjectChange();
         m_playback->closeMedia();
         m_project->replace(QStringLiteral("Untitled"), {}, {}, {});
         return api::ApiResponse::success();
@@ -4900,8 +5044,13 @@ void MainWindow::setAnnotateMode(bool enabled)
     }
     // Drawing is done on a held frame: a stroke always lands on the frame it
     // started on, so pausing avoids the picture moving under the pen.
-    if (enabled && m_playback->isPlaying()) m_playback->pause();
+    if (enabled) {
+        m_playAfterSourceOpen = false;
+        if (m_playback->isPlaying()) m_playback->pause();
+    }
     m_viewer->setAnnotateMode(enabled);
+    ++m_imagePasteContext;
+    refreshImageClipboard();
     m_commands->setDrawing(enabled);
     m_annotationToolbar->setVisible(enabled);
     if (enabled) m_viewer->setFocus(Qt::OtherFocusReason);
@@ -4916,7 +5065,10 @@ void MainWindow::bindAnnotationsToActiveSource()
     const annotation::SourceAnnotations& sourceData = valid ? m_project->entries().at(index).annotations : kNone;
     if (id == m_annotationSourceId && m_annotations->annotations() == sourceData) return;
     // A marker selection belongs to the clip it was made on.
-    if (id != m_annotationSourceId) m_timelineWidget->clearMarkerSelection();
+    if (id != m_annotationSourceId) {
+        ++m_imagePasteContext;
+        m_timelineWidget->clearMarkerSelection();
+    }
     m_annotationSourceId = id;
     m_annotations->setAnnotations(sourceData);
     if (!valid && m_viewer->annotateMode()) setAnnotateMode(false);
@@ -5057,6 +5209,7 @@ void MainWindow::applyGhostSettings(const annotation::GhostSettings& settings)
 
 void MainWindow::applyAnnotationTool(const annotation::AnnotationToolSettings& settings)
 {
+    if (settings.tool != m_viewer->annotationTool().tool) ++m_imagePasteContext;
     m_viewer->setAnnotationTool(settings);
     m_settings->setAnnotationTool(settings);
 }
@@ -5142,8 +5295,7 @@ void MainWindow::updateAnnotationActions()
         redo->setEnabled(history.canRedo());
         redo->setText(history.canRedo() ? tr("Redo %1").arg(history.redoText()) : tr("Redo"));
     }
-    if (QAction* paste = m_commands->action(CommandId::PasteAnnotations))
-        paste->setEnabled(!m_annotationClipboard.isEmpty());
+    updatePasteActions();
 }
 
 namespace {
@@ -5186,6 +5338,8 @@ void MainWindow::copyAnnotations(bool cut)
         return;
     }
     m_annotationClipboard = copied;
+    ++m_imagePasteContext;
+    m_preferInternalPaste = true;
     updateAnnotationActions();
     const QString what = describeContent(copied.items.size(), copied.notes.size());
     if (cut) {
@@ -5218,6 +5372,8 @@ void MainWindow::copyNote(qint64 frame, quint64 noteId, bool cut)
         m_annotationClipboard = annotation::FrameAnnotation{};
         m_annotationClipboard.frame = frame;
         m_annotationClipboard.notes.append(note);
+        ++m_imagePasteContext;
+        m_preferInternalPaste = true;
         updateAnnotationActions();
         if (cut) m_annotations->removeNote(frame, noteId);
         statusBar()->showMessage(cut ? tr("Cut the note. Go to another frame and paste (Ctrl+V).")
@@ -5230,10 +5386,16 @@ void MainWindow::copyNote(qint64 frame, quint64 noteId, bool cut)
 void MainWindow::pasteAnnotations()
 {
     if (m_annotationSourceId.isNull() || m_displayedFrameIndex < 0) return;
+    if (m_viewer->isDrawing() || m_viewer->isPanning() || m_viewer->isEditingText()) return;
+    if (m_viewer->annotateMode() && m_clipboardHasImage && !m_preferInternalPaste) {
+        pasteClipboardImage();
+        return;
+    }
     if (m_annotationClipboard.isEmpty()) {
         statusBar()->showMessage(tr("Nothing to paste. Copy a drawing, a note or a frame first."), 3000);
         return;
     }
+    if (!checkImageBudget(m_annotationClipboard.items)) return;
     const QVector<quint64> ids = m_annotations->pasteContent(m_displayedFrameIndex,
                                                              annotationMediaTimeUs(m_displayedFrameIndex),
                                                              m_annotationClipboard.items,
@@ -5245,9 +5407,12 @@ void MainWindow::pasteAnnotations()
     }
     // A single pasted drawing comes up selected, so it can be dragged into
     // place straight away with the Select tool.
-    if (m_annotationClipboard.items.size() == 1 && m_viewer->annotateMode()
-        && m_viewer->annotationTool().tool == annotation::AnnotationTool::Select)
-        m_viewer->selectItem(ids.first());
+    if (m_annotationClipboard.items.size() == 1 && m_viewer->annotateMode()) {
+        if (m_annotationClipboard.items.first().tool == annotation::AnnotationTool::Image)
+            selectPastedImage(ids.first());
+        else if (m_viewer->annotationTool().tool == annotation::AnnotationTool::Select)
+            m_viewer->selectItem(ids.first());
+    }
     statusBar()->showMessage(tr("Pasted %1 onto frame %2.")
                                  .arg(describeContent(m_annotationClipboard.items.size(),
                                                       m_annotationClipboard.notes.size()))

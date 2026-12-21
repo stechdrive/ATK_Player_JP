@@ -5,8 +5,10 @@
 #include "ui/ViewerTransform.h"
 #include "ui/ViewerWidget.h"
 
+#include <QApplication>
 #include <QSignalSpy>
 #include <QTest>
+#include <QWheelEvent>
 
 #include <cmath>
 
@@ -66,7 +68,8 @@ private slots:
     void panAndClamp();
     void smallImageAxesStayCentred();
     void fitReset();
-    void viewerDoubleClickFits();
+    void viewerDoubleClickRequestsFullScreen();
+    void middleClickAndPanAreExclusive();
     void sourceReplacementResetsToFit();
     void resizeRules();
     void transformPersistsThroughFrameChange();
@@ -173,16 +176,110 @@ void TestViewerTransform::fitReset()
     closeTo(transform.imageRect().center().y(), 300.0);
 }
 
-void TestViewerTransform::viewerDoubleClickFits()
+void TestViewerTransform::viewerDoubleClickRequestsFullScreen()
 {
     ViewerWidget viewer;
+    QSignalSpy fullScreen(&viewer, &ViewerWidget::videoFullScreenRequested);
+    QSignalSpy play(&viewer, &ViewerWidget::playPauseRequested);
     viewer.resize(800, 600);
+    QTest::mouseClick(&viewer, Qt::MiddleButton);
+    QTest::mouseDClick(&viewer, Qt::LeftButton);
+    QTest::mouseRelease(&viewer, Qt::LeftButton);
+    QCOMPARE(fullScreen.size(), 0);
+    QCOMPARE(play.size(), 0);
     viewer.setFrame(frame(800, 600));
     viewer.showActualSize();
     viewer.zoomIn();
     QVERIFY(!viewer.transform().isFit());
+    QTest::mouseClick(&viewer, Qt::LeftButton);
+    QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::ControlModifier);
+    QTest::mouseRelease(&viewer, Qt::LeftButton, Qt::ControlModifier);
+    QCOMPARE(fullScreen.size(), 0);
     QTest::mouseDClick(&viewer, Qt::LeftButton, {}, viewer.rect().center());
+    QTest::mouseRelease(&viewer, Qt::LeftButton);
+    QCOMPARE(fullScreen.size(), 1);
+    QCOMPARE(play.size(), 0);
+    QVERIFY(!viewer.transform().isFit());
+    viewer.fitImage();
     QVERIFY(viewer.transform().isFit());
+}
+
+void TestViewerTransform::middleClickAndPanAreExclusive()
+{
+    ViewerWidget viewer;
+    viewer.resize(600, 400);
+    viewer.setFrame(frame(600, 400));
+    atk::ui::ComparisonCompositeWidget composite;
+    composite.resize(600, 400);
+    composite.setFrameA(frame(600, 400));
+    composite.setFrameB(frame(600, 400));
+    auto check = []<typename Surface>(Surface* surface) {
+        QSignalSpy play(surface, &Surface::playPauseRequested);
+        QSignalSpy fullScreen(surface, &Surface::videoFullScreenRequested);
+        const QPoint start(300, 200);
+        const QPoint near = start + QPoint(QApplication::startDragDistance() / 2, 0);
+        const QPoint far = start + QPoint(QApplication::startDragDistance() + 20, 0);
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QTest::mouseMove(surface, near);
+        QCOMPARE(play.size(), 0);
+        QVERIFY(surface->transform().isFit());
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, near);
+        QCOMPARE(play.size(), 1);
+        QVERIFY(surface->transform().isFit());
+
+        // A clamped pan, returning to the origin or a coalesced move must
+        // never be interpreted as a click.
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QTest::mouseMove(surface, far);
+        QTest::mouseMove(surface, start);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, far);
+        QCOMPARE(play.size(), 1);
+
+        surface->zoomToPercent(200 * surface->devicePixelRatioF());
+        const QPointF before = surface->transform().pan();
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QTest::mouseMove(surface, near);
+        QCOMPARE(surface->transform().pan(), before);
+        QTest::mouseMove(surface, far);
+        QCOMPARE(surface->transform().pan(), before + (far - start));
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, far);
+        QTest::mousePress(surface, Qt::MiddleButton, {}, far);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QCOMPARE(surface->transform().pan(), before);
+        QCOMPARE(play.size(), 1);
+
+        // Holding the button while preparing a pan or turning the wheel is
+        // not a transport command, even without any pointer movement.
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QTest::qWait(QApplication::startDragTime() + 10);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QWheelEvent wheel(start, surface->mapToGlobal(start), {}, {0, 120},
+                          Qt::MiddleButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(surface, &wheel);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QCOMPARE(play.size(), 1);
+        QTest::mouseClick(surface, Qt::MiddleButton, Qt::ControlModifier, start);
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QTest::mouseClick(surface, Qt::LeftButton, {}, start);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QTest::mousePress(surface, Qt::MiddleButton, {}, start);
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QApplication::sendEvent(surface, &deactivate);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QCOMPARE(play.size(), 1);
+        QCOMPARE(fullScreen.size(), 0);
+        QTest::mouseClick(surface, Qt::MiddleButton, {}, start);
+        QCOMPARE(play.size(), 2);
+        QTest::mouseDClick(surface, Qt::MiddleButton, {}, start);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, start);
+        QCOMPARE(play.size(), 3);
+        QCOMPARE(fullScreen.size(), 0);
+    };
+    check(&viewer);
+    check(&composite);
 }
 
 void TestViewerTransform::sourceReplacementResetsToFit()

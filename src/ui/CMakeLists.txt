@@ -26,11 +26,13 @@ set(ATK_UI_SOURCES
     IconProvider.cpp
     Language.cpp
     MainWindow.cpp
+    MainWindowImages.cpp
     MainWindowFootage.cpp
     MediaInformationDialog.cpp
     NewReviewDialog.cpp
     NotesPanel.cpp
     PlaylistCardDelegate.cpp
+    PlaylistFolderImport.cpp
     ReviewHeaderBar.cpp
     ReviewLibraryPage.cpp
     ReviewNotesDialog.cpp
@@ -78,6 +80,7 @@ set(ATK_UI_HEADERS
     NewReviewDialog.h
     NotesPanel.h
     PlaylistCardDelegate.h
+    PlaylistFolderImport.h
     ReviewHeaderBar.h
     ReviewLibraryPage.h
     ReviewNotesDialog.h
@@ -91,6 +94,7 @@ set(ATK_UI_HEADERS
     TimelineWheel.h
     TimelineRangeSlider.h
     TransportControls.h
+    ViewerPanGesture.h
     ViewerTransform.h
     ViewerWidget.h
     VideoFullscreenWindow.h

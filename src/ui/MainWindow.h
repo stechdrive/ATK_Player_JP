@@ -33,6 +33,7 @@ class QSlider;
 class QCloseEvent;
 class QMenu;
 class QThread;
+class QThreadPool;
 class QToolBar;
 class QVBoxLayout;
 class QSplitter;
@@ -53,6 +54,7 @@ namespace atk::review { class ReviewLibrary; struct FoundClip; struct RenameDeci
 namespace atk::ui {
 
 class AnnotationToolbar;
+class PlaylistFolderImport;
 struct NotesPdfBatch;
 class NotesPanel;
 class ExportProgressDialog;
@@ -222,6 +224,7 @@ protected:
     /// Dropping supported local media files onto the window adds them to the
     /// playlist, exactly like Add to Playlist; nothing is replaced or prompted.
     void dragEnterEvent(QDragEnterEvent* event) override;
+    void dragMoveEvent(QDragMoveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
 private:
@@ -254,6 +257,8 @@ private:
     void restoreApplicationLayout();
     void saveApplicationLayout();
     void addMediaDialog();
+    void addPlaylistFolders(const QStringList& paths, bool recursive);
+    void beginProjectChange();
     /// Adds media to the playlist. With `interactive`, a numbered image whose
     /// neighbours exist asks whether to open the whole sequence; the API
     /// passes false and always gets single files, so automation never blocks.
@@ -270,13 +275,13 @@ private:
     bool saveProjectTo(const QString& path, bool saveAs = false, bool showError = true);
     bool confirmDiscardChanges();
     void activatePlaylistIndex(int index, bool continuePlayback = false);
+    void openPlaylistSelection(int index, bool play);
     /// The next playable clip after the current one, or -1. With `wrap`
     /// the search goes on from the first clip (up to the current one).
     int nextUsablePlaylistIndex(bool wrap = false) const;
     void saveActiveReviewState();
     void restoreActiveReviewState();
-    void removePlaylistIndex(int index);
-    void movePlaylistIndex(int from, int to);
+    void removeSelectedClips();
     void relinkSelectedMedia();
     void refreshRecentProjectsMenu();
     void startPlaylistProbes();
@@ -362,6 +367,14 @@ private:
     /// the frame on screen as one undo step.
     void copyAnnotations(bool cut);
     void pasteAnnotations();
+    void connectImageTools();
+    void refreshImageClipboard();
+    void updatePasteActions();
+    void pasteClipboardImage();
+    void insertClipboardImage(annotation::AnnotationImage image);
+    bool canEditImage() const;
+    bool checkImageBudget(const QVector<annotation::AnnotationItem>& items);
+    void selectPastedImage(quint64 id);
     void copyNote(qint64 frame, quint64 noteId, bool cut);
     /// A drawing marker dragged along the timeline from one frame to another.
     void moveAnnotatedFrame(qint64 from, qint64 to, bool copy);
@@ -400,6 +413,12 @@ private:
     /// Drawings and notes copied or cut, ready to paste on any frame or clip.
     /// Positions are normalised to the picture, so they land in the same place.
     annotation::FrameAnnotation m_annotationClipboard;
+    bool m_preferInternalPaste = false;
+    bool m_clipboardHasImage = false;
+    bool m_imagePasteBusy = false;
+    annotation::AnnotationImage m_lastClipboardImage;
+    quint64 m_imagePasteContext = 0;
+    QThreadPool* m_imagePool = nullptr;
 
     CommandRegistry* m_commands = nullptr;
     std::unique_ptr<UserGuideWindow> m_userGuide;
@@ -497,6 +516,7 @@ private:
     bool m_stopAfterEachClip = false; // the choice for when loop is off
     bool m_loopWholePlaylist = false; // the choice for when loop is on
     QThread* m_probeThread = nullptr;
+    PlaylistFolderImport* m_folderImport = nullptr;
     media::PlaylistProbeWorker* m_probeWorker = nullptr;
     quint64 m_nextProbeToken = 1;
     QUuid m_pendingRelinkId;

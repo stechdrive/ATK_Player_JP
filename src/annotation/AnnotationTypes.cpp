@@ -16,6 +16,7 @@ constexpr ToolNameEntry kToolNames[] = {
     {AnnotationTool::Arrow, "arrow"},         {AnnotationTool::Rectangle, "rectangle"},
     {AnnotationTool::Ellipse, "ellipse"},     {AnnotationTool::Text, "text"},
     {AnnotationTool::Select, "select"},       {AnnotationTool::Stamp, "stamp"},
+    {AnnotationTool::Image, "image"},
 };
 
 bool unit(float value) { return std::isfinite(value) && value >= 0.0f && value <= 1.0f; }
@@ -66,12 +67,23 @@ bool isValidItem(const AnnotationItem& item)
     if (item.text.size() > AnnotationLimits::kMaxTextLength) return false;
     if (item.brushId.size() > 200 || (!item.brushId.isEmpty() && item.tool != AnnotationTool::Stamp)) return false;
     if (!std::isfinite(item.rotation) || item.rotation <= -180.0 || item.rotation > 180.0) return false;
-    if (item.rotation != 0.0 && item.tool != AnnotationTool::Rectangle && item.tool != AnnotationTool::Ellipse)
+    const bool image = item.tool == AnnotationTool::Image;
+    if (image != !item.image.isNull()) return false;
+    if (item.rotation != 0.0 && !image && item.tool != AnnotationTool::Rectangle && item.tool != AnnotationTool::Ellipse)
         return false;
 
     const int count = int(item.points.size());
     if (count > AnnotationLimits::kMaxPointsPerItem) return false;
-    if (isFreehandTool(item.tool)) {
+    if (image) {
+        if (count != 2 || !item.text.isEmpty()) return false;
+        const auto validSpan = [](float a, float b) {
+            const float center = (a + b) * 0.5f;
+            return b > a && b - a <= AnnotationLimits::kMaxImageExtent
+                && center >= -1e-6f && center <= 1.000001f;
+        };
+        if (!validSpan(item.points[0].x, item.points[1].x)
+            || !validSpan(item.points[0].y, item.points[1].y)) return false;
+    } else if (isFreehandTool(item.tool)) {
         if (count < 1 || !item.text.isEmpty()) return false;
     } else if (isShapeTool(item.tool)) {
         if (count != 2 || !item.text.isEmpty()) return false;
@@ -81,7 +93,7 @@ bool isValidItem(const AnnotationItem& item)
             return false;
     }
     for (const StrokePoint& p : item.points) {
-        if (!unit(p.x) || !unit(p.y) || !unit(p.pressure)) return false;
+        if ((!image && (!unit(p.x) || !unit(p.y))) || !unit(p.pressure)) return false;
         if (!std::isfinite(p.tiltX) || !std::isfinite(p.tiltY)) return false;
     }
     return true;
@@ -101,6 +113,21 @@ bool isBoxText(const AnnotationItem& item)
 AnnotationItem translatedItem(const AnnotationItem& item, const QPointF& delta)
 {
     if (item.points.isEmpty()) return item;
+    if (item.tool == AnnotationTool::Image && item.points.size() == 2) {
+        // Keep both dimensions intact when dragging partly off the picture.
+        const auto& a = item.points[0];
+        const auto& b = item.points[1];
+        const qreal cx = (qreal(a.x) + b.x) / 2.0;
+        const qreal cy = (qreal(a.y) + b.y) / 2.0;
+        const qreal dx = std::clamp(cx + delta.x(), 0.0, 1.0) - cx;
+        const qreal dy = std::clamp(cy + delta.y(), 0.0, 1.0) - cy;
+        AnnotationItem moved = item;
+        for (auto& p : moved.points) {
+            p.x = float(p.x + dx);
+            p.y = float(p.y + dy);
+        }
+        return moved;
+    }
     float minX = 1, minY = 1, maxX = 0, maxY = 0;
     for (const StrokePoint& p : item.points) {
         minX = std::min(minX, p.x);

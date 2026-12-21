@@ -17,9 +17,8 @@ namespace atk::project { class Project; struct SourceEntry; }
 namespace atk::ui {
 
 /// Project playlist panel: one card per clip with a thumbnail, its details and
-/// note/drawing counts (see PlaylistCardDelegate). Selection and activation
-/// are intentionally separate: a row loads only on double-click/Enter. Rows
-/// can be dragged to reorder.
+/// note/drawing counts (see PlaylistCardDelegate). Selection is independent
+/// of playback. Enter opens the current row, double-click opens and plays.
 ///
 /// It never decodes: it asks for thumbnails with thumbnailWanted() and shows
 /// what the owner hands back through setThumbnail().
@@ -41,7 +40,10 @@ public:
 
     /// Returns to the empty state.
     void clearCurrentMedia();
+    /// Only for single-clip commands. The current item may be deselected.
     int selectedIndex() const;
+    QSet<QUuid> selectedSourceIds() const;
+    void moveSelected(int direction);
 
     /// Shows the picture for a clip; a null image clears it.
     void setThumbnail(const QUuid& sourceId, const QImage& image);
@@ -63,11 +65,13 @@ public:
     QSize sizeHint() const override { return QSize(300, QWidget::sizeHint().height()); }
 
 signals:
-    /// A row was activated (double-click or Enter).
+    /// Enter or "Activate" from the context menu.
     void sourceActivated(int playlistIndex);
+    void sourcePlayRequested(int playlistIndex);
     void addMediaRequested();
-    void removeRequested(int playlistIndex);
-    void moveRequested(int fromIndex, int toIndex);
+    void addFolderRequested(bool recursive);
+    void removeRequested();
+    void reorderRequested(const QVector<QUuid>& order);
     /// The Arrange button: bulk reorder, sort and categories.
     void arrangeRequested();
     /// File a clip under a category (empty for none) from the context menu.
@@ -78,7 +82,12 @@ signals:
     /// A readable clip needs a thumbnail. Asked once per clip and file path.
     void thumbnailWanted(const QUuid& sourceId);
 
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
 private:
+    QVector<QUuid> visibleOrder() const;
+    void requestOrder(const QVector<QUuid>& visible);
     void refresh();
     void updateCounts(QListWidgetItem* item, const project::SourceEntry& entry);
     void updateCounts(const QUuid& sourceId);
@@ -97,7 +106,8 @@ private:
     /// Source id + path already asked for, so a refresh does not ask again but
     /// a relinked clip does.
     QSet<QString> m_thumbnailsRequested;
-    bool m_refreshing = false;
+    bool m_reorderPending = false;
+    bool m_waitingForDropRelease = false;
     QWidget* m_filterRow = nullptr;
     QComboBox* m_filterBox = nullptr;
     /// Null: all clips. Empty: clips with no category. Otherwise a category.
