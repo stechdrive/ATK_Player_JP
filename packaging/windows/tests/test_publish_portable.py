@@ -86,14 +86,14 @@ class ArchiveTests(unittest.TestCase):
             for term in ("範囲指定", "ブラシの太さ", "尺マーカー", "EDL", "変更内容"):
                 self.assertNotIn(term, notes)
 
-    def test_notes_keep_detailed_instructions_in_readme_only(self):
+    def test_notes_keep_checksum_folded_and_startup_instructions_short(self):
         notes = p.release_notes("0.6.1-jp.8", HASHES[p.ZIP])
         before, details = notes.split("<details>")
         folded, after = details.split("</details>")
         self.assertIn(HASHES[p.ZIP], folded)
         self.assertNotIn("SHA-256", before + after)
         self.assertNotIn(HASHES[p.ZIP], before + after)
-        for keyword in ("PowerShell", "Get-FileHash", "64文字", "会社の制限", "ウイルス", "旧版", "履歴"):
+        for keyword in ("PowerShell", "Get-FileHash", "64文字", "照合値", "中止", "会社の制限", "ウイルス", "旧版", "履歴"):
             self.assertNotIn(keyword.lower(), notes.lower())
 
 

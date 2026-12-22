@@ -424,8 +424,9 @@ void TestReviewUi::guideChaptersAndLinks()
     QCOMPARE(contents->count(), chapters.size());
     const QString text = reader->toPlainText();
     for (const auto& word : {"音声スクラブ", "担当者リストで一括リネーム", "01_山田_葵.mov",
-                             "レビュー情報を統合", "C001_T1.mp4", "記入者ごとにPDFを分ける",
-                             "リテイク表用にコピー", "R内容だけコピー",
+                             "レビュー統合と記入者管理", "レビュー情報を統合", "C001_T1.mp4", "記入者ごとにPDFを分ける",
+                             "リテイク表用にコピー", "次の未判定へ", "C023_T02.mp4", "R内容だけコピー",
+                             "このカットの異なるtakeを1行にまとめる", "表示中の記入者", "記入者別の配置",
                              "オニオンスキン", "描き込みをホールド", "0始まり", "23.976", "D3D11VA", "portable.flag",
                              "A/B比較", "Shift+F3", "stechdrive", "David Shepstone", "USER_GUIDE.md"})
         QVERIFY2(text.contains(QString::fromUtf8(word)), word);
@@ -455,6 +456,12 @@ void TestReviewUi::guideChaptersAndLinks()
     QCoreApplication::processEvents();
     QTRY_COMPARE(reader->horizontalScrollBar()->maximum(), 0);
     capture(guide, QStringLiteral("guide-keys-narrow"));
+    auto example = reader->document()->find(QStringLiteral("貼り付け先を選ぶ"));
+    QVERIFY(!example.isNull());
+    reader->verticalScrollBar()->setValue(0);
+    reader->verticalScrollBar()->setValue(reader->cursorRect(example).top() - 10);
+    QTRY_COMPARE(reader->horizontalScrollBar()->maximum(), 0);
+    capture(guide, QStringLiteral("guide-retake-narrow"));
 
     // Every default shortcut needs a corresponding entry, even if the
     // editable shortcut preferences have been changed on this machine.

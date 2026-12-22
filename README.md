@@ -4,32 +4,18 @@
 
 ## Windows 11 用ダウンロード（64 ビット・ポータブル版）
 
-**[最新版の ZIP をダウンロード](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip)**　｜　[バージョン・SHA-256 を確認](https://github.com/stechdrive/ATK_Player_JP/releases/latest)
+**[最新版の ZIP をダウンロード](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip)**　｜　[リリースノート](https://github.com/stechdrive/ATK_Player_JP/releases/latest)
 
-1. [JP 版の最新リリース](https://github.com/stechdrive/ATK_Player_JP/releases/latest) で、配布元が `stechdrive/ATK_Player_JP` であることを確認します。**Assets**（添付ファイル）を開き、[ATK-Player-JP-Windows-x64.zip](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip) を保存します。`.sha256` は照合用のテキストで、`Source code` は開発用です。
-2. 下の手順で ZIP の SHA-256 を確認してから、ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
-3. 展開したフォルダー内の **`ATKPlayer.exe`** をダブルクリックします。インストールや管理者権限は不要です。起動後は **F1** で日本語マニュアルを開けます。
+1. ダウンロードした ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
+2. 展開したフォルダー内の **`ATKPlayer.exe`** をダブルクリックします。
 
-### ダウンロードした ZIP の確認
-
-エクスプローラーで、ZIP を保存したフォルダーを開きます。上部のアドレスバーに `powershell` と入力して Enter を押し、開いた画面に次の1行を貼り付けて Enter を押します。
-
-```powershell
-(Get-FileHash -LiteralPath '.\ATK-Player-JP-Windows-x64.zip' -Algorithm SHA256).Hash
-```
-
-表示された64文字がリリースページの **SHA-256** とすべて一致することを確認します。英字の大文字・小文字は区別しません。一致しない場合は起動しないでください。この確認でわかるのは配布された ZIP と同じ内容かどうかです。
+インストールや管理者権限は不要です。起動後は **F1** で日本語マニュアルを開けます。
 
 ### 「Windows によって PC が保護されました」と表示されたら
 
-JP 版の `ATKPlayer.exe` にはデジタル署名がないため、初回起動時に Microsoft Defender SmartScreen の警告が出ることがあります。
+JP 版にはデジタル署名がないため、初回起動時に [Microsoft Defender SmartScreen](https://learn.microsoft.com/ja-jp/windows/apps/package-and-deploy/smartscreen-reputation) の警告が出ることがあります。
 
-- 配布元と SHA-256 を確認し、信頼できると判断した場合だけ、**［詳細情報］** を選びます。アプリ名が **`ATKPlayer.exe`** であることを確認し、**［実行］** を選びます。発行元は「不明な発行元」と表示されることがあります。
-- **［実行］がない、会社の制限がある、ウイルスを検出した、判断に迷う** ときは中止してください。Windows の保護機能はオフにせず、会社の PC では管理者に確認してください。
-
-更新時は別のフォルダーに展開し、アプリを終了してから旧版の `data` を移します。別の人に渡すときは履歴やサムネイルが残らないよう、ダウンロードした未使用の ZIP を渡してください。Releases には最新版だけを掲載します。過去のソースは Git の履歴とタグから確認できます。
-
-参考　[Microsoft の SmartScreen 解説](https://learn.microsoft.com/ja-jp/windows/apps/package-and-deploy/smartscreen-reputation) ・ [Get-FileHash](https://learn.microsoft.com/ja-jp/powershell/module/microsoft.powershell.utility/get-filehash)
+**［詳細情報］** を開き、アプリ名が `ATKPlayer.exe` であることを確認して **［実行］** を選びます。発行元は「不明な発行元」と表示されることがあります。
 
 ## JP 版でできること
 
@@ -46,17 +32,12 @@ JP 版の `ATKPlayer.exe` にはデジタル署名がないため、初回起動
 - **タイムシートに合わせる**　クリップごとに頭ボールドを8コマ、なし、任意のコマ数から選べます。PDFの本編コマ表示と尺カウンターに反映されます。
 - **リンク切れを修復**　プロジェクトを開いたときに見つからない素材があれば件数を表示します。1本を再リンクすると、同じフォルダーから移動した同名の素材もまとめて再リンクできます。
 
-**プロジェクトの互換性**　本編開始位置の個別指定には v8 以上（jp.11 以降）、参考画像の埋め込みには v7 以上（jp.10 以降）が必要です。旧版用の原本は **Ctrl+Shift+S** で別名保存して残してください。
-
-**開発版のレビュー統合**　**F6** の記入者名をコメントと描き込みで共有します。［ファイル］→［レビュー情報を統合］で各自の `.atkproj` を選び、元の素材名とコマを基準に指示をまとめます。映像がなくても取り込めます。記入者ごとの表示・ロックやPDFの分け方は[操作ガイド](docs/USER_GUIDE_JA.html#merge)をご覧ください。新しい指示の識別情報やレイヤーを含むプロジェクトは **v9** で保存され、jp.11 以前では開けません。
-
 Windows での再生処理を見直し、ハードウェアデコードを選べるようにしました。プレイリストに2本目の動画を追加したときの A/B 比較も修正しています。
 
-## 使い方とビルド
+## 使い方
 
 - [日本語操作マニュアル（HTML）](docs/USER_GUIDE_JA.html) はダウンロードしてブラウザーでも読めます。
-- [Windows でのビルド手順](docs/BUILDING.md) ・ [JP 版のビルドとポータブル版の作成](docs/JP_DISTRIBUTION.md)
-- [作成したポータブル版の使い方](packaging/windows/portable-ja.txt)
+- [ポータブル版の使い方](packaging/windows/portable-ja.txt)
 
 ## 原作とライセンス
 
@@ -97,7 +78,7 @@ The latest Windows release is available from:
 
 Download `ATK-Player-v0.6.1-Windows.zip` from the release, extract it, and run
 `ATK-Player-0.6.1-Windows-x64.msi` from the extracted folder. The ZIP also holds
-`INSTALL.txt`, the MSI's SHA-256 checksum and the licence notices.
+`INSTALL.txt` and the licence notices.
 
 The installer:
 
@@ -121,8 +102,6 @@ ship the installer only.
 ATK Player 0.6.1 is currently distributed without a commercial Windows code-signing certificate.
 
 Windows may therefore display an **Unknown Publisher** or Microsoft Defender SmartScreen warning when launching the installer.
-
-SHA-256 checksum files are provided with the GitHub Release so downloaded files can be independently verified.
 
 ATK Player is preparing to apply to SignPath Foundation for trusted Windows code signing. Approval and signed releases are still pending. See the [Code signing policy](CODE_SIGNING_POLICY.md) for maintainer roles, future release approval, and privacy information.
 
@@ -623,105 +602,6 @@ Operating-system-specific implementation code is isolated under:
 
 ---
 
-## Building from Source
-
-Full build instructions are available in:
-
-**[docs/BUILDING.md](docs/BUILDING.md)**
-
-### Windows Development Requirements
-
-Current development configuration uses:
-
-- Windows 11
-- Visual Studio 2022
-- MSVC x64
-- CMake
-- Ninja
-- Qt 6.9.3
-- vcpkg
-- FFmpeg 9.0.1
-
-ATK Player uses C++20.
-
-### Qt
-
-Set the Qt installation through `QT_ROOT` or the project's supported local configuration.
-
-Example:
-
-```powershell
-setx QT_ROOT "C:\Qt\6.9.3\msvc2022_64"
-```
-
-Do not commit developer-specific Qt paths to the repository.
-
-### Configure
-
-From a Visual Studio 2022 developer environment:
-
-```powershell
-cmake --preset windows-debug
-```
-
-### Build
-
-```powershell
-cmake --build --preset windows-debug
-```
-
-### Test
-
-```powershell
-ctest --test-dir build/windows-debug --output-on-failure
-```
-
-### Release Build
-
-```powershell
-cmake --preset windows-release
-cmake --build --preset windows-release
-ctest --test-dir build/windows-release --output-on-failure
-```
-
-See `docs/BUILDING.md` for the complete dependency and packaging workflow.
-
----
-
-## Windows Packaging
-
-Windows packaging is located under:
-
-`packaging/windows/`
-
-The release pipeline uses:
-
-- CMake install staging
-- Qt deployment tooling
-- dynamically linked Qt runtime libraries
-- dynamically linked FFmpeg runtime libraries
-- WiX Toolset v4
-- per-machine MSI installation
-- SHA-256 release checksums
-
-The installed application location is:
-
-```text
-C:\Program Files\ATK Player
-```
-
-The installer creates a Start Menu shortcut and registers `.atkproj` files with ATK Player.
-
-It does **not** take over general media associations such as `.mp4`, `.mov`, `.mkv`, or `.avi`.
-
-See:
-
-**[packaging/windows/README.md](packaging/windows/README.md)**
-
-for packaging details.
-
----
-
 ## Repository Layout
 
 ```text
@@ -763,12 +643,10 @@ before making structural changes. It documents layer boundaries, threading, owne
 | Document | Contents |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture, layer boundaries, ownership and threading |
-| [docs/BUILDING.md](docs/BUILDING.md) | Build prerequisites, presets and development setup |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Development milestones |
 | [docs/API.md](docs/API.md) | Local API protocol and commands |
 | [docs/STILL_IMAGE_SOURCES.md](docs/STILL_IMAGE_SOURCES.md) | Still-image sources design and image-sequence plan |
 | [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) | Third-party dependency and distribution information |
-| [packaging/windows/README.md](packaging/windows/README.md) | Windows installer and packaging workflow |
 
 ---
 
@@ -888,7 +766,6 @@ Contributions and well-scoped pull requests are welcome.
 Before making architectural changes, please review:
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- [docs/BUILDING.md](docs/BUILDING.md)
 - [AGENTS.md](AGENTS.md)
 
 Changes should preserve ATK Player's core requirements around:

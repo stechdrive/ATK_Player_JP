@@ -365,17 +365,26 @@ The Notes panel groups exact names across the project. Double-click a name
 to solo or restore it, or use **Show All**. Locks are saved. Visibility is
 temporary. A new named reviewer other than yourself is initially locked
 unless you turn that option off. Show and unlock a layer before editing.
+If you cannot add comments or draw after isolating someone else, use
+**Show All** and check that your own name is unlocked. Hidden drawings
+also disappear from onion skins. The eraser skips hidden and locked layers.
 To correct one drawing, select it and use **Change Drawing Author**. For a
 bulk change, choose notes, drawings or both in **Change Authors in Project**.
 
 ### Copy for Retake Sheet
 
-Choose **Copy for Retake Sheet** in File or Notes (F6). Choose the playlist,
-selected clips or current clip, then the reviewers, resolved comments and
-individual instructions to include. Offline clips work too. Check **cut**
-against the original filename or the active EDL or manual marker. Double-click
-to correct a number. Assign or uncheck unrecognized cuts and dissolves with
-two possible cuts before going on.
+Choose **Copy for Retake Sheet** in File or Notes (F6). The dialog starts
+with the entire playlist, including offline clips and resolved comments.
+Switch to selected clips or the current clip to narrow the scope. If you
+hid or isolated reviewers, choose **All reviewers** to include everyone
+without changing the viewer. Excluding resolved comments keeps drawings
+on those frames.
+
+Check **cut** against the original filename. For example, `C023_T02.mp4`
+gives cut `023` and take `T02`. For an edited reel such as `ALL01.mov`,
+check the label on the active EDL or manual marker. **Next unassigned cut**
+opens the next missing number for editing. Assign or uncheck ambiguous
+frames such as dissolves. Double-click an existing number to correct it.
 
 **Preview by cut** shows one row per cut, in order of first occurrence.
 Each notes cell has a heading and numbered instructions for each reviewer.
