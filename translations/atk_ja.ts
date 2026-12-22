@@ -1227,7 +1227,7 @@
         </message>
         <message>
             <source>Drawings by %1</source>
-            <translation>描き込み　%1</translation>
+            <translation>注釈：%1</translation>
         </message>
     </context>
     <context>
