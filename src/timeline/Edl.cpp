@@ -1,5 +1,6 @@
 #include "timeline/Edl.h"
 
+#include "timeline/CutName.h"
 #include "timeline/Timecode.h"
 #include <QFile>
 #include <QFileInfo>
@@ -19,30 +20,13 @@ int trackNumber(const QString& name)
     return track.match(name).captured(1).toInt();
 }
 
-// Avid can put the file name in the reel field, Premiere often uses AX
-// plus a clip comment. Do not promote an episode number or F-length to a cut.
 void classify(EdlEvent& event)
 {
     if (event.title) return;
-    const auto stem = QFileInfo(event.clip).completeBaseName().toUpper();
-    static const QRegularExpression filler(QStringLiteral(
-        R"(^(?:BL|BLACK|WHITE|黒味?|白味?|OP|ED|CM|TEIKYO|YOKOKU|提供|予告|CB|カラーバー|\d*COUNT)(?:[\d_ .(-].*)?$)"));
-    static const QRegularExpression named(QStringLiteral(
-        R"((?:^|[_. -])(?:C(?:UT)?[_. -]?(\d{1,5}[A-Z]?)|(EC))(?=[_. -]|$))"));
-    static const QRegularExpression take(QStringLiteral(
-        R"((?:^|[_. -])(\d{2,5}[A-Z]?)(?=[_. -](?:T(?:AKE)?|S|F)\d+(?:[_. -]|$)))"));
-    static const QRegularExpression bare(QStringLiteral(R"(^(\d{3,5}[A-Z]?)$)"));
-    static const QRegularExpression length(QStringLiteral(R"((?:^|[_. -])F(\d+)(?:[_. -]|$))"));
-    event.filler = filler.match(stem).hasMatch();
-    if (event.filler) return;
-    auto match = named.match(stem);
-    if (match.hasMatch() && !match.captured(2).isEmpty()) event.label = QStringLiteral("EC");
-    else {
-        if (!match.hasMatch()) match = take.match(stem);
-        if (!match.hasMatch()) match = bare.match(stem);
-        if (match.hasMatch()) event.label = QStringLiteral("C") + match.captured(1);
-    }
-    event.sourceLength = length.match(stem).captured(1).toLongLong();
+    const auto cut = identifyCut(event.clip, CutNameSource::Edl);
+    event.filler = cut.filler;
+    event.label = cut.markerLabel();
+    event.sourceLength = cut.sourceLength;
 }
 
 } // namespace

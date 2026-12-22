@@ -100,6 +100,7 @@ signals:
     /// The panel's export shortcuts: a Review Notes PDF, or the annotated video.
     void exportPdfRequested();
     void exportVideoRequested();
+    void retakeSheetRequested();
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -140,6 +141,7 @@ private:
     QLineEdit* m_reviewer = nullptr;
     QPushButton* m_exportPdf = nullptr;
     QPushButton* m_exportVideo = nullptr;
+    QPushButton* m_copyRetakes = nullptr;
 
     QVector<NoteRow> m_rows;
     QUuid m_reviewSource;

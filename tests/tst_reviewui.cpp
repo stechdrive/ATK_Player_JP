@@ -378,13 +378,14 @@ void TestReviewUi::guideChaptersAndLinks()
     const QStringList chapters = {QStringLiteral("start"), QStringLiteral("play"), QStringLiteral("counter"),
         QStringLiteral("audio"), QStringLiteral("range"), QStringLiteral("images"), QStringLiteral("library"),
         QStringLiteral("playlist"), QStringLiteral("rename"), QStringLiteral("notes"), QStringLiteral("merge"),
-        QStringLiteral("draw"),
+        QStringLiteral("retake"), QStringLiteral("draw"),
         QStringLiteral("move"), QStringLiteral("compare"), QStringLiteral("export"), QStringLiteral("settings"),
         QStringLiteral("portable"), QStringLiteral("keys"), QStringLiteral("faq")};
     QCOMPARE(contents->count(), chapters.size());
     const QString text = reader->toPlainText();
     for (const auto& word : {"音声スクラブ", "担当者リストで一括リネーム", "01_山田_葵.mov",
                              "レビュー情報を統合", "C001_T1.mp4", "記入者ごとにPDFを分ける",
+                             "リテイク表用にコピー", "R内容だけコピー",
                              "オニオンスキン", "描き込みをホールド", "0始まり", "23.976", "D3D11VA", "portable.flag",
                              "A/B比較", "Shift+F3", "stechdrive", "David Shepstone", "USER_GUIDE.md"})
         QVERIFY2(text.contains(QString::fromUtf8(word)), word);
@@ -396,7 +397,7 @@ void TestReviewUi::guideChaptersAndLinks()
         const int y = reader->verticalScrollBar()->value();
         QVERIFY2(y > last, qPrintable(chapters.at(i)));
         if (chapters.at(i) == QStringLiteral("rename") || chapters.at(i) == QStringLiteral("draw")
-            || chapters.at(i) == QStringLiteral("merge"))
+            || chapters.at(i) == QStringLiteral("merge") || chapters.at(i) == QStringLiteral("retake"))
             capture(guide, QStringLiteral("guide-") + chapters.at(i));
         last = y;
     }

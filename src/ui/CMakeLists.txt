@@ -35,6 +35,8 @@ set(ATK_UI_SOURCES
     ReviewMergeDialog.h
     ReviewAuthorPicker.cpp
     ReviewAuthorPicker.h
+    RetakeSheetDialog.cpp
+    RetakeSheetDialog.h
     MainWindowFootage.cpp
     MediaInformationDialog.cpp
     NewReviewDialog.cpp

@@ -26,6 +26,7 @@ enum class CommandId {
     ExportReviewNotes,
     ExportNotesVideo,
     ExportReviewNotesBatch,
+    CopyRetakeSheet,
     CloseSource,
     Quit,
 

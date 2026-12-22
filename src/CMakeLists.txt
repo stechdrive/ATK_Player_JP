@@ -59,6 +59,7 @@ set(ATK_CORE_SOURCES
 
     timeline/Bookmark.cpp
     timeline/Edl.cpp
+    timeline/CutName.cpp
     timeline/EdlPlan.cpp
     timeline/FootageMarkers.cpp
     timeline/Timecode.cpp
@@ -76,6 +77,7 @@ set(ATK_CORE_SOURCES
     review/FootageOverlay.cpp
     review/PlaylistImport.cpp
     review/ReviewLibrary.cpp
+    review/RetakeSheet.cpp
     review/Roster.cpp
     review/RosterMatcher.cpp
     review/ZipArchive.cpp
@@ -148,6 +150,7 @@ set(ATK_CORE_HEADERS
 
     timeline/Bookmark.h
     timeline/Edl.h
+    timeline/CutName.h
     timeline/FootageMarkers.h
     timeline/PlaybackRange.h
     timeline/Timecode.h
@@ -164,6 +167,7 @@ set(ATK_CORE_HEADERS
     review/FootageOverlay.h
     review/PlaylistImport.h
     review/ReviewLibrary.h
+    review/RetakeSheet.h
     review/Roster.h
     review/RosterMatcher.h
     review/ZipArchive.h

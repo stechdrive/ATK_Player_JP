@@ -610,6 +610,10 @@
             <source>Merge Reviews...</source>
             <translation>レビュー情報を統合…</translation>
         </message>
+        <message>
+            <source>Copy for Retake Sheet...</source>
+            <translation>リテイク表用にコピー…</translation>
+        </message>
     </context>
     <context>
         <name>CompareAudioWorker</name>
@@ -4485,6 +4489,10 @@ Write one below…</source>
             <source>Solo This Author</source>
             <translation>この記入者だけを表示</translation>
         </message>
+        <message>
+            <source>Copy for Retake Sheet…</source>
+            <translation>リテイク表用にコピー…</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::PreferencesDialog</name>
@@ -6104,6 +6112,263 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Keep both</source>
             <translation>両方残す</translation>
+        </message>
+    </context>
+    <context>
+        <name>RetakeInputModel</name>
+        <message>
+            <source>Use</source>
+            <translation>対象</translation>
+        </message>
+        <message>
+            <source>Source clip</source>
+            <translation>元の素材</translation>
+        </message>
+        <message>
+            <source>Source frame</source>
+            <translation>素材コマ</translation>
+        </message>
+        <message>
+            <source>Author</source>
+            <translation>記入者</translation>
+        </message>
+        <message>
+            <source>Identified by</source>
+            <translation>判定</translation>
+        </message>
+        <message>
+            <source>Instructions</source>
+            <translation>指示内容</translation>
+        </message>
+        <message>
+            <source>Anonymous</source>
+            <translation>匿名</translation>
+        </message>
+        <message>
+            <source>Unassigned</source>
+            <translation>未判定</translation>
+        </message>
+        <message>
+            <source>Manual entry</source>
+            <translation>手入力</translation>
+        </message>
+        <message>
+            <source>Dissolve · %1</source>
+            <translation>ディゾルブ・%1</translation>
+        </message>
+        <message>
+            <source>Marker · %1</source>
+            <translation>尺マーカー・%1</translation>
+        </message>
+        <message>
+            <source>File name</source>
+            <translation>素材名</translation>
+        </message>
+        <message>
+            <source>Check cut</source>
+            <translation>要確認</translation>
+        </message>
+        <message>
+            <source>Check · %1</source>
+            <translation>要確認・%1</translation>
+        </message>
+        <message>
+            <source>D     Drawing or reference image</source>
+            <translation>D     描き込み・参考画像</translation>
+        </message>
+    </context>
+    <context>
+        <name>RetakeSheet</name>
+        <message>
+            <source>See on-screen directions (%1, source frame %2)</source>
+            <translation>画面指示参照（%1・素材%2コマ目）</translation>
+        </message>
+        <message>
+            <source>Anonymous</source>
+            <translation>匿名</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::RetakeSheetDialog</name>
+        <message>
+            <source>Copy for Retake Sheet</source>
+            <translation>リテイク表用にコピー</translation>
+        </message>
+        <message>
+            <source>Choose instructions</source>
+            <translation>コピーする指示を選択</translation>
+        </message>
+        <message>
+            <source>Double-click a cut number to correct it. Select several rows to assign the same cut. Changes in this window only affect the copy.</source>
+            <translation>cut はダブルクリックで修正できます。行を複数選択すると、まとめて番号を設定できます。この画面の変更はコピーにだけ反映されます。</translation>
+        </message>
+        <message>
+            <source>Scope</source>
+            <translation>対象範囲</translation>
+        </message>
+        <message>
+            <source>Entire playlist</source>
+            <translation>プレイリスト全体</translation>
+        </message>
+        <message>
+            <source>Selected clips (%1)</source>
+            <translation>選択中のクリップ（%1本）</translation>
+        </message>
+        <message>
+            <source>Current clip</source>
+            <translation>表示中のクリップ</translation>
+        </message>
+        <message>
+            <source>Reviewers</source>
+            <translation>記入者</translation>
+        </message>
+        <message>
+            <source>Include resolved comments</source>
+            <translation>解決済みのコメントを含める</translation>
+        </message>
+        <message>
+            <source>Instructions by clip, frame and reviewer</source>
+            <translation>クリップ・コマ・記入者別の指示</translation>
+        </message>
+        <message>
+            <source>Check all shown</source>
+            <translation>表示分をすべて選択</translation>
+        </message>
+        <message>
+            <source>Uncheck all shown</source>
+            <translation>表示分をすべて解除</translation>
+        </message>
+        <message>
+            <source>Next unassigned cut</source>
+            <translation>次の未判定へ</translation>
+        </message>
+        <message>
+            <source>Set cut for selected rows…</source>
+            <translation>選択行のcutを設定…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Preview by cut</source>
+            <translation>カット別にプレビュー</translation>
+        </message>
+        <message>
+            <source>%1 selected · %2 cuts</source>
+            <translation>対象 %1件・%2カット</translation>
+        </message>
+        <message>
+            <source>No instructions selected. Check the scope, reviewers and checkboxes.</source>
+            <translation>対象がありません。対象範囲、記入者、各行のチェックを確認してください。</translation>
+        </message>
+        <message>
+            <source> · %1 unassigned. Enter a cut number or uncheck those rows.</source>
+            <translation>・未判定 %1件。cut を入力するか、対象のチェックを外してください。</translation>
+        </message>
+        <message>
+            <source>Set cut for selected rows</source>
+            <translation>選択行のcutを設定</translation>
+        </message>
+        <message>
+            <source>Cut number for %1 rows</source>
+            <translation>選択した%1行のカット番号</translation>
+        </message>
+        <message>
+            <source>One row per cut</source>
+            <translation>カット別プレビュー</translation>
+        </message>
+        <message>
+            <source>Select a row to edit its full text. Check the order of on-screen text. These edits are temporary and do not change the project or PDFs.</source>
+            <translation>行を選ぶと右側で全文を編集できます。画面に書いた文字の順序もご確認ください。編集はこの画面を閉じるまで有効で、プロジェクトやPDFには反映されません。</translation>
+        </message>
+        <message>
+            <source>Retake notes</source>
+            <translation>R内容</translation>
+        </message>
+        <message>
+            <source>Optional</source>
+            <translation>任意</translation>
+        </message>
+        <message>
+            <source>Group these takes into one row</source>
+            <translation>このカットの異なるtakeを1行にまとめる</translation>
+        </message>
+        <message>
+            <source>Retake notes · one cell</source>
+            <translation>R内容（1セル）</translation>
+        </message>
+        <message>
+            <source>Match merged F–H cells</source>
+            <translation>F〜H列の横結合に合わせる</translation>
+        </message>
+        <message>
+            <source>For existing rows, paste cut in D and notes in F separately to keep column E.</source>
+            <translation>既存行のE列を残すには、cut をD列、R内容をF列に分けて貼り付けます。</translation>
+        </message>
+        <message>
+            <source>Review selection</source>
+            <translation>対象を見直す</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>閉じる</translation>
+        </message>
+        <message>
+            <source>Copy cut only</source>
+            <translation>cutだけコピー</translation>
+        </message>
+        <message>
+            <source>Copy notes only</source>
+            <translation>R内容だけコピー</translation>
+        </message>
+        <message>
+            <source>Copy new rows (D, E, F)</source>
+            <translation>新規用に一括コピー（D・E・F列）</translation>
+        </message>
+        <message>
+            <source>Different takes (%1). Choose the relevant instructions on the previous page, or confirm one combined row. An empty take clears E in new-row mode.</source>
+            <translation>異なるtakeが含まれています（%1）。前の画面で指示を絞り込むか、1行にまとめることを確認してください。新規用の一括コピーでは、takeが空だとE列も空になります。</translation>
+        </message>
+        <message>
+            <source>Check</source>
+            <translation>要確認</translation>
+        </message>
+        <message>
+            <source>Row %1 needs a cut number and retake notes.</source>
+            <translation>%1行目のcutとR内容を入力してください。</translation>
+        </message>
+        <message>
+            <source>Cut %1 appears twice. Return to the selection to regroup it before editing the notes.</source>
+            <translation>cut %1 が重複しています。［対象を見直す］に戻ってから、もう一度プレビューすると1行にまとまります。</translation>
+        </message>
+        <message>
+            <source>Check the takes for cut %1.</source>
+            <translation>cut %1 のtakeを確認してください。</translation>
+        </message>
+        <message>
+            <source>%1 rows. Copy new rows into D only where column E may be replaced.</source>
+            <translation>%1行。新規用の一括コピーはE列も上書きします。空いている行のD列に貼り付けてください。</translation>
+        </message>
+        <message>
+            <source>Could not copy to the clipboard. Try again.</source>
+            <translation>クリップボードにコピーできませんでした。もう一度お試しください。</translation>
+        </message>
+        <message>
+            <source>Copied %1 new rows. Paste into D. Column E will also be replaced.</source>
+            <translation>新規用に%1行コピーしました。D列に貼り付けてください。E列も上書きされます。</translation>
+        </message>
+        <message>
+            <source>Copied %1 cut numbers. Paste into D.</source>
+            <translation>cutを%1行コピーしました。D列に貼り付けてください。</translation>
+        </message>
+        <message>
+            <source>Copied %1 retake cells. Paste into F.</source>
+            <translation>R内容を%1行コピーしました。F列に貼り付けてください。</translation>
+        </message>
+        <message>
+            <source> · Changing the selection rebuilds the affected notes. Restore the same selection to recover edits.</source>
+            <translation>・対象を変えたカットはR内容を組み直します。同じ対象に戻すと手直しを復元できます。</translation>
         </message>
     </context>
 </TS>

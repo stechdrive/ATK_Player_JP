@@ -45,6 +45,7 @@
 #include "ui/ReviewHeaderBar.h"
 #include "ui/ReviewLibraryPage.h"
 #include "ui/ReviewNotesDialog.h"
+#include "ui/RetakeSheetDialog.h"
 #include "ui/BatchNotesPdfDialog.h"
 #include "ui/SourcesPanel.h"
 #include "ui/PlaylistFolderImport.h"
@@ -597,6 +598,8 @@ void MainWindow::buildWidgets()
     connect(m_project.get(), &project::Project::entriesChanged, this, [this] {
         if (QAction* action = m_commands->action(CommandId::ExportReviewNotesBatch))
             action->setEnabled(!m_project->entries().isEmpty() && !notesPdfInProgress());
+        if (QAction* action = m_commands->action(CommandId::CopyRetakeSheet))
+            action->setEnabled(!m_project->entries().isEmpty());
     });
     connect(m_project.get(), &project::Project::activeIndexChanged, this, [this](int) { refreshReviewHeader(); });
     connect(m_project.get(), &project::Project::nameChanged, this, [this](const QString&) { refreshReviewHeader(); });
@@ -676,6 +679,8 @@ void MainWindow::buildMenus()
     m_commands->action(CommandId::PasteAnnotations)
         ->setToolTip(tr("Paste copied drawings, notes or a clipboard image onto this frame"));
     m_commands->action(CommandId::RenameFromRoster)->setIcon(icons::icon(QStringLiteral("text-cursor-input")));
+    m_commands->action(CommandId::CopyRetakeSheet)->setIcon(icons::icon(QStringLiteral("copy")));
+    m_commands->action(CommandId::CopyRetakeSheet)->setEnabled(!m_project->entries().isEmpty());
     m_commands->action(CommandId::SaveProject)->setIcon(icons::icon(QStringLiteral("save")));
     m_commands->action(CommandId::SaveProjectAs)->setIcon(icons::icon(QStringLiteral("save-all")));
     m_reviewHeader->setSaveActions(m_commands->action(CommandId::SaveProject),
@@ -685,6 +690,7 @@ void MainWindow::buildMenus()
                                       m_commands->action(CommandId::ExportReviewNotes),
                                       m_commands->action(CommandId::ExportNotesVideo),
                                       m_commands->action(CommandId::ExportReviewNotesBatch),
+                                      m_commands->action(CommandId::CopyRetakeSheet),
                                       m_commands->action(CommandId::ExportCurrentFrame)});
     // Undo, redo, clear, copy, cut and paste also sit on the drawing row, as
     // the same commands.
@@ -1000,6 +1006,7 @@ void MainWindow::connectSignals()
     connect(m_notesPanel, &NotesPanel::reviewerNameChanged, this,
             [this](const QString& name) { m_settings->setReviewerName(name); });
     connect(m_notesPanel, &NotesPanel::exportPdfRequested, this, &MainWindow::exportReviewNotes);
+    connect(m_notesPanel, &NotesPanel::retakeSheetRequested, this, &MainWindow::copyRetakeSheet);
     connect(m_notesPanel, &NotesPanel::exportVideoRequested, this, [this] { exportReview(true); });
     connect(m_notesDock, &QDockWidget::visibilityChanged, this, [this](bool visible) {
         if (QAction* action = m_commands->action(CommandId::ToggleNotesPanel)) {
@@ -1717,6 +1724,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::ExportReviewNotes: exportReviewNotes(); return;
     case CommandId::ExportNotesVideo: exportReview(true); return;
     case CommandId::ExportReviewNotesBatch: exportReviewNotesBatch(); return;
+    case CommandId::CopyRetakeSheet: copyRetakeSheet(); return;
     }
 }
 
@@ -3754,6 +3762,14 @@ exporter::ExportSpec MainWindow::notesPdfSpec(const project::SourceEntry& entry)
     spec.sourceA.rangeEndFrame = std::max<qint64>(0, spec.sourceA.metadata.effectiveFrameCount() - 1);
     spec.annotations = entry.id == m_annotationSourceId ? m_annotations->annotations() : entry.annotations;
     return spec;
+}
+
+void MainWindow::copyRetakeSheet()
+{
+    if (m_viewer->isDrawing() || m_project->entries().isEmpty()) return;
+    const auto current = m_reviewOfflineId.isNull() ? m_project->currentSourceId() : m_reviewOfflineId;
+    RetakeSheetDialog dialog(m_project->entries(), m_sources->selectedSourceIds(), current, visibleReviewers(), this);
+    dialog.exec();
 }
 
 void MainWindow::exportReviewNotesBatch()

@@ -435,6 +435,11 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     footerLayout->addLayout(exportRow);
     connect(m_exportPdf, &QPushButton::clicked, this, &NotesPanel::exportPdfRequested);
     connect(m_exportVideo, &QPushButton::clicked, this, &NotesPanel::exportVideoRequested);
+    m_copyRetakes = new QPushButton(icons::icon(QStringLiteral("copy")), tr("Copy for Retake Sheet…"), footer);
+    m_copyRetakes->setObjectName(QStringLiteral("NotesCopyRetakeSheet"));
+    m_copyRetakes->setEnabled(false);
+    footerLayout->addWidget(m_copyRetakes);
+    connect(m_copyRetakes, &QPushButton::clicked, this, &NotesPanel::retakeSheetRequested);
     root->addWidget(footer);
 
     setMinimumWidth(240);
@@ -451,6 +456,7 @@ void NotesPanel::setLayers(const annotation::AuthorCounts& counts, const annotat
     const QSignalBlocker block(m_authors);
     const QVariant selected = m_authors->currentItem() ? m_authors->currentItem()->data(1, Qt::UserRole) : QVariant{};
     m_layerBar->setVisible(!counts.isEmpty());
+    m_copyRetakes->setEnabled(!counts.isEmpty());
     m_solo->setText(layers.solo ? tr("Restore") : tr("Solo"));
     const auto visible = layers.visible();
     int row = 0;

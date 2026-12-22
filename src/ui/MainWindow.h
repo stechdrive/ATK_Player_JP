@@ -336,6 +336,7 @@ private:
     void updateInOutToolTips();
     void exportReviewNotes();
     void exportReviewNotesBatch();
+    void copyRetakeSheet();
     exporter::ExportSpec notesPdfSpec(const project::SourceEntry& entry) const;
     exporter::ReviewNotesDocument notesPdfHeader(const QVector<exporter::ReviewNotesSource>& sources,
                                                  const exporter::ReviewNotesOptions& options) const;

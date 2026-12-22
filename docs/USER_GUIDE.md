@@ -368,6 +368,31 @@ unless you turn that option off. Show and unlock a layer before editing.
 To correct one drawing, select it and use **Change Drawing Author**. For a
 bulk change, choose notes, drawings or both in **Change Authors in Project**.
 
+### Copy for Retake Sheet
+
+Choose **Copy for Retake Sheet** in File or Notes (F6). Choose the playlist,
+selected clips or current clip, then the reviewers, resolved comments and
+individual instructions to include. Offline clips work too. Check **cut**
+against the original filename or the active EDL or manual marker. Double-click
+to correct a number. Assign or uncheck unrecognized cuts and dissolves with
+two possible cuts before going on.
+
+**Preview by cut** shows one row per cut, in order of first occurrence.
+Each notes cell has a heading and numbered instructions for each reviewer.
+Within one clip, frame and reviewer, comments precede distinct drawing text.
+Artwork alone gets a reference to the file and one-based source frame.
+Check mixed takes and reading order. Finalize the selection before editing,
+as regrouping rebuilds the affected cells. Edits are local to this dialog.
+
+- **Copy new rows** into column D of empty rows. This writes cut, take
+  (possibly blank) and notes starting in D, E and F.
+- To keep column E, check the row order and paste **Copy cut only** in D
+  and **Copy notes only** in F. Leave **Match merged F–H cells** checked
+  for a horizontal merge per row. Turn it off for unmerged cells.
+- Use ordinary paste. For plain-text paste, format D as text first to keep
+  leading zeroes. The player only copies to the clipboard. It never looks
+  up or changes rows in a spreadsheet.
+
 ## 6. Sending the review
 
 The **Export** button in the review header holds:
@@ -383,6 +408,7 @@ The **Export** button in the review header holds:
   to fit the reviews together in `<project>_playlist_review_notes.pdf`.
   Each row shows its playlist number and clip name. Clips with nothing to
   list are greyed out. Choose **Replace** or **Keep Both** for existing files.
+- **Copy for Retake Sheet…** sends one row per cut to the clipboard.
 - **Export Review…** and **Export Current Frame…**, described in the README.
 
 The **File** menu has all of these plus **Export Image Sequence…**.

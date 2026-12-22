@@ -27,6 +27,7 @@ set(ATK_TEST_SOURCES
     tst_annotationhold.cpp
     tst_annotationproject.cpp
     tst_reviewmerge.cpp
+    tst_retakesheet.cpp
     tst_annotationrenderer.cpp
     tst_annotationtransform.cpp
     tst_abrreader.cpp
@@ -69,6 +70,7 @@ set(ATK_UI_TEST_SOURCES
     tst_annotationviewer.cpp
     tst_annotationworkflow.cpp
     tst_reviewmergeui.cpp
+    tst_retakesheetui.cpp
     tst_referenceimages.cpp
     tst_relink.cpp
     tst_iconprovider.cpp
@@ -129,6 +131,7 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
     )
 
     if(test_name STREQUAL "tst_reviewui" OR test_name STREQUAL "tst_footagemarkers"
+       OR test_name STREQUAL "tst_retakesheetui"
        OR test_name STREQUAL "tst_edl"
        OR test_name STREQUAL "tst_playbackinteraction" OR test_name STREQUAL "tst_bookmarkeditor"
        OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
