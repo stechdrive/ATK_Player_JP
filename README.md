@@ -1,10 +1,36 @@
 # ATK Player JP
 
-[David Shepstone の ATK Player](https://github.com/dshepstone/ATK_Player) をもとに、stechdrive がアニメの映像チェック用に改修した非公式の日本語版です。[原版 0.6.1 のコミット](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) までの履歴を引き継いでいます。
+**アニメのカットチェックとスポッティングのための動画プレイヤーです。**
 
-## Windows 11 用ダウンロード（64 ビット・ポータブル版）
+撮影上がりを1カットずつ見て、気になる絵に直接赤を入れ、修正指示を PDF で返せます。編集で1本につないだ MIX 動画でも、セリフや効果音の入りをタイムシートのコマ番号で確認できます。
 
-**[最新版の ZIP をダウンロード](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip)**　｜　[リリースノート](https://github.com/stechdrive/ATK_Player_JP/releases/latest)
+原作　[ATK Player](https://github.com/dshepstone/ATK_Player)（David Shepstone）　｜　JP 版の開発・配布　**stechdrive**
+
+**[Windows 11 版をダウンロード（64 ビット・ポータブル ZIP）](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip)**　｜　[起動方法](#起動方法)　｜　[リリースノート](https://github.com/stechdrive/ATK_Player_JP/releases/latest)
+
+## このアプリでできること
+
+### 撮影から届いたロールを、1カットずつ見る
+
+**［新規レビュー］** でロールのフォルダーを選ぶと、カットがファイル名順に並びます。**［クリップごとに停止］** なら、カットの終わりで再生が止まり、**Space** でもう一度見られます。直しが必要なカットには **［要修正］** を付けて、次に進めます。
+
+### 直してほしい絵に赤を入れて、PDF で返す
+
+たとえば「人物をもう少し下げたい」ときは、そのコマで **D** を押して人物を囲み、移動先まで矢印を描きます。**F6** で添えたメモには、コマ番号が自動で付きます。
+
+赤入れとメモを **カットごとの PDF** に書き出したり、指示を入れたカットだけを **一覧 PDF** にまとめたりできます。リテイク表に貼り付けるときは、指示を1カット1行にまとめてコピーできます。
+
+### セリフの入りは、タイムシートの何コマ目？
+
+MIX 動画のカット頭で **F** を押すと、その絵が1コマ目になります。編集で頭を3コマ切っていたら、**Shift + F** で最初の絵を **4コマ目** に設定します。映像と同じ編集版の EDL があれば、カットごとの尺マーカーをまとめて作れます。
+
+波形の上をドラッグして声の出始めを探し、**← / →** で1コマずつ音を聞き比べます。たとえば 24 fps の映像でセリフが **53コマ目** に入るとき、尺カウンターの表示は **`053 / 02+05`**（2秒＋5コマ）です。
+
+### 修正前と修正後を、同じコマで見比べる
+
+**A/B 比較** で2つのテイクを左右に並べ、同時にコマ送りします。同じコマで止めると、片方は椅子に座り、もう片方はまだ腰を下ろしている途中。こうした動きの差がひと目でわかります。位置の修正は、ワイプの境目を動かして確認できます。
+
+## 起動方法
 
 1. ダウンロードした ZIP を右クリックし、**［すべて展開］→［展開］** を選びます。
 2. 展開したフォルダー内の **`ATKPlayer.exe`** をダブルクリックします。
@@ -17,23 +43,6 @@ JP 版にはデジタル署名がないため、初回起動時に [Microsoft De
 
 **［詳細情報］** を開き、アプリ名が `ATKPlayer.exe` であることを確認して **［実行］** を選びます。発行元は「不明な発行元」と表示されることがあります。
 
-## JP 版でできること
-
-- **日本語で操作**　メニューやツールチップを日本語化しました。**F1** で操作マニュアルを別ウィンドウに開けます。
-- **フォルダーから素材を追加**　プレイリストにフォルダーをドロップすると、読み込める動画と静止画を名前順に追加します。**Shift** を押しながらドロップするとサブフォルダーも対象になります。連番はまとめて再生するか、1枚ずつ追加するかを選べます。
-- **マウスで選択・再生**　プレイリストで **Shift＋クリック** は範囲選択、**Ctrl＋クリック** は個別の追加・解除、ダブルクリックは再生です。映像上では中クリックで再生・一時停止、中ドラッグで表示位置を移動、左ダブルクリックで全画面表示を切り替えます。描き込み中は中ボタンを移動専用にし、左ボタンで絵や文字を編集できます。
-- **音を聞きながらコマ送り**　**← / →** で1コマ、**Shift + ← / →** で5コマ移動します。移動先の1コマ分の音を確認できます。
-- **再生範囲を指定**　**I** でイン点、**O** でアウト点を設定します。描き込み中も使えます。`[` と `]` でブラシの太さを変えられます。［クリップごとに停止］では末尾で停止した後、**Space** で表示中のクリップのイン点または先頭から再生します。
-- **カットごとの尺を確認**　**F7** でコマ数と秒＋コマを重ねて表示します。**F** で尺マーカーを置き、**Shift + F** で現在の絵を素材の何コマ目にするか指定します。**↑ / ↓** で前後のマーカーに移動できます。
-- **修正指示を画像で共有**　描き込みやメモを焼き込んだ1枚の画像や連番を、PNG または画質を調整できる JPG で書き出せます。
-- **参考画像を重ねる**　**D** で描き込みをオンにして、画像ファイルを映像上にドロップするか、コピーして **Ctrl+V** で貼り付けます。ツールバーからも挿入でき、位置・大きさ・角度・不透明度を調整できます。
-- **描き込みとメモを修正**　文字は入力中も縁取りされます。［選択］で文字や線、図形を選び、パレットから色を変更できます。**F6** のメモでは記入者名を1件ずつ、またはプロジェクト全体で一括変更できます。
-- **レビューをPDFで共有**　［メモをPDFに一括書き出し］で［一覧PDF］を選ぶと、プレイリスト順にカットを並べます。［画像優先（横向き・自動調整）］はコメント量に応じて1ページに1〜2件、［コンパクト（縦向き）］は短い指示をまとめて掲載します。画像は原寸で埋め込まれ、コメントは選択してコピーできます。
-- **タイムシートに合わせる**　クリップごとに頭ボールドを8コマ、なし、任意のコマ数から選べます。PDFの本編コマ表示と尺カウンターに反映されます。
-- **リンク切れを修復**　プロジェクトを開いたときに見つからない素材があれば件数を表示します。1本を再リンクすると、同じフォルダーから移動した同名の素材もまとめて再リンクできます。
-
-Windows での再生処理を見直し、ハードウェアデコードを選べるようにしました。プレイリストに2本目の動画を追加したときの A/B 比較も修正しています。
-
 ## 使い方
 
 - [日本語操作マニュアル（HTML）](docs/USER_GUIDE_JA.html) はダウンロードしてブラウザーでも読めます。
@@ -41,9 +50,11 @@ Windows での再生処理を見直し、ハードウェアデコードを選べ
 
 ## 原作とライセンス
 
-原作は David Shepstone、JP 版の改修は stechdrive です。原作と改修分はともに [MIT ライセンス](LICENSE) です。アイコンや依存ライブラリには[それぞれのライセンス](docs/THIRD_PARTY_LICENSES.md)が適用されます。JP 版独自の不具合は、原版の窓口への報告をお控えください。
+ATK Player JP は、David Shepstone 氏の [ATK Player 0.6.1](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) から派生した日本語版です。stechdrive が原版とは独立して開発・配布しています。
 
-ATK Player JP is an unofficial Japanese edition maintained by stechdrive for animation review. It is based on [ATK Player 0.6.1 by David Shepstone](https://github.com/dshepstone/ATK_Player). The modified source code is available under MIT. [Releases](https://github.com/stechdrive/ATK_Player_JP/releases/latest) contains the latest unsigned Windows x64 portable build. The original project's downloads and support channels cover the original edition.
+原作と改修分はともに [MIT ライセンス](LICENSE) です。アイコンや依存ライブラリには[それぞれのライセンス](docs/THIRD_PARTY_LICENSES.md)が適用されます。
+
+ATK Player JP is a Japanese-language fork of [David Shepstone’s ATK Player](https://github.com/dshepstone/ATK_Player), independently maintained and distributed by stechdrive for animation review.
 
 <details>
 <summary>原版の説明を読む（英語） / Original project overview</summary>
