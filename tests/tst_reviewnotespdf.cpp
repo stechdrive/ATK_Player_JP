@@ -68,7 +68,10 @@ private slots:
     void jobRendersAnnotatedFramesIntoAPdf();
     void jobCancelLeavesNoFile();
     void verifyCatchesBrokenFiles();
-    void pagePicturesFallbackIsAValidPdfWithoutFonts();
+    void writerEmbedsNativePicturesAndSelectableText();
+    void combinedJobPreservesSeparateClips();
+    void drawnTextIsListedWithoutDuplicatingPictures();
+    void interruptedCombinedJobLeavesDestinationIntact();
     void jobSavesBesideAFileItCannotReplace();
     void jobSavesBesideAFileOpenInAViewer();
 };
@@ -174,7 +177,6 @@ void TestReviewNotesPdf::jobRendersAnnotatedFramesIntoAPdf()
     QTemporaryDir dir;
     exporter::ReviewNotesOptions options;
     options.outputPath = dir.filePath(QStringLiteral("notes.pdf"));
-    options.imageWidth = 320;
     exporter::ReviewNotesDocument header;
     header.projectName = QStringLiteral("Test project");
     header.clipName = QStringLiteral("atk_export_120f.mkv");
@@ -248,43 +250,146 @@ void TestReviewNotesPdf::verifyCatchesBrokenFiles()
     QVERIFY(!exporter::ReviewNotesPdfWriter::verify(dir.filePath(QStringLiteral("missing.pdf")), &error));
 }
 
-void TestReviewNotesPdf::pagePicturesFallbackIsAValidPdfWithoutFonts()
+void TestReviewNotesPdf::writerEmbedsNativePicturesAndSelectableText()
 {
     QTemporaryDir dir;
     exporter::ReviewNotesDocument doc;
     doc.projectName = QStringLiteral("Project");
     doc.clipName = QStringLiteral("clip.mov");
-    QImage picture(320, 180, QImage::Format_RGB32);
-    picture.fill(Qt::darkGray);
-    for (int i = 0; i < 12; ++i)
-        doc.rows.append({i, QStringLiteral("00:00:00:00"), picture, {note(quint64(i + 1), QStringLiteral("Note %1").arg(i))}});
+    for (const auto size : {QSize(3840, 2160), QSize(1921, 1081), QSize(720, 1920)}) {
+        QImage picture(size, QImage::Format_RGB32);
+        picture.fill(Qt::darkGray);
+        doc.rows.append({0, QStringLiteral("00:00:00:00"), picture,
+                         {note(1, QStringLiteral("視線を少し上へ\n2コマ早く"))}});
+    }
     QString error;
-    int normalPages = 0;
-    bool fallback = true;
-    const QString normal = dir.filePath(QStringLiteral("normal.pdf"));
-    QVERIFY2(exporter::ReviewNotesPdfWriter::write(doc, normal, &error, &normalPages, &fallback), qPrintable(error));
-    QVERIFY(!fallback);
-    int picturePages = 0;
-    const QString pictures = dir.filePath(QStringLiteral("pictures.pdf"));
-    QVERIFY2(exporter::ReviewNotesPdfWriter::write(doc, pictures, &error, &picturePages, &fallback,
-                                                   exporter::ReviewNotesPdfWriter::Mode::PagePictures),
-             qPrintable(error));
-    QVERIFY(fallback);
-    QCOMPARE(picturePages, normalPages); // same layout, page for page
-    QCOMPARE(pdfPageCount(pictures), picturePages);
-    QVERIFY(exporter::ReviewNotesPdfWriter::verify(pictures, &error));
-    {
-        QFile file(pictures);
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QVERIFY(!file.readAll().contains("/FontFile")); // nothing font-related to go wrong
-        QFile normalFile(normal);
-        QVERIFY(normalFile.open(QIODevice::ReadOnly));
-        QVERIFY(normalFile.readAll().contains("/FontFile")); // the normal PDF has real, searchable text
-    } // closed: Windows cannot replace a file that is still open
+    int pages = 0;
+    const QString path = dir.filePath(QStringLiteral("notes.pdf"));
+    QVERIFY2(exporter::ReviewNotesPdfWriter::write(doc, path, &error, &pages), qPrintable(error));
+    QCOMPARE(pdfPageCount(path), pages);
+    QVERIFY(exporter::ReviewNotesPdfWriter::verify(path, &error));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    file.close();
+    QVERIFY(bytes.contains("/FontFile"));
+    QVERIFY(bytes.contains("/ToUnicode"));
+    QCOMPARE(bytes.count("/Subtype /Image"), 3);
+    QVERIFY(exporter::ReviewNotesPdfWriter::verifyBytes(bytes, &error, {QSize(1921, 1081)}));
+    QVERIFY(!exporter::ReviewNotesPdfWriter::verifyBytes(bytes, &error, {QSize(1280, 720)}));
+    auto noMap = bytes;
+    noMap.replace("/ToUnicode", "/NoUnicode"); // preserve all xref offsets
+    QVERIFY(!exporter::ReviewNotesPdfWriter::verifyBytes(noMap, &error, {QSize(1921, 1081)}));
+    for (const auto& row : std::as_const(doc.rows)) {
+        QVERIFY(bytes.contains("/Width " + QByteArray::number(row.image.width())));
+        QVERIFY(bytes.contains("/Height " + QByteArray::number(row.image.height())));
+    }
+    // A bad row cannot silently flatten the page or overwrite a good file.
+    doc.rows[0].nativeSize = QSize(1280, 720);
+    QVERIFY(!exporter::ReviewNotesPdfWriter::write(doc, path, &error));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), bytes);
+    file.close();
+    doc.rows[0].nativeSize = {};
+    doc.rows[0].notes[0].text = QStringLiteral("1行目\n2行目\n").repeated(90);
+    QVERIFY2(exporter::ReviewNotesPdfWriter::write(doc, path, &error, &pages), qPrintable(error));
+    QVERIFY(pages >= 4);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll().count("/Subtype /Image"), 3);
+}
 
-    // Saving replaces an existing file in one step.
-    QVERIFY(exporter::ReviewNotesPdfWriter::write(doc, pictures, &error));
-    QVERIFY(exporter::ReviewNotesPdfWriter::verify(pictures, &error));
+void TestReviewNotesPdf::combinedJobPreservesSeparateClips()
+{
+    auto spec = specForFixture();
+    QVERIFY(!spec.sourceA.path.isEmpty());
+    annotation::FrameAnnotation frame;
+    frame.frame = 8;
+    frame.notes = {note(1, QStringLiteral("タイムシートを確認"))};
+    spec.annotations.setFrame(frame);
+    QVector<exporter::ReviewNotesSource> sources;
+    for (int leader : {8, 0, 12}) {
+        review::FootageOverlay counter;
+        counter.leaderFrames = leader;
+        sources.append({spec, counter, QStringLiteral("Cut %1").arg(leader)});
+    }
+    QTemporaryDir dir;
+    exporter::ReviewNotesOptions options;
+    options.combineClips = options.animationFrames = options.includeFootage = true;
+    options.outputPath = dir.filePath(QStringLiteral("combined.pdf"));
+    exporter::ReviewNotesJob job(sources, {}, options);
+    QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
+    QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
+    job.start();
+    QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
+    QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+    QCOMPARE(completed.first().at(1).toInt(), 1);
+    QFile file(options.outputPath);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    QCOMPARE(bytes.count("/Subtype /Image"), 3);
+    QVERIFY(bytes.contains("/ToUnicode"));
+}
+
+void TestReviewNotesPdf::drawnTextIsListedWithoutDuplicatingPictures()
+{
+    auto spec = specForFixture();
+    annotation::FrameAnnotation frame;
+    frame.frame = 1;
+    annotation::AnnotationItem text;
+    text.id = 1;
+    text.tool = annotation::AnnotationTool::Text;
+    text.points = {{0.1f, 0.1f}};
+    text.text = QStringLiteral("チェック\n").repeated(75);
+    frame.items = {text};
+    spec.annotations.setFrame(frame);
+    QTemporaryDir dir;
+    for (bool withText : {true, false}) {
+        exporter::ReviewNotesOptions options;
+        options.outputPath = dir.filePath(QStringLiteral("drawing.pdf"));
+        options.includeNoteText = withText;
+        exporter::ReviewNotesJob job(spec, {}, options);
+        QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
+        QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
+        job.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+        QCOMPARE(completed.first().at(1).toInt() > 1, withText);
+        QFile pdf(options.outputPath);
+        QVERIFY(pdf.open(QIODevice::ReadOnly));
+        QCOMPARE(pdf.readAll().count("/Subtype /Image"), 1);
+    }
+}
+
+void TestReviewNotesPdf::interruptedCombinedJobLeavesDestinationIntact()
+{
+    auto spec = specForFixture();
+    annotation::FrameAnnotation frame;
+    frame.frame = 8;
+    frame.notes = {note(1, QStringLiteral("open"))};
+    spec.annotations.setFrame(frame);
+    QTemporaryDir dir;
+    exporter::ReviewNotesOptions options;
+    options.combineClips = true;
+    options.outputPath = dir.filePath(QStringLiteral("existing.pdf"));
+    QFile file(options.outputPath);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("previous");
+    file.close();
+    for (const bool cancel : {false, true}) {
+        QVector<exporter::ReviewNotesSource> sources{{spec, {}, QStringLiteral("A")}, {spec, {}, QStringLiteral("B")}};
+        if (!cancel) sources[1].spec.sourceA.path = dir.filePath(QStringLiteral("missing.mov"));
+        exporter::ReviewNotesJob job(sources, {}, options);
+        QSignalSpy cancelled(&job, &exporter::ReviewNotesJob::cancelled);
+        QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
+        if (cancel) connect(&job, &exporter::ReviewNotesJob::progress, &job, &exporter::ReviewNotesJob::cancel);
+        job.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!cancelled.isEmpty() || !failed.isEmpty(), 30000);
+        QCOMPARE(cancelled.size(), cancel ? 1 : 0);
+        QCOMPARE(failed.size(), cancel ? 0 : 1);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("previous"));
+        file.close();
+    }
 }
 
 // When the chosen PDF cannot be replaced (on Windows: it is open in a viewer,
@@ -299,7 +404,6 @@ void TestReviewNotesPdf::jobSavesBesideAFileItCannotReplace()
     QTemporaryDir dir;
     exporter::ReviewNotesOptions options;
     options.outputPath = dir.filePath(QStringLiteral("notes.pdf"));
-    options.imageWidth = 320;
     // A directory in the way can never be replaced by a file: stands in for a
     // locked file portably.
     QVERIFY(QDir(dir.path()).mkpath(QStringLiteral("notes.pdf/inside")));
@@ -328,7 +432,6 @@ void TestReviewNotesPdf::jobSavesBesideAFileOpenInAViewer()
     QTemporaryDir dir;
     exporter::ReviewNotesOptions options;
     options.outputPath = dir.filePath(QStringLiteral("open.pdf"));
-    options.imageWidth = 320;
     {
         QFile previous(options.outputPath);
         QVERIFY(previous.open(QIODevice::WriteOnly));

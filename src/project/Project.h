@@ -22,6 +22,7 @@
 namespace atk::project {
 
 struct RelinkTarget;
+using ClipLeaders = QHash<QUuid, std::optional<int>>;
 
 enum class SourceAvailability { Unknown, Probing, Ready, Missing, Error };
 
@@ -57,6 +58,9 @@ struct SourceEntry {
     timeline::PlaybackRange playbackRange;
     QVector<timeline::Bookmark> bookmarks;
     timeline::FootageMarkers footageMarkers;
+    /// Source frames before the first sheet frame. Zero is an explicit 001
+    /// start at frame one. Unset follows the application's counter settings.
+    std::optional<int> leaderFrames;
     /// Drawn annotations, keyed by zero-based source frame. Review state like
     /// the bookmarks: saved with the project, trimmed when a relink shortens
     /// the media.
@@ -193,6 +197,7 @@ public:
                              const std::optional<timeline::FootageMarker>& after);
     bool replaceFootageMarkers(const QUuid& id, const timeline::FootageMarkers& before,
                                const timeline::FootageMarkers& after);
+    bool replaceClipLeaders(const ClipLeaders& before, const ClipLeaders& after);
     /// Sets one clip's review status, marks the project modified and emits
     /// clipStatusChanged. Returns false for an unknown id or no change.
     bool setClipStatus(const QUuid& id, ClipStatus status);
@@ -235,6 +240,7 @@ private:
         int64_t frameOffset = 0;
         QString category;
         int64_t sequenceReference = -1;
+        std::optional<int> leaderFrames;
         friend bool operator==(const ReviewContent&, const ReviewContent&) = default;
     };
     QVector<ReviewContent> reviewContent() const;

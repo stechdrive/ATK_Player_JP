@@ -333,17 +333,36 @@ and A/B comparison work as described in the README.
 
 The **Export** button in the review header holds:
 
-- **Export Notes PDF…**: one page per noted frame with its drawing. Switch
-  **Include text notes** off for pictures only.
+- **Export Notes PDF…** lists reviewed frames in order. Switch **Include text
+  notes** off for captioned pictures with drawings only.
 - **Export Notes Video (MP4)…**: the clip with its drawings and notes burned in.
-- **Export Notes PDFs for Playlist…**: a Notes PDF for each clip you tick, all
-  saved into one folder as `<clip>_review_notes.pdf`, one after another. Clips
-  with nothing to list are greyed out. If some of the PDFs are already in the
-  folder, choose **Replace** or **Keep Both** (the new ones become
-  `name (2).pdf`).
+- **Export Notes PDFs for Playlist…** saves one PDF per checked clip as
+  `<clip>_review_notes.pdf`. Choose **One continuous PDF in playlist order**
+  to fit the reviews together in `<project>_playlist_review_notes.pdf`.
+  Each row shows its playlist number and clip name. Clips with nothing to
+  list are greyed out. Choose **Replace** or **Keep Both** for existing files.
 - **Export Review…** and **Export Current Frame…**, described in the README.
 
 The **File** menu has all of these plus **Export Image Sequence…**.
+
+For timing sheets, right-click one or more playlist clips and choose **First
+animation frame**. An **8-frame leader** makes source frame 9 animation
+frame 001. Choose **No leader** for a clip that starts on 001, enter a custom
+length or set the displayed frame to 001. Footage markers and EDL intervals
+take priority. **Follow counter preferences** removes a clip override.
+Explicit clip starts require project format v8. Save a separate copy for
+older builds. In the batch dialog, highlight rows to edit their starts.
+Changes to checked rows apply to the project when you start the export.
+Undo restores the previous starts together.
+
+In either PDF dialog, **Animation (follow footage counter)** prints these
+counts alongside optional source timecode. Notes during the leader stay
+listed. **Show footage counter on pictures** starts with the viewer's F7
+setting. Drawings and the optional counter are part of each native-resolution
+image. In a PDF reader with image support, use its copy-image or extract-image
+command to get the original pixel dimensions. Captions, comments and the
+text of drawing labels are selectable when included. Higher resolutions
+can increase file size.
 
 For **Export Current Frame…**, select PNG or JPG in the save dialog. For a
 sequence, choose a parent folder and then select **Image format**. PNG is

@@ -8,6 +8,7 @@
 #include "ui/BatchNotesPdfDialog.h"
 #include "export/ReviewNotesPdf.h"
 #include "ui/AnnotationToolbar.h"
+#include "ui/ApplicationSettings.h"
 #include "ui/BrushSizePill.h"
 #include "ui/ExportDialog.h"
 #include "ui/ExportUi.h"
@@ -121,6 +122,7 @@ private slots:
     void changeNoteAuthorsAcrossClips();
     void notesPanelExportsAReviewNotesPdf();
     void notesPdfsForPlaylistExportOnePerClip();
+    void playlistPdfCombinesRowsAndStagesClipStarts();
     void notesComposerBelongsToTheFrame();
     void notesPanelSearchesAndSorts();
     void tracingPaperAndGhostingToggleAndPersist();
@@ -856,6 +858,7 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     bool sawDialog = false;
     bool openOffered = false;
     bool tracingOffered = false;
+    bool counterOffered = false;
     bool textSwitchWorks = false;
     QString summary;
     QTimer driver;
@@ -867,6 +870,17 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
             summary = dialog->findChild<QLabel*>(QStringLiteral("ReviewNotesSummary"))->text();
             openOffered = dialog->openWhenDone();
             tracingOffered = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesTracingPaper")) != nullptr;
+            auto* counter = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesFootage"));
+            auto* labels = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesFrameLabels"));
+            auto* tc = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesSourceTC"));
+            counterOffered = counter && labels && tc && counter->isChecked() && !tc->isEnabled();
+            if (counterOffered) {
+                labels->setCurrentIndex(1);
+                counterOffered = tc->isEnabled() && tc->isChecked() && dialog->options().animationFrames;
+                counter->setChecked(false);
+                tc->setChecked(false);
+                counterOffered = counterOffered && !dialog->options().includeFootage && !dialog->options().includeSourceTimecode;
+            }
             // "Include text notes" (on by default) switches to an images-only PDF.
             auto* includeText = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeText"));
             auto* includeResolved = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeResolved"));
@@ -893,6 +907,7 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
                              window.findChildren<atk::ui::ExportProgressDialog*>().cend(),
                              [](const QWidget* w) { return w->isVisible(); }));
     QVERIFY(tracingOffered);
+    QVERIFY(counterOffered);
     QCOMPARE(summary, QStringLiteral("1 frame(s) will be listed."));
     QFile file(pdf);
     QVERIFY(file.open(QIODevice::ReadOnly));
@@ -1043,6 +1058,110 @@ void TestAnnotationWorkflow::notesPdfsForPlaylistExportOnePerClip()
     // A clip with nothing to list is reported, not exported.
     QVERIFY(!window.exportNotesPdfs({window.project()->entries().at(2).id}, out, options, true));
     QCOMPARE(window.lastNotesPdfBatchFailed().size(), 1);
+}
+
+void TestAnnotationWorkflow::playlistPdfCombinesRowsAndStagesClipStarts()
+{
+    QTemporaryDir dir;
+    const auto file = dir.filePath(QStringLiteral("series.atkproj"));
+    const auto ini = dir.filePath(QStringLiteral("preferences.ini"));
+    {
+        atk::ui::ApplicationSettings settings(ini);
+        auto counter = settings.footageOverlay();
+        counter.visible = false;
+        settings.setFootageOverlay(counter);
+        settings.setReviewNotesFrameLabels(true, false);
+    }
+    atk::project::Project project;
+    for (int i = 0; i < 4; ++i) {
+        project.addSource(std::make_shared<atk::media::MediaSource>(fixturePath()));
+        if (i == 1) continue; // no review
+        atk::annotation::FrameAnnotation frame;
+        frame.frame = 8;
+        frame.notes = {{1, QStringLiteral("メモ%1").arg(i), QStringLiteral("演出"), 123, i == 3}};
+        project.mutableEntries()[i].annotations.setFrame(frame);
+    }
+    project.mutableEntries()[2].leaderFrames = 0;
+    project.setActiveIndex(2);
+    QVERIFY(atk::project::ProjectSerializer::save(project, file).ok);
+    atk::ui::MainWindow window(ini);
+    window.show();
+    QVERIFY(openAt(window, file, 9));
+    const auto& entries = window.project()->entries();
+    QTRY_VERIFY_WITH_TIMEOUT(std::all_of(entries.cbegin(), entries.cend(), [](const auto& e) {
+        return e.source && e.source->metadata().effectiveFrameCount() > 0;
+    }), 20000);
+    auto* batch = command(window, "file.exportReviewNotesBatch");
+    QVERIFY(batch && batch->isEnabled());
+    for (bool accept : {false, true}) {
+        bool checked = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto* dialog = qobject_cast<atk::ui::BatchNotesPdfDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* layout = dialog->findChild<QComboBox*>(QStringLiteral("BatchNotesLayout"));
+            auto* list = dialog->findChild<QListWidget*>(QStringLiteral("BatchNotesClips"));
+            auto* edit = dialog->findChild<QPushButton*>(QStringLiteral("BatchNotesLeader"));
+            auto* resolved = dialog->findChild<QCheckBox*>(QStringLiteral("BatchNotesIncludeResolved"));
+            auto* counter = dialog->findChild<QCheckBox*>(QStringLiteral("BatchNotesFootage"));
+            if (!layout || !list || !edit || !resolved || !counter) { dialog->reject(); return; }
+            const auto defaults = dialog->options();
+            layout->setCurrentIndex(1);
+            counter->setChecked(true);
+            list->item(0)->setSelected(true);
+            list->item(2)->setSelected(true);
+            list->item(3)->setSelected(true);
+            QTimer::singleShot(0, dialog, [] {
+                if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget())) {
+                    menu->setActiveAction(menu->actions().at(2)); // eight
+                    QTest::keyClick(menu, Qt::Key_Return);
+                }
+            });
+            edit->click();
+            resolved->setChecked(false);
+            const auto changes = dialog->changedLeaders();
+            checked = !defaults.combineClips && defaults.animationFrames && !defaults.includeSourceTimecode
+                && !defaults.includeFootage && dialog->options().includeFootage && dialog->options().combineClips
+                && dialog->chosenClips() == QVector<QUuid>{entries[0].id, entries[2].id}
+                && changes.size() == 2 && changes.value(entries[0].id) == 8 && changes.value(entries[2].id) == 8
+                && !entries[0].leaderFrames && entries[2].leaderFrames == 0;
+            dialog->findChild<QLineEdit*>(QStringLiteral("BatchNotesFolder"))->setText(dir.path());
+            dialog->setOpenFolderWhenDone(false);
+            if (accept && checked) dialog->accept();
+            else dialog->reject();
+        });
+        batch->trigger();
+        QVERIFY(checked);
+        if (!accept) {
+            QVERIFY(!window.project()->needsSavePrompt());
+            QVERIFY(!window.notesPdfBatchInProgress());
+            QVERIFY(!entries[0].leaderFrames && entries[2].leaderFrames == 0);
+        }
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!window.notesPdfBatchInProgress(), 30000);
+    QVERIFY(window.lastNotesPdfBatchFailed().isEmpty());
+    QCOMPARE(window.lastNotesPdfBatchSaved().size(), 1);
+    const auto path = window.lastNotesPdfBatchSaved().first();
+    QCOMPARE(QFileInfo(path).fileName(), QStringLiteral("series_playlist_review_notes.pdf"));
+    QFile pdf(path);
+    QVERIFY(pdf.open(QIODevice::ReadOnly));
+    const auto bytes = pdf.readAll();
+    QCOMPARE(bytes.count("/Subtype /Image"), 2);
+    QCOMPARE(bytes.count("/Type /Page\n"), 1);
+    QVERIFY(bytes.contains("/ToUnicode"));
+    pdf.close();
+    QVERIFY(entries[0].leaderFrames == 8 && entries[2].leaderFrames == 8 && !entries[3].leaderFrames);
+    QCOMPARE(window.playbackController()->currentFrame(), 9);
+    QCOMPARE(window.project()->activeIndex(), 2);
+    command(window, "draw.undo")->trigger();
+    QVERIFY(!entries[0].leaderFrames && entries[2].leaderFrames == 0);
+    command(window, "draw.redo")->trigger();
+    QVERIFY(entries[0].leaderFrames == 8 && entries[2].leaderFrames == 8);
+    QVERIFY(!atk::ui::ApplicationSettings(ini).footageOverlay().visible);
+    atk::exporter::ReviewNotesOptions options;
+    options.combineClips = true;
+    QVERIFY(window.exportNotesPdfs({entries[2].id, entries[0].id}, dir.path(), options, false));
+    QTRY_VERIFY_WITH_TIMEOUT(!window.notesPdfBatchInProgress(), 30000);
+    QCOMPARE(QFileInfo(window.lastNotesPdfBatchSaved().value(0)).fileName(), QStringLiteral("series_playlist_review_notes (2).pdf"));
 }
 
 void TestAnnotationWorkflow::notesComposerBelongsToTheFrame()

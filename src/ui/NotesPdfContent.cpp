@@ -1,0 +1,89 @@
+#include "ui/NotesPdfContent.h"
+
+#include "export/ReviewNotesPdf.h"
+#include "ui/ApplicationSettings.h"
+#include "ui/ExportUi.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <cstdlib>
+
+namespace atk::ui {
+
+NotesPdfContent::NotesPdfContent(QVBoxLayout* card, QWidget* parent, const QString& prefix, int tracingPaperPercent)
+    : QObject(parent)
+{
+    auto* notes = new QHBoxLayout;
+    m_text = new QCheckBox(tr("Include text notes"), parent);
+    m_text->setObjectName(prefix + QStringLiteral("IncludeText"));
+    m_text->setToolTip(tr("Include comments and selectable copies of drawn text. When off, only frames with drawings are included."));
+    m_text->setChecked(true);
+    m_resolved = new QCheckBox(tr("Include resolved notes"), parent);
+    m_resolved->setObjectName(prefix + QStringLiteral("IncludeResolved"));
+    m_resolved->setChecked(true);
+    notes->addWidget(m_text);
+    notes->addSpacing(12);
+    notes->addWidget(m_resolved);
+    notes->addStretch();
+    card->addLayout(notes);
+
+    m_frames = new QComboBox(parent);
+    m_frames->setObjectName(prefix + QStringLiteral("FrameLabels"));
+    m_frames->addItem(tr("Source frame and timecode"));
+    m_frames->addItem(tr("Animation (follow footage counter)"));
+    m_frames->setToolTip(tr("Animation counts follow each clip's start. Manual and EDL markers take priority."));
+    auto* frameRow = exportui::addRow(card, parent, tr("Frame labels"), m_frames);
+    m_sourceTc = new QCheckBox(tr("Also show source TC"), parent);
+    m_sourceTc->setObjectName(prefix + QStringLiteral("SourceTC"));
+    m_sourceTc->setChecked(true);
+    m_sourceTc->setEnabled(false);
+    frameRow->addWidget(m_sourceTc);
+    m_tracingPaper = new QComboBox(parent);
+    m_tracingPaper->setObjectName(prefix + QStringLiteral("TracingPaper"));
+    for (int level : {0, 25, 50, 75, 100})
+        m_tracingPaper->addItem(level == 0 ? tr("Off") : QStringLiteral("%1%").arg(level), level);
+    m_tracingPaper->setToolTip(tr("Fade the pictures under the drawings, as tracing paper does in the viewer"));
+    int nearest = 0;
+    for (int i = 0; i < m_tracingPaper->count(); ++i)
+        if (std::abs(m_tracingPaper->itemData(i).toInt() - tracingPaperPercent)
+            < std::abs(m_tracingPaper->itemData(nearest).toInt() - tracingPaperPercent))
+            nearest = i;
+    m_tracingPaper->setCurrentIndex(nearest);
+    auto* images = exportui::addRow(card, parent, tr("Tracing paper"), m_tracingPaper, 0);
+    m_counter = new QCheckBox(tr("Show footage counter on pictures"), parent);
+    m_counter->setObjectName(prefix + QStringLiteral("Footage"));
+    m_counter->setToolTip(tr("Starts with the viewer setting. Pictures include drawings at the source resolution."));
+    images->addWidget(m_counter);
+    connect(m_frames, &QComboBox::currentIndexChanged, this, [this](int i) { m_sourceTc->setEnabled(i == 1); });
+    connect(m_text, &QCheckBox::toggled, this, [this](bool on) {
+        m_resolved->setEnabled(on);
+        emit filterChanged();
+    });
+    connect(m_resolved, &QCheckBox::toggled, this, &NotesPdfContent::filterChanged);
+}
+
+void NotesPdfContent::setDefaults(const ApplicationSettings& settings)
+{
+    m_frames->setCurrentIndex(settings.reviewNotesAnimationFrames() ? 1 : 0);
+    m_sourceTc->setChecked(settings.reviewNotesSourceTimecode());
+    m_counter->setChecked(settings.footageOverlay().visible);
+    setIncludeNoteText(settings.reviewNotesIncludeText());
+}
+
+void NotesPdfContent::setIncludeNoteText(bool include) { m_text->setChecked(include); }
+bool NotesPdfContent::includeNoteText() const { return m_text->isChecked(); }
+bool NotesPdfContent::includeResolved() const { return m_resolved->isChecked(); }
+
+void NotesPdfContent::applyTo(exporter::ReviewNotesOptions& options) const
+{
+    options.includeNoteText = includeNoteText();
+    options.includeResolved = includeResolved();
+    options.tracingPaperPercent = m_tracingPaper->currentData().toInt();
+    options.animationFrames = m_frames->currentIndex() == 1;
+    options.includeSourceTimecode = m_sourceTc->isChecked();
+    options.includeFootage = m_counter->isChecked();
+}
+
+} // namespace atk::ui

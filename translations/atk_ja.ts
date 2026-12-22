@@ -978,6 +978,10 @@
     <context>
         <name>ProjectSerializer</name>
         <message>
+            <source>A source has an invalid cut leader.</source>
+            <translation>クリップの頭ボールドのコマ数が正しくありません。</translation>
+        </message>
+        <message>
             <source>The project contains invalid or oversized annotation images.</source>
             <translation>プロジェクトに読み込めない画像、または容量制限を超える画像が含まれています。</translation>
         </message>
@@ -1085,6 +1089,54 @@
     </context>
     <context>
         <name>ReviewNotesPdf</name>
+        <message>
+            <source>missing text mapping</source>
+            <translation>文字のコピーに必要な情報がありません</translation>
+        </message>
+        <message>
+            <source>missing original-size image</source>
+            <translation>元の解像度の画像が見つかりません</translation>
+        </message>
+        <message>
+            <source>Drawing: %1</source>
+            <translation>描き込み　%1</translation>
+        </message>
+        <message>
+            <source>Source TC  %1</source>
+            <translation>素材TC  %1</translation>
+        </message>
+        <message>
+            <source>(drawing only)</source>
+            <translation>（描き込みのみ）</translation>
+        </message>
+        <message>
+            <source>Notes by %1</source>
+            <translation>記入者  %1</translation>
+        </message>
+        <message>
+            <source>There are no notes or drawings on this clip.</source>
+            <translation>このクリップにはメモ・描き込みがありません。</translation>
+        </message>
+        <message>
+            <source>The review image does not match the source resolution.</source>
+            <translation>レビュー画像が元の素材と同じ解像度になりませんでした。</translation>
+        </message>
+        <message>
+            <source>The requested review frame could not be decoded.</source>
+            <translation>レビュー対象のコマを読み出せませんでした。</translation>
+        </message>
+        <message>
+            <source>Leader %1/%2</source>
+            <translation>ボールド %1/%2</translation>
+        </message>
+        <message>
+            <source>No counter (source frame %1)</source>
+            <translation>尺表示なし（素材 %1 コマ目）</translation>
+        </message>
+        <message>
+            <source>Animation  %1</source>
+            <translation>本編  %1</translation>
+        </message>
         <message>
             <source>Review Notes - %1</source>
             <translation>レビューメモ - %1</translation>
@@ -1749,20 +1801,54 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
     <context>
         <name>atk::ui::BatchNotesPdfDialog</name>
         <message>
+            <source>Clips</source>
+            <translation>クリップ</translation>
+        </message>
+        <message>
+            <source>One PDF per clip</source>
+            <translation>クリップごとにPDFを作成</translation>
+        </message>
+        <message>
+            <source>One continuous PDF in playlist order</source>
+            <translation>一覧PDF（プレイリスト順に詰めて配置）</translation>
+        </message>
+        <message>
+            <source>Layout</source>
+            <translation>レイアウト</translation>
+        </message>
+        <message>
+            <source>First frame for selected rows…</source>
+            <translation>選択行の本編開始位置…</translation>
+        </message>
+        <message>
+            <source>Select rows with Shift or Ctrl. Changes to checked clips are applied to the project on export.</source>
+            <translation>Shift・Ctrlで複数行を選択できます。チェックしたクリップの変更は書き出し時にプロジェクトに反映します。</translation>
+        </message>
+        <message>
+            <source> (markers take priority)</source>
+            <translation>（尺マーカー優先）</translation>
+        </message>
+        <message numerus="yes">
+            <source>%n clip(s) in one continuous PDF.</source>
+            <translation>
+                <numerusform>%n本のレビューを1つの一覧PDFにまとめます。</numerusform>
+            </translation>
+        </message>
+        <message>
+            <source>  * Clip starts will be updated in the project.</source>
+            <translation>  * 本編開始位置をプロジェクトに反映します。</translation>
+        </message>
+        <message>
             <source>Export Notes PDFs for Playlist</source>
             <translation>メモをPDFに一括書き出し</translation>
         </message>
         <message>
-            <source>Clips (one PDF each)</source>
-            <translation>クリップ（1本ごとにPDFを作成）</translation>
-        </message>
-        <message>
             <source>Select All</source>
-            <translation>すべて選択</translation>
+            <translation>すべてにチェック</translation>
         </message>
         <message>
             <source>Select None</source>
-            <translation>選択を解除</translation>
+            <translation>チェックを外す</translation>
         </message>
         <message>
             <source>Output</source>
@@ -1787,34 +1873,6 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         <message>
             <source>Paper</source>
             <translation>用紙サイズ</translation>
-        </message>
-        <message>
-            <source>Content</source>
-            <translation>内容</translation>
-        </message>
-        <message>
-            <source>Include text notes</source>
-            <translation>テキストメモを含める</translation>
-        </message>
-        <message>
-            <source>Off: only the pictures with their drawings, each captioned with its frame and timecode. Frames with notes but no drawings are left out.</source>
-            <translation>オフにすると、描き込みのあるコマだけをコマ番号・タイムコード付きで書き出します。メモだけのコマは含みません。</translation>
-        </message>
-        <message>
-            <source>Include resolved notes</source>
-            <translation>解決済みのメモを含める</translation>
-        </message>
-        <message>
-            <source>Off</source>
-            <translation>オフ</translation>
-        </message>
-        <message>
-            <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
-            <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
-        </message>
-        <message>
-            <source>Tracing paper</source>
-            <translation>下絵を薄く表示</translation>
         </message>
         <message>
             <source>Open the folder when it is done</source>
@@ -2670,6 +2728,16 @@ Kept once the project is saved.</source>
     </context>
     <context>
         <name>atk::ui::MainWindow</name>
+        <message>
+            <source>Change first animation frame</source>
+            <translation>本編開始位置を変更</translation>
+        </message>
+        <message numerus="yes">
+            <source>Playlist · %n clip(s)</source>
+            <translation>
+                <numerusform>プレイリスト一覧 · %n本</numerusform>
+            </translation>
+        </message>
         <message>
             <source>Only this note will change.</source>
             <translation>このメモ1件の記入者だけを変更します。</translation>
@@ -4692,30 +4760,6 @@ The clips and the review's project file stay where they are; you can open the pr
             <translation>内容</translation>
         </message>
         <message>
-            <source>Include text notes</source>
-            <translation>テキストメモを含める</translation>
-        </message>
-        <message>
-            <source>Off: only the pictures with their drawings, each captioned with its frame and timecode. Frames with notes but no drawings are left out.</source>
-            <translation>オフにすると、描き込みのあるコマだけをコマ番号・タイムコード付きで書き出します。メモだけのコマは含みません。</translation>
-        </message>
-        <message>
-            <source>Include resolved notes</source>
-            <translation>解決済みのメモを含める</translation>
-        </message>
-        <message>
-            <source>Off</source>
-            <translation>オフ</translation>
-        </message>
-        <message>
-            <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
-            <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
-        </message>
-        <message>
-            <source>Tracing paper</source>
-            <translation>下絵を薄く表示</translation>
-        </message>
-        <message>
             <source>Open the PDF when it is done</source>
             <translation>完了後にPDFを開く</translation>
         </message>
@@ -5553,6 +5597,96 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Frame %1</source>
             <translation>%1コマ目</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ClipLeaderMenu</name>
+        <message>
+            <source>8-frame leader</source>
+            <translation>頭ボールド8コマ</translation>
+        </message>
+        <message>
+            <source>First animation frame</source>
+            <translation>本編開始位置</translation>
+        </message>
+        <message>
+            <source>Follow counter preferences</source>
+            <translation>尺カウンターの設定に従う</translation>
+        </message>
+        <message>
+            <source>No leader</source>
+            <translation>頭ボールドなし</translation>
+        </message>
+        <message>
+            <source>Leader: %1 frames</source>
+            <translation>頭ボールド%1コマ</translation>
+        </message>
+        <message>
+            <source>Custom leader…</source>
+            <translation>任意のコマ数…</translation>
+        </message>
+        <message>
+            <source>Set displayed frame to 001</source>
+            <translation>表示中のコマを本編001にする</translation>
+        </message>
+        <message>
+            <source>Frames before 001:</source>
+            <translation>本編001より前のコマ数</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::NotesPdfContent</name>
+        <message>
+            <source>Include text notes</source>
+            <translation>テキストメモを含める</translation>
+        </message>
+        <message>
+            <source>Include comments and selectable copies of drawn text. When off, only frames with drawings are included.</source>
+            <translation>メモと描き込みの文字を、コピーできるテキストとして併記します。オフにすると、描き込みのあるコマだけを書き出します。</translation>
+        </message>
+        <message>
+            <source>Include resolved notes</source>
+            <translation>解決済みのメモを含める</translation>
+        </message>
+        <message>
+            <source>Source frame and timecode</source>
+            <translation>素材コマ・タイムコード</translation>
+        </message>
+        <message>
+            <source>Animation (follow footage counter)</source>
+            <translation>アニメチェック用（尺カウンター連動）</translation>
+        </message>
+        <message>
+            <source>Animation counts follow each clip's start. Manual and EDL markers take priority.</source>
+            <translation>クリップごとの本編開始位置を使います。手動・EDLの尺マーカーがある区間はその番号を優先します。</translation>
+        </message>
+        <message>
+            <source>Frame labels</source>
+            <translation>コマ表示</translation>
+        </message>
+        <message>
+            <source>Also show source TC</source>
+            <translation>素材TCも併記</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>オフ</translation>
+        </message>
+        <message>
+            <source>Fade the pictures under the drawings, as tracing paper does in the viewer</source>
+            <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
+        </message>
+        <message>
+            <source>Tracing paper</source>
+            <translation>下絵を薄く表示</translation>
+        </message>
+        <message>
+            <source>Show footage counter on pictures</source>
+            <translation>画像に尺カウンターを表示</translation>
+        </message>
+        <message>
+            <source>Starts with the viewer setting. Pictures include drawings at the source resolution.</source>
+            <translation>初期値はプレイヤーの表示に従います。描き込みを含む画像を元の素材と同じ解像度で埋め込みます。</translation>
         </message>
     </context>
 </TS>

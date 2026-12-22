@@ -511,9 +511,9 @@ void TestAnnotationProject::projectsWithDrawingsAreVersionTwoSoOlderBuildsRefuse
     QVERIFY(project::ProjectSerializer::load(fromDevBuild, fx.projectPath).ok);
     QCOMPARE(fromDevBuild.entries()[0].annotations, sampleAnnotations());
 
-    // Version 7 adds embedded images. Refuse anything newer without
+    // Version 8 adds per-clip leaders. Refuse anything newer without
     // partially loading the document and losing newer review data.
-    root.insert(QStringLiteral("version"), 8);
+    root.insert(QStringLiteral("version"), 9);
     writeProject(fx.projectPath, root);
     project::Project newer;
     const auto result = project::ProjectSerializer::load(newer, fx.projectPath);
@@ -565,6 +565,14 @@ void TestAnnotationProject::imagesTravelOnceAndRejectDamagedData()
     QCOMPARE(copy.pixels().pixelColor(1, 2).alpha(), 0);
     QVERIFY(copy.pixels().text(QStringLiteral("Private")).isEmpty());
     QCOMPARE(copy.pixels().cacheKey(), loaded.entries()[0].annotations.frame(0).items.first().image.pixels().cacheKey());
+
+    QVERIFY(original.replaceClipLeaders({{source, std::nullopt}}, {{source, 8}}));
+    QVERIFY(project::ProjectSerializer::save(original, fx.projectPath).ok);
+    QCOMPARE(readProject(fx.projectPath).value(QStringLiteral("version")).toInt(), 8);
+    QVERIFY(project::ProjectSerializer::load(loaded, fx.projectPath).ok);
+    QCOMPARE(loaded.entries()[0].annotations, annotations);
+    QCOMPARE(loaded.entries()[0].leaderFrames.value_or(-1), 8);
+    QVERIFY(original.replaceClipLeaders({{source, 8}}, {{source, std::nullopt}}));
 
     for (int fault = 0; fault < 5; ++fault) {
         auto bad = root;

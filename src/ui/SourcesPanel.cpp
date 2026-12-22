@@ -1,6 +1,7 @@
 #include "ui/SourcesPanel.h"
 
 #include "ui/IconProvider.h"
+#include "ui/ClipLeaderMenu.h"
 #include "ui/PlaylistCardDelegate.h"
 #include "ui/Theme.h"
 
@@ -176,6 +177,13 @@ SourcesPanel::SourcesPanel(QWidget* parent)
             if (source && (source->isImageSequence() || source->isStillImage()))
                 frameRate = menu.addAction(tr("Frame Rate..."));
         }
+        QList<std::optional<int>> leaders;
+        if (m_project) {
+            for (const auto& entry : m_project->entries())
+                if (ids.contains(entry.id)) leaders.append(entry.leaderFrames);
+        }
+        ClipLeaderMenu leaderMenu(leaders, m_project && index >= 0 && index == m_project->activeIndex(), this);
+        if (!leaders.isEmpty()) menu.addMenu(&leaderMenu);
         // Category: none, one of the project's, or a new one.
         QMenu* category = nullptr;
         QAction* newCategory = nullptr;
@@ -200,6 +208,16 @@ SourcesPanel::SourcesPanel(QWidget* parent)
         QAction* remove = menu.addAction(ids.size() > 1 ? tr("Remove %1 clips from playlist").arg(ids.size()) : tr("Remove"));
         QAction* selected = menu.exec(m_list->viewport()->mapToGlobal(position));
         if (!selected || ids != selectedSourceIds()) return;
+        if (leaderMenu.isCurrentFrame(selected)) {
+            emit displayedFrameStartRequested(*ids.cbegin());
+            return;
+        }
+        if (selected->parent() == &leaderMenu) {
+            std::optional<int> frames;
+            if (leaderMenu.readChoice(selected, frames) && ids == selectedSourceIds())
+                emit clipLeaderRequested(ids, frames);
+            return;
+        }
         if (selected == newCategory) {
             bool ok = false;
             const QString name = QInputDialog::getText(this, tr("New Category"), tr("Category name:"),

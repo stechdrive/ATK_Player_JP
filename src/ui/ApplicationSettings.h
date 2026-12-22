@@ -106,6 +106,8 @@ public:
     bool openExportsWhenDone() const;
     /// Notes PDF: include the note text (off = images only).
     bool reviewNotesIncludeText() const;
+    bool reviewNotesAnimationFrames() const;
+    bool reviewNotesSourceTimecode() const;
     /// Ghosting (onion skin) of nearby frames' drawings.
     annotation::GhostSettings ghostSettings() const;
     /// Hold drawings until the next drawing (default off), and the mode the
@@ -142,6 +144,7 @@ public:
     void setTracingPaperLevel(int percent);
     void setOpenExportsWhenDone(bool open);
     void setReviewNotesIncludeText(bool include);
+    void setReviewNotesFrameLabels(bool animation, bool sourceTimecode);
     void setGhostSettings(const annotation::GhostSettings& settings);
     void setHoldDrawings(annotation::HoldMode mode);
     void setDragMarkersEnabled(bool enabled);

@@ -2,17 +2,18 @@
 
 #include "annotation/AnnotationTypes.h"
 #include "export/ExportSpec.h"
+#include "review/FootageOverlay.h"
 
 #include <QImage>
 #include <QObject>
 #include <QPageSize>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 #include <atomic>
 #include <memory>
-
-class QThread;
 
 namespace atk::exporter {
 
@@ -22,6 +23,10 @@ struct ReviewNotesRow {
     QString timecode;
     QImage image;     // already annotated; any size, drawn aspect-correct
     QVector<annotation::FrameNote> notes;
+    QString clipLabel;  // repeated on each row of a playlist PDF
+    QString animationLabel; // empty for the original FRAME / TIMECODE mode
+    QSize nativeSize; // for layout before the decoder delivers the picture
+    QStringList drawingText; // readable copies of text burned into the picture
 };
 
 /// Everything the PDF shows, decided up front (immutable during writing).
@@ -40,23 +45,22 @@ struct ReviewNotesDocument {
 
 /// Lays out and writes a SyncSketch-style review notes PDF: a header block,
 /// then one row per frame (picture on the left; frame, timecode, status and
-/// notes on the right), never splitting a row across pages, with page numbers
+/// notes on the right), keeping ordinary rows together, with page numbers
 /// in the footer. Text and images are vector/embedded, so the PDF is
 /// searchable and prints sharply.
 class ReviewNotesPdfWriter {
 public:
-    /// Builds the PDF in memory, checks it (verifyBytes), and saves it in one
-    /// atomic write. If the normal, searchable output fails the check, the
-    /// pages are written as pictures instead (no fonts involved);
-    /// `usedFallback` reports that. `pages` receives the page count.
-    enum class Mode { Auto, PagePictures };
+    /// Writes native pictures and selectable text, verifies the PDF, then
+    /// replaces the target atomically. Never flatten a failed PDF to page images.
     static bool write(const ReviewNotesDocument& document, const QString& path, QString* error,
-                      int* pages = nullptr, bool* usedFallback = nullptr, Mode mode = Mode::Auto);
+                      int* pages = nullptr);
 
     /// Structural check of a PDF: header, end marker, and every object where
     /// the cross-reference table says it is. Catches truncated or scrambled
     /// output before it replaces a good file.
-    static bool verifyBytes(const QByteArray& data, QString* error);
+    /// When exporting, also require a Unicode text map and native-size image
+    /// objects for the supplied dimensions. Qt can reuse identical pictures.
+    static bool verifyBytes(const QByteArray& data, QString* error, QSet<QSize> expectedPictures = {});
     static bool verify(const QString& path, QString* error);
 
     /// Which page each row lands on, given row heights and the space available
@@ -72,16 +76,23 @@ struct ReviewNotesOptions {
     bool includeResolved = true;
     /// Off: an images-only PDF (frames with drawings; no note text).
     bool includeNoteText = true;
-    int imageWidth = 1280; // pixels per frame picture in the PDF
+    bool combineClips = false;
+    bool animationFrames = false;
+    bool includeSourceTimecode = true;
+    bool includeFootage = false;
     int tracingPaperPercent = 0; // white wash under the drawings, as in the viewer
 };
 
-/// Builds rows from a source's annotations and writes the PDF: decoding each
-/// annotated frame (with its own decoder) and burning in the drawings happens
-/// on a worker thread; the finished rows come back to the owner's thread,
-/// which writes the PDF (fonts are only dependable there), verifies it, and
-/// replaces the destination atomically. Shutdown order: cancel(), then wait()
-/// or destroy; a cancel before the rows arrive writes nothing.
+/// Snapshot of one clip. Keep each counter and frame rate with its own source.
+struct ReviewNotesSource {
+    ExportSpec spec;
+    review::FootageOverlay counter;
+    QString clipLabel;
+};
+
+/// A worker owns the decoder and renders one picture at a time. The owner
+/// thread embeds it and the selectable text before requesting the next one.
+/// Shutdown order: cancel(), then wait() or destroy.
 class ReviewNotesJob final : public QObject {
     Q_OBJECT
 
@@ -89,6 +100,8 @@ public:
     /// `spec` provides the source and its annotations snapshot (as for video
     /// export); `document` provides the header text.
     ReviewNotesJob(ExportSpec spec, ReviewNotesDocument header, ReviewNotesOptions options,
+                   QObject* parent = nullptr);
+    ReviewNotesJob(QVector<ReviewNotesSource> sources, ReviewNotesDocument header, ReviewNotesOptions options,
                    QObject* parent = nullptr);
     ~ReviewNotesJob() override;
 
@@ -113,14 +126,16 @@ signals:
     void failed(const QString& message);
 
 private:
-    void run();
-    void writeDocument(const ReviewNotesDocument& doc);
+    struct State;
+    void nextRow();
+    void finish(const QString& error, const QString& saved = {});
 
-    ExportSpec m_spec;
+    QVector<ReviewNotesSource> m_sources;
     ReviewNotesDocument m_header;
     ReviewNotesOptions m_options;
     std::atomic<bool> m_cancel{false};
-    QThread* m_thread = nullptr;
+    std::unique_ptr<State> m_state;
+    quint64 m_run = 0;
 };
 
 } // namespace atk::exporter

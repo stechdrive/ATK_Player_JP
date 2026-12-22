@@ -6,6 +6,7 @@
 #include "ui/FootageMarkerDialog.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
+#include "ui/SourcesPanel.h"
 #include "ui/Theme.h"
 #include "ui/TimelineRangeSlider.h"
 #include "ui/TimelineWidget.h"
@@ -57,6 +58,9 @@ class TestFootageMarkers : public QObject {
     Q_OBJECT
 private slots:
     void counterIntervals();
+    void clipStartsAndMarkerPriority();
+    void clipStartsRoundTrip();
+    void setAndUndoMultipleClipStarts();
     void projectRoundTrip();
     void wheelNavigation();
     void reopenCheckMovie();
@@ -112,6 +116,135 @@ void TestFootageMarkers::counterIntervals()
     QVERIFY(clipped.endsWith(suffix) && clipped.startsWith(QLatin1Char('A')));
     QVERIFY(metrics.horizontalAdvance(clipped) <= width + 101);
     QCOMPARE(markers.at(0)->label, longName);
+}
+
+void TestFootageMarkers::clipStartsAndMarkerPriority()
+{
+    ui::FootageOverlay overlay;
+    overlay.offset = -3;
+    overlay.oneBased = false;
+    const media::FrameRate rate{24000, 1001};
+    QCOMPARE(overlay.numberAt(0), -3);
+    overlay.leaderFrames = 8;
+    for (int i = 0; i < 8; ++i) {
+        QVERIFY(overlay.inLeader(i));
+        QVERIFY(overlay.textAt(i, rate).isEmpty());
+    }
+    QCOMPARE(overlay.textAt(8, rate), QStringLiteral("001 / 00+01"));
+    QCOMPARE(overlay.textAt(31, rate), QStringLiteral("024 / 01+00"));
+    QCOMPARE(overlay.textAt(37, {30000, 1001}), QStringLiteral("030 / 01+00"));
+    QCOMPARE(overlay.textAt(67, {60000, 1001}), QStringLiteral("060 / 01+00"));
+    overlay.leaderFrames = 0;
+    QCOMPARE(overlay.textAt(0, rate), QStringLiteral("001 / 00+01"));
+    overlay.leaderFrames = 12;
+    QCOMPARE(overlay.numberAt(12), 1);
+    QVERIFY(overlay.markers.change(std::nullopt, FootageMarker{5, 7, QStringLiteral("C1")}));
+    QVERIFY(!overlay.inLeader(5));
+    QCOMPARE(overlay.textAt(5, rate), QStringLiteral("C1  007 / 00+07"));
+    QCOMPARE(overlay.numberAt(12), 14);
+    QVERIFY(overlay.markers.change(std::nullopt, FootageMarker{15, 1, QStringLiteral("C2"), true, false,
+        timeline::FootageOverlap{3, 17, QStringLiteral("C1")}}));
+    QCOMPARE(overlay.textAt(16, rate), QStringLiteral("C1  018 / 00+18\nC2  002 / 00+02"));
+    QVERIFY(overlay.markers.change(std::nullopt, FootageMarker{19, 1, {}, true, true}));
+    QVERIFY(overlay.textAt(22, rate).isEmpty());
+}
+
+void TestFootageMarkers::clipStartsRoundTrip()
+{
+    QTemporaryDir dir;
+    const auto file = dir.filePath(QStringLiteral("starts.atkproj"));
+    project::Project project;
+    project.addSource(std::make_shared<media::MediaSource>(video));
+    const auto a = project.entries().first().id;
+    QVERIFY(!project.needsSavePrompt());
+    QVERIFY(project.replaceClipLeaders({{a, std::nullopt}}, {{a, 8}}));
+    QVERIFY(project.needsSavePrompt());
+    project.addSource(std::make_shared<media::MediaSource>(video));
+    const auto b = project.entries().last().id;
+    project.addSource(std::make_shared<media::MediaSource>(video));
+    const auto c = project.entries().last().id;
+    QVERIFY(!project.replaceClipLeaders({{a, 8}, {b, 0}}, {{a, 1}, {b, 8}})); // stale
+    QVERIFY(!project.replaceClipLeaders({{a, 8}, {b, std::nullopt}}, {{a, 1}, {b, -1}}));
+    QCOMPARE(project.entries()[0].leaderFrames.value(), 8);
+    QVERIFY(project.replaceClipLeaders({{b, std::nullopt}}, {{b, 0}}));
+    QVERIFY(project.reorder({b, c, a}));
+    QVERIFY(project::ProjectSerializer::save(project, file).ok);
+    project::Project loaded;
+    QVERIFY(project::ProjectSerializer::load(loaded, file).ok);
+    QCOMPARE(loaded.entries()[0].leaderFrames.value(), 0);
+    QVERIFY(!loaded.entries()[1].leaderFrames);
+    QCOMPARE(loaded.entries()[2].leaderFrames.value(), 8);
+    QVERIFY(!loaded.needsSavePrompt());
+    const auto read = [&] {
+        QFile input(file);
+        if (!input.open(QIODevice::ReadOnly)) return QJsonObject{};
+        return QJsonDocument::fromJson(input.readAll()).object();
+    };
+    auto root = read();
+    QCOMPARE(root.value("version").toInt(), 8);
+    QVERIFY(!root.contains("annotationImages"));
+    auto sources = root.value("sources").toArray();
+    auto first = sources.first().toObject();
+    auto review = first.value("review").toObject();
+    for (auto invalid : QList<QJsonValue>{-1, 1.5, "8", QJsonValue::Null}) {
+        review.insert("leaderFrames", invalid);
+        first.insert("review", review);
+        sources[0] = first;
+        root.insert("sources", sources);
+        QFile bad(file);
+        QVERIFY(bad.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        bad.write(QJsonDocument(root).toJson());
+        bad.close();
+        QVERIFY(!project::ProjectSerializer::load(loaded, file).ok);
+        QCOMPARE(loaded.entries()[0].leaderFrames.value(), 0);
+    }
+    QVERIFY(loaded.replaceClipLeaders({{a, 8}, {b, 0}}, {{a, std::nullopt}, {b, std::nullopt}}));
+    QVERIFY(loaded.needsSavePrompt());
+    QVERIFY(project::ProjectSerializer::save(loaded, file).ok);
+    QCOMPARE(read().value("version").toInt(), 1);
+}
+
+void TestFootageMarkers::setAndUndoMultipleClipStarts()
+{
+    QTemporaryDir dir;
+    const auto file = dir.filePath(QStringLiteral("starts.atkproj"));
+    project::Project project;
+    for (int i = 0; i < 3; ++i) project.addSource(std::make_shared<media::MediaSource>(video));
+    project.setActiveIndex(0);
+    project.mutableEntries()[1].leaderFrames = 0;
+    QVERIFY(project::ProjectSerializer::save(project, file).ok);
+    ui::MainWindow window(dir.filePath(QStringLiteral("start.ini")));
+    window.show();
+    QVERIFY(window.openProjectFile(file));
+    auto* panel = window.findChild<ui::SourcesPanel*>();
+    auto* undo = window.findChild<QAction*>(QStringLiteral("draw.undo"));
+    auto* redo = window.findChild<QAction*>(QStringLiteral("draw.redo"));
+    QVERIFY(panel && undo && redo);
+    auto* playback = window.playbackController();
+    QTRY_COMPARE_WITH_TIMEOUT(playback->currentVideoFrame().frameIndex, 0, 10000);
+    const auto& entries = window.project()->entries();
+    const auto a = entries.at(0).id;
+    const auto b = entries.at(1).id;
+    panel->clipLeaderRequested({a, b}, 8);
+    QCOMPARE(entries[0].leaderFrames.value_or(-1), 8);
+    QCOMPARE(entries[1].leaderFrames.value_or(-1), 8);
+    QVERIFY(!entries[2].leaderFrames);
+    QVERIFY(undo->isEnabled());
+    undo->trigger();
+    QVERIFY(!entries[0].leaderFrames);
+    QCOMPARE(entries[1].leaderFrames.value_or(-1), 0);
+    QVERIFY(!window.project()->needsSavePrompt());
+    redo->trigger();
+    QCOMPARE(entries[1].leaderFrames.value_or(-1), 8);
+    playback->seekFrame(12);
+    QTRY_COMPARE(playback->currentVideoFrame().frameIndex, 12);
+    panel->displayedFrameStartRequested(b);
+    QCOMPARE(entries[1].leaderFrames.value_or(-1), 8);
+    panel->displayedFrameStartRequested(a);
+    QCOMPARE(entries[0].leaderFrames.value_or(-1), 12);
+    QCOMPARE(playback->currentVideoFrame().frameIndex, 12);
+    undo->trigger();
+    QCOMPARE(entries[0].leaderFrames.value_or(-1), 8);
 }
 
 void TestFootageMarkers::projectRoundTrip()

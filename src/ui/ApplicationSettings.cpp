@@ -51,6 +51,8 @@ constexpr auto kTracingPaper = "draw/tracingPaper";
 constexpr auto kTracingPaperLevel = "draw/tracingPaperLevel";
 constexpr auto kOpenExportsWhenDone = "export/openWhenDone";
 constexpr auto kReviewNotesIncludeText = "export/notesPdfIncludeText";
+constexpr auto kReviewNotesAnimationFrames = "export/notesPdfAnimationFrames";
+constexpr auto kReviewNotesSourceTimecode = "export/notesPdfSourceTimecode";
 constexpr auto kGhostEnabled = "draw/ghostEnabled";
 constexpr auto kGhostBefore = "draw/ghostBefore";
 constexpr auto kGhostAfter = "draw/ghostAfter";
@@ -442,6 +444,14 @@ void ApplicationSettings::setOpenExportsWhenDone(bool open)
 }
 
 bool ApplicationSettings::reviewNotesIncludeText() const { return readBool(kReviewNotesIncludeText, true); }
+bool ApplicationSettings::reviewNotesAnimationFrames() const { return readBool(kReviewNotesAnimationFrames, false); }
+bool ApplicationSettings::reviewNotesSourceTimecode() const { return readBool(kReviewNotesSourceTimecode, true); }
+
+void ApplicationSettings::setReviewNotesFrameLabels(bool animation, bool sourceTimecode)
+{
+    m_settings->setValue(QString::fromLatin1(kReviewNotesAnimationFrames), animation);
+    m_settings->setValue(QString::fromLatin1(kReviewNotesSourceTimecode), sourceTimecode);
+}
 
 void ApplicationSettings::setReviewNotesIncludeText(bool include)
 {

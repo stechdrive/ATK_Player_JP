@@ -122,7 +122,7 @@ namespace atk::ui {
 struct NotesPdfBatch {
     struct Item {
         QString name;
-        exporter::ExportSpec spec;
+        QVector<exporter::ReviewNotesSource> sources;
         exporter::ReviewNotesDocument header;
         QString outputPath;
     };
@@ -3623,7 +3623,7 @@ void MainWindow::exportReviewNotes()
         .filePath(exportBaseName(spec.sourceA) + QStringLiteral("_review_notes.pdf"));
     ReviewNotesDialog dialog(spec.annotations, suggested, m_tracingPaper, this);
     dialog.setOpenWhenDone(m_settings->openExportsWhenDone());
-    dialog.setIncludeNoteText(m_settings->reviewNotesIncludeText());
+    dialog.setDefaults(*m_settings);
     if (dialog.exec() != QDialog::Accepted) return;
     m_settings->setOpenExportsWhenDone(dialog.openWhenDone());
     m_settings->setReviewNotesIncludeText(dialog.includeNoteText());
@@ -3636,9 +3636,12 @@ void MainWindow::exportReviewNotes()
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
 
     // Header text, decided now on the UI thread.
-    exporter::ReviewNotesDocument header = notesPdfHeader(spec, options.includeResolved);
-
-    m_notesPdfJob = std::make_unique<exporter::ReviewNotesJob>(std::move(spec), std::move(header), options, this);
+    m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
+    const int index = m_project->indexForId(spec.sourceA.id);
+    if (index < 0) return;
+    QVector<exporter::ReviewNotesSource> sources{{std::move(spec), footageFor(m_project->entries().at(index)), {}}};
+    auto header = notesPdfHeader(sources, options);
+    m_notesPdfJob = std::make_unique<exporter::ReviewNotesJob>(std::move(sources), std::move(header), options, this);
     m_notesPdfProgress = new ExportProgressDialog(QStringLiteral("PDF"), tr("Exporting notes PDF"),
                                                   QDir::toNativeSeparators(options.outputPath), this);
     m_notesPdfProgress->setLabelText(tr("Rendering the drawn frames…"));
@@ -3679,18 +3682,29 @@ void MainWindow::exportReviewNotes()
     updateTransportEnabled();
 }
 
-exporter::ReviewNotesDocument MainWindow::notesPdfHeader(const exporter::ExportSpec& spec, bool includeResolved) const
+exporter::ReviewNotesDocument MainWindow::notesPdfHeader(const QVector<exporter::ReviewNotesSource>& sources,
+                                                        const exporter::ReviewNotesOptions& options) const
 {
     exporter::ReviewNotesDocument header;
     header.projectName = m_project->filePath().isEmpty() ? tr("Untitled project")
                                                          : QFileInfo(m_project->filePath()).completeBaseName();
-    header.clipName = QFileInfo(spec.sourceA.path).fileName();
+    if (options.combineClips) {
+        header.clipName = tr("Playlist · %n clip(s)", nullptr, int(sources.size()));
+    } else {
+        const auto& source = sources.first().spec.sourceA;
+        const int clipIndex = m_project->indexForId(source.id);
+        if (clipIndex >= 0) header.clipName = m_project->entries().at(clipIndex).displayName;
+        if (header.clipName.isEmpty()) header.clipName = QFileInfo(source.path).fileName();
+    }
     QStringList reviewers;
-    for (const annotation::FrameAnnotation& frame : spec.annotations.frames())
-        for (const annotation::FrameNote& note : frame.notes)
-            if ((includeResolved || !note.resolved) && !note.author.trimmed().isEmpty()
-                && !reviewers.contains(note.author.trimmed()))
-                reviewers.append(note.author.trimmed());
+    if (options.includeNoteText) {
+        for (const auto& source : sources)
+            for (const auto& frame : source.spec.annotations.frames())
+                for (const auto& note : frame.notes)
+                    if ((options.includeResolved || !note.resolved) && !note.author.trimmed().isEmpty()
+                        && !reviewers.contains(note.author.trimmed()))
+                        reviewers.append(note.author.trimmed());
+    }
     header.reviewers = reviewers.join(QStringLiteral(", "));
     header.generatedText = tr("from %1").arg(QLocale().toString(QDateTime::currentDateTime(), QLocale::LongFormat));
     header.footerLeft = QStringLiteral("%1 %2").arg(QString::fromLatin1(version::kDisplayName),
@@ -3726,6 +3740,8 @@ void MainWindow::exportReviewNotesBatch()
         clip.id = entry.id;
         clip.name = entry.displayName.isEmpty() ? QFileInfo(entry.storedPath).fileName() : entry.displayName;
         clip.annotations = entry.id == m_annotationSourceId ? m_annotations->annotations() : entry.annotations;
+        clip.leaderFrames = entry.leaderFrames;
+        clip.hasMarkers = !entry.footageMarkers.isEmpty();
         if (entry.missing || entry.availability == project::SourceAvailability::Missing)
             clip.unavailableReason = tr("media missing");
         else if (entry.availability == project::SourceAvailability::Error || !entry.source)
@@ -3742,7 +3758,7 @@ void MainWindow::exportReviewNotesBatch()
                                                             : QDir::homePath();
     BatchNotesPdfDialog dialog(std::move(clips), folder, m_tracingPaper, this);
     dialog.setOpenFolderWhenDone(m_settings->openExportsWhenDone());
-    dialog.setIncludeNoteText(m_settings->reviewNotesIncludeText());
+    dialog.setDefaults(*m_settings);
     if (dialog.exec() != QDialog::Accepted) return;
     m_settings->setOpenExportsWhenDone(dialog.openFolderWhenDone());
     m_settings->setReviewNotesIncludeText(dialog.includeNoteText());
@@ -3776,7 +3792,10 @@ void MainWindow::exportReviewNotesBatch()
         else if (box.clickedButton() == keepButton) replace = false;
         else return;
     }
-    exportNotesPdfs(chosen, target, dialog.options(), replace, dialog.openFolderWhenDone());
+    const auto options = dialog.options();
+    m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
+    setClipLeaders(dialog.changedLeaders());
+    exportNotesPdfs(chosen, target, options, replace, dialog.openFolderWhenDone());
 }
 
 bool MainWindow::exportNotesPdfs(const QVector<QUuid>& clips, const QString& folder,
@@ -3813,31 +3832,50 @@ std::unique_ptr<NotesPdfBatch> MainWindow::planNotesPdfs(const QVector<QUuid>& c
     auto batch = std::make_unique<NotesPdfBatch>();
     batch->options = options;
     batch->folder = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
-    QSet<QString> taken; // two clips with the same file name get (2), (3)...
-    for (const QUuid& id : clips) {
-        const int index = m_project->indexForId(id);
-        if (index < 0) continue;
-        const project::SourceEntry& entry = m_project->entries().at(index);
-        NotesPdfBatch::Item item;
-        item.name = entry.displayName.isEmpty() ? QFileInfo(entry.storedPath).fileName() : entry.displayName;
-        item.spec = notesPdfSpec(entry);
-        if (exporter::ReviewNotesJob::framesToInclude(item.spec.annotations, options.includeResolved,
-                                                      options.includeNoteText).isEmpty()) {
-            batch->failed.append(tr("%1: nothing to list").arg(item.name));
-            continue;
-        }
-        if (!entry.source || item.spec.sourceA.metadata.effectiveFrameCount() <= 0) {
-            batch->failed.append(tr("%1: the media cannot be read").arg(item.name));
-            continue;
-        }
-        item.header = notesPdfHeader(item.spec, options.includeResolved);
-        const QString base = exportBaseName(item.spec.sourceA) + QStringLiteral("_review_notes");
+    QSet<QString> taken; // repeated file names receive (2), (3)...
+    const auto addPdf = [&](NotesPdfBatch::Item item, const QString& base) {
+        item.header = notesPdfHeader(item.sources, options);
         QString path = QDir(batch->folder).filePath(base + QStringLiteral(".pdf"));
         for (int n = 2; taken.contains(path.toCaseFolded()) || (!replaceExisting && QFileInfo::exists(path)); ++n)
             path = QDir(batch->folder).filePath(QStringLiteral("%1 (%2).pdf").arg(base).arg(n));
         taken.insert(path.toCaseFolded());
         item.outputPath = path;
         batch->items.append(std::move(item));
+    };
+    NotesPdfBatch::Item combined;
+    const QSet<QUuid> chosen(clips.cbegin(), clips.cend());
+    for (int index = 0; index < m_project->entries().size(); ++index) {
+        const auto& entry = m_project->entries().at(index);
+        if (!chosen.contains(entry.id)) continue;
+        const auto name = entry.displayName.isEmpty() ? QFileInfo(entry.storedPath).fileName() : entry.displayName;
+        auto spec = notesPdfSpec(entry);
+        if (exporter::ReviewNotesJob::framesToInclude(spec.annotations, options.includeResolved,
+                                                      options.includeNoteText).isEmpty()) {
+            batch->failed.append(tr("%1: nothing to list").arg(name));
+            continue;
+        }
+        if (entry.isMissing() || entry.availability == project::SourceAvailability::Error
+            || !entry.source || spec.sourceA.metadata.effectiveFrameCount() <= 0) {
+            batch->failed.append(tr("%1: the media cannot be read").arg(name));
+            continue;
+        }
+        if (options.combineClips) {
+            const auto label = QStringLiteral("#%1  %2").arg(index + 1, 3, 10, QLatin1Char('0')).arg(name);
+            combined.sources.append({std::move(spec), footageFor(entry), label});
+        } else {
+            NotesPdfBatch::Item item;
+            item.name = name;
+            const auto base = exportBaseName(spec.sourceA) + QStringLiteral("_review_notes");
+            item.sources.append({std::move(spec), footageFor(entry), {}});
+            addPdf(std::move(item), base);
+        }
+    }
+    if (!combined.sources.isEmpty()) {
+        combined.name = tr("Playlist · %n clip(s)", nullptr, int(combined.sources.size()));
+        const auto project = QFileInfo(m_project->filePath()).completeBaseName();
+        const auto base = project.isEmpty() ? QStringLiteral("playlist_review_notes")
+                                            : project + QStringLiteral("_playlist_review_notes");
+        addPdf(std::move(combined), base);
     }
     return batch;
 }
@@ -3852,9 +3890,10 @@ void MainWindow::startNextNotesPdf()
     const NotesPdfBatch::Item& item = m_notesBatch->items.at(index);
     exporter::ReviewNotesOptions options = m_notesBatch->options;
     options.outputPath = item.outputPath;
-    m_notesPdfJob = std::make_unique<exporter::ReviewNotesJob>(item.spec, item.header, options, this);
+    m_notesPdfJob = std::make_unique<exporter::ReviewNotesJob>(item.sources, item.header, options, this);
     if (m_notesPdfProgress) {
-        m_notesPdfProgress->setLabelText(tr("Clip %1 of %2: %3").arg(index + 1).arg(total).arg(item.name));
+        m_notesPdfProgress->setLabelText(options.combineClips ? item.name
+            : tr("Clip %1 of %2: %3").arg(index + 1).arg(total).arg(item.name));
         m_notesPdfProgress->setValue(100 * index / total);
     }
     connect(m_notesPdfJob.get(), &exporter::ReviewNotesJob::progress, this, [this, index, total](int percent) {

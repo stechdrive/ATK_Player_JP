@@ -1,6 +1,7 @@
 #pragma once
 
 #include "export/ReviewNotesPdf.h"
+#include "project/Project.h"
 
 #include <QDialog>
 #include <QUuid>
@@ -15,6 +16,9 @@ class QPushButton;
 
 namespace atk::ui {
 
+class ApplicationSettings;
+class NotesPdfContent;
+
 /// One playlist clip offered for a batch notes export.
 struct BatchNotesClip {
     QUuid id;
@@ -22,10 +26,12 @@ struct BatchNotesClip {
     annotation::SourceAnnotations annotations;
     /// Empty when the clip can be exported; otherwise why not ("missing").
     QString unavailableReason;
+    std::optional<int> leaderFrames;
+    bool hasMarkers = false;
 };
 
 /// Options for "Export Notes PDFs for Playlist": which clips, the folder the
-/// PDFs go to (one per clip), paper size and the same content choices as
+/// PDFs go to (one per clip or a continuous list), paper size and the same content choices as
 /// Export Notes PDF. Clips with nothing to list cannot be chosen.
 class BatchNotesPdfDialog final : public QDialog {
     Q_OBJECT
@@ -36,27 +42,32 @@ public:
 
     /// The chosen clips, in playlist order.
     QVector<QUuid> chosenClips() const;
+    /// Only checked clips. Cancel never touches the project.
+    project::ClipLeaders changedLeaders() const;
     /// Absolute folder, or empty.
     QString folder() const;
-    /// The content and paper choices; `outputPath` is left empty (one per clip).
+    /// The content and paper choices; the batch assigns `outputPath`.
     exporter::ReviewNotesOptions options() const;
     void setOpenFolderWhenDone(bool open);
     bool openFolderWhenDone() const;
+    void setDefaults(const ApplicationSettings& settings);
     void setIncludeNoteText(bool include);
     bool includeNoteText() const;
 
 private:
     void browse();
     void refresh();
+    void editLeaders();
     int framesFor(const BatchNotesClip& clip) const;
 
     QVector<BatchNotesClip> m_clips;
     QListWidget* m_list = nullptr;
+    QComboBox* m_layout = nullptr;
+    QPushButton* m_leader = nullptr;
+    project::ClipLeaders m_leaders;
     QLineEdit* m_folder = nullptr;
     QComboBox* m_paper = nullptr;
-    QCheckBox* m_includeNoteText = nullptr;
-    QCheckBox* m_includeResolved = nullptr;
-    QComboBox* m_tracingPaper = nullptr;
+    NotesPdfContent* m_content = nullptr;
     QCheckBox* m_openWhenDone = nullptr;
     QLabel* m_summary = nullptr;
     QPushButton* m_export = nullptr;

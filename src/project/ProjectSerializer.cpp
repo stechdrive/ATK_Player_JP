@@ -37,6 +37,8 @@ constexpr int kFootageMarkerVersion = 5;
 constexpr int kEdlMarkerVersion = 6;
 // A project with embedded images needs a reader that preserves their pixels.
 constexpr int kImageVersion = 7;
+// Only projects with explicit clip starts need the new reader.
+constexpr int kLeaderVersion = 8;
 /// Ids above this are refused on load, so allocating the next id can never
 /// wrap round to the reserved 0.
 constexpr quint64 kMaxAnnotationId = quint64(1) << 53;
@@ -284,6 +286,7 @@ QJsonArray annotationsJson(const annotation::SourceAnnotations& annotations)
 bool readAnnotationImages(const QJsonValue& value, int version, annotation::AnnotationImages& images)
 {
     if (version < kImageVersion) return value.isUndefined();
+    if (version >= kLeaderVersion && value.isUndefined()) return true;
     const auto data = value.toObject();
     if (data.isEmpty() || data.size() > annotation::AnnotationImages::kMaxImages) return false;
     for (auto it = data.constBegin(); it != data.constEnd(); ++it) {
@@ -430,6 +433,7 @@ static SerializerResult saveWithName(const Project& project, const QString& file
     QJsonArray sources;
     bool hasFootageMarkers = false;
     bool hasEdlMarkers = false;
+    bool hasLeaders = false;
     for (const SourceEntry& entry : project.entries()) {
         if (!entry.source) continue;
         QJsonArray bookmarks;
@@ -440,6 +444,10 @@ static SerializerResult saveWithName(const Project& project, const QString& file
             {QStringLiteral("endFrame"), static_cast<double>(range.endFrame)},
             {QStringLiteral("enabled"), range.enabled}}},
             {QStringLiteral("bookmarks"), bookmarks}};
+        if (entry.leaderFrames) {
+            review.insert(QStringLiteral("leaderFrames"), *entry.leaderFrames);
+            hasLeaders = true;
+        }
         if (!entry.footageMarkers.isEmpty()) {
             QJsonArray markers;
             for (const auto& marker : entry.footageMarkers.items()) {
@@ -494,7 +502,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
     annotation::AnnotationImages images;
     if (!project.collectAnnotationImages(images))
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project contains invalid or oversized annotation images."));
-    const int version = !images.images().isEmpty() ? kImageVersion
+    const int version = hasLeaders ? kLeaderVersion
+        : !images.images().isEmpty() ? kImageVersion
         : hasEdlMarkers        ? kEdlMarkerVersion
         : hasFootageMarkers    ? kFootageMarkerVersion
         : rotated              ? kRotatedShapeVersion
@@ -596,8 +605,8 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
     if (!root.value(QStringLiteral("version")).isDouble())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
-    if (version < kVersion || version > kImageVersion)
-        return SerializerResult::failure(version > kImageVersion
+    if (version < kVersion || version > kLeaderVersion)
+        return SerializerResult::failure(version > kLeaderVersion
             ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
             : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())
@@ -676,6 +685,12 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
             bookmark.note = b.value(QStringLiteral("note")).toString();
             bookmark.colorIndex = b.value(QStringLiteral("colorIndex")).toInt(timeline::Bookmark::kNoColor);
             entry.bookmarks.append(bookmark);
+        }
+        const auto leader = review.value(QStringLiteral("leaderFrames"));
+        if (!leader.isUndefined()) {
+            if (version < kLeaderVersion || leader.toInt(-1) < 0)
+                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has an invalid cut leader."));
+            entry.leaderFrames = leader.toInt();
         }
         if (!readFootageMarkers(review.value(QStringLiteral("footageMarkers")), entry.footageMarkers))
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid footage markers."));

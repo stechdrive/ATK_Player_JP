@@ -9,6 +9,7 @@
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/EdlImportDialog.h"
 #include "ui/FootageMarkerDialog.h"
+#include "ui/SourcesPanel.h"
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
 #include "ui/ViewerWidget.h"
@@ -21,6 +22,7 @@
 #include <QStatusBar>
 #include <QUndoCommand>
 #include <algorithm>
+#include <limits>
 
 namespace atk::ui {
 using commands::CommandId;
@@ -55,6 +57,26 @@ private:
     QUuid m_source;
     std::optional<FootageMarker> m_before;
     std::optional<FootageMarker> m_after;
+};
+
+class ClipLeaderCommand final : public QUndoCommand {
+public:
+    ClipLeaderCommand(project::Project* project, project::ClipLeaders before, project::ClipLeaders after)
+        : m_project(project), m_before(std::move(before)), m_after(std::move(after))
+    {
+        setText(MainWindow::tr("Change first animation frame"));
+    }
+    void undo() override { apply(m_after, m_before); }
+    void redo() override { apply(m_before, m_after); }
+
+private:
+    void apply(const project::ClipLeaders& from, const project::ClipLeaders& to)
+    {
+        if (!m_project || !m_project->replaceClipLeaders(from, to)) setObsolete(true);
+    }
+    QPointer<project::Project> m_project;
+    project::ClipLeaders m_before;
+    project::ClipLeaders m_after;
 };
 
 class ImportEdlCommand final : public QUndoCommand {
@@ -109,8 +131,7 @@ void MainWindow::importEdl(QStringList paths)
         QMessageBox::warning(owner, title, edl.error());
         return;
     }
-    auto options = m_settings->footageOverlay();
-    options.markers = m_project->entries().at(m_project->activeIndex()).footageMarkers;
+    const auto options = footageFor(m_project->entries().at(m_project->activeIndex()));
     const auto& frame = m_playback->currentVideoFrame();
     const auto original = frame.frameIndex;
     auto* dialog = new EdlImportDialog(edl, movie, options, m_settings->edlLeaderFrames(), frame, owner);
@@ -143,6 +164,18 @@ void MainWindow::importEdl(QStringList paths)
 
 void MainWindow::connectFootageMarkers()
 {
+    connect(m_sources, &SourcesPanel::clipLeaderRequested, this,
+            [this](const QSet<QUuid>& ids, std::optional<int> frames) {
+        project::ClipLeaders changes;
+        for (const auto& id : ids) changes.insert(id, frames);
+        setClipLeaders(changes);
+    });
+    connect(m_sources, &SourcesPanel::displayedFrameStartRequested, this, [this](const QUuid& id) {
+        const auto frame = m_viewer->displayedFrameIndex();
+        if (m_project->activeIndex() < 0 || m_project->indexForId(id) != m_project->activeIndex()
+            || frame < 0 || frame > std::numeric_limits<int>::max()) return;
+        setClipLeaders({{id, int(frame)}});
+    });
     connect(m_viewer, &ViewerWidget::footageOffsetRequested, this, [this] { openFootageMarker(false); });
     connect(m_viewerB, &ViewerWidget::footageOffsetRequested, this, [this] { openFootageMarker(true); });
     connect(m_compareComposite, &ComparisonCompositeWidget::footageOffsetRequested,
@@ -173,17 +206,37 @@ void MainWindow::connectFootageMarkers()
     });
 }
 
+void MainWindow::setClipLeaders(const project::ClipLeaders& leaders)
+{
+    project::ClipLeaders before, after;
+    for (const auto& entry : m_project->entries()) {
+        const auto change = leaders.constFind(entry.id);
+        if (change == leaders.cend() || change.value() == entry.leaderFrames) continue;
+        before.insert(entry.id, entry.leaderFrames);
+        after.insert(entry.id, change.value());
+    }
+    if (!after.isEmpty())
+        m_annotations->pushReviewCommand(std::make_unique<ClipLeaderCommand>(
+            m_project.get(), std::move(before), std::move(after)));
+}
+
+FootageOverlay MainWindow::footageFor(const project::SourceEntry& entry) const
+{
+    auto overlay = m_settings->footageOverlay();
+    overlay.markers = entry.footageMarkers;
+    overlay.leaderFrames = entry.leaderFrames;
+    const auto& markers = overlay.markers.items();
+    overlay.reserveBurnIn = std::any_of(markers.cbegin(), markers.cend(),
+                                       [](const auto& m) { return m.imported || m.movedFrom.has_value(); });
+    return overlay;
+}
+
 void MainWindow::refreshFootageCounter()
 {
-    const auto defaults = m_settings->footageOverlay();
     const auto forSource = [&](int index) {
-        auto overlay = defaults;
-        if (index < 0) return overlay;
+        if (index < 0) return m_settings->footageOverlay();
         const auto& entry = m_project->entries().at(index);
-        overlay.markers = entry.footageMarkers;
-        const auto& markers = overlay.markers.items();
-        overlay.reserveBurnIn = std::any_of(markers.cbegin(), markers.cend(),
-                                            [](const auto& m) { return m.imported || m.movedFrom.has_value(); });
+        auto overlay = footageFor(entry);
         // Preview a private copy. Nothing is saved or recorded until Enter.
         if (m_footageDialog && m_footagePreviewSource == entry.id) {
             const auto marker = m_footageDialog->marker();
@@ -228,7 +281,7 @@ void MainWindow::addFootageMarker()
         statusBar()->showMessage(tr("There is already a footage marker here."), 1800);
         return;
     }
-    const auto number = m_settings->footageOverlay().oneBased ? 1 : 0;
+    const auto number = entry.leaderFrames || m_settings->footageOverlay().oneBased ? 1 : 0;
     changeFootageMarker(entry.id, std::nullopt, FootageMarker{frame, number, {}});
 }
 
@@ -246,8 +299,7 @@ void MainWindow::openFootageMarker(bool usePaneB, qint64 frame)
     if (index < 0 || frame < 0 || !rate.isValid()) return;
     const auto& entry = m_project->entries().at(index);
     const auto sourceId = entry.id;
-    auto options = m_settings->footageOverlay();
-    options.markers = entry.footageMarkers;
+    const auto options = footageFor(entry);
     const auto* old = options.markers.at(frame);
     const auto before = old ? std::optional(*old) : std::nullopt;
     if (m_playback->isPlaying()) m_playback->pause();

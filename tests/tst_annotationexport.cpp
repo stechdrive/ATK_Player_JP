@@ -201,7 +201,6 @@ void TestAnnotationExport::referenceImageCreatesNotesPage()
     exporter::ReviewNotesOptions options;
     options.outputPath = dir.filePath(QStringLiteral("images.pdf"));
     options.includeNoteText = false;
-    options.imageWidth = 320;
     exporter::ReviewNotesJob job(spec, {}, options);
     QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
     QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);

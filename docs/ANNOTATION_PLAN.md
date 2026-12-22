@@ -87,12 +87,9 @@ OS-specific code. `ROADMAP.md` still lists "Drawn annotations over frames" under
   (`ExportBurnIns::tracingPaperPercent`, API field `tracingPaper`).
 - **Open when done:** a finished PDF or video opens in the system viewer (a checkbox in both
   dialogs, remembered as `export/openWhenDone`, default on). Tests set `ATK_NO_OPEN_EXPORTS`.
-- **Notes PDF on Windows:** a run of the previous build reported "the PDF did not come out
-  right (it is incomplete)", so the PDF read back from disk had no end marker. The writer
-  now builds the whole PDF in memory, verifies those bytes, and saves them with one atomic
-  `QSaveFile` write. If the normal (searchable) output fails the check, it writes the pages
-  as pictures instead (no fonts in the file), and only errors if that also fails. Why the
-  Windows output was cut short is not known yet; it never reproduced on Linux.
+- **Notes PDF on Windows** now keeps the searchable PDF and separate native
+  pictures throughout the export. Verification precedes the atomic save.
+  A failed check leaves the destination intact and reports an error.
 
 ### Drawing responsiveness, shortcuts and the Draw button (as built)
 
@@ -122,29 +119,27 @@ OS-specific code. `ROADMAP.md` still lists "Drawn annotations over frames" under
   include resolved notes, and a live count of frames to be listed.
 - **Rows:** every frame with drawings, or with notes that pass the resolved filter, in
   frame order, over the whole clip (not the review range) of the annotated source.
-- **Job (`exporter::ReviewNotesJob`, `atk_core`):** on its own thread, decodes each row's
-  frame with its own `ExportRenderer` (drawings burned in, no other burn-ins) and scales the
-  picture to at most 1280 px wide. The finished rows come back to the owner's (GUI) thread,
-  which writes the PDF with `ReviewNotesPdfWriter` (tens of milliseconds): QPdfWriter's
-  font layout and embedding are only dependable there. This followed a Windows report of
-  a PDF that would not open; it did not reproduce on Linux (strict `pypdf` and poppler
-  checks under concurrent GUI text painting). The file is written to `<path>.partial`,
-  checked by `ReviewNotesPdfWriter::verify` (header, `%%EOF`, and every cross-reference
-  entry pointing at its object), and only then renamed over the destination; a failed
-  check reports an error and saves nothing. Note text no longer adds symbol glyphs (✓)
-  that would pull in a fallback font.
-  Progress, completion (path and page count), cancel and failure come back as queued
-  signals. `MainWindow` cancels and joins it before a project change or close.
-- **Layout (`ReviewNotesPdfWriter`, points):** "REVIEW NOTES" title with the generation
-  date, project name, a dark bar with the clip name and "Notes by <authors>"; then one row
-  per frame: picture on the left (45% of the width), FRAME / TIMECODE / OPEN or RESOLVED
-  on the right, then "Author: note" wrapped. Rows never split across pages
-  (`paginate`); the footer has the app version, "Page N of M" and the project name. Text is
-  real text, so the PDF is searchable. Fonts are sized and measured against the PDF device
-  (144 dpi) so wrapping matches what is drawn.
-- **Tests:** `tst_reviewnotespdf` (pagination, row selection, page counts, job output and
-  cancel) and `tst_annotationworkflow::notesPanelExportsAReviewNotesPdf` (panel button →
-  dialog → PDF on disk).
+- **Playlist export** offers individual PDFs or one continuous document in
+  playlist order. The combined layout labels each row with the clip's name
+  and playlist position. The same source frame number on different clips
+  produces independent rows.
+- **Job** snapshots each clip, annotations, frame rate and counter settings.
+  A worker owns one decoder at a time. It uses `ExportRenderer` at native
+  resolution and paints the optional footage counter after the drawings.
+  The owner thread lays out text and embeds one lossless image per row
+  before requesting the next picture. `QPdfWriter` writes to a local
+  temporary file. The worker verifies the header, trailer and cross-reference
+  offsets, then copies the verified bytes via `QSaveFile`. Shutdown cancels
+  the job and joins the worker before releasing the file.
+- **Layout** uses PDF points and measures text on the PDF device at 144 dpi.
+  Captions use either FRAME / TIMECODE or the clip's footage counter with
+  optional source TC. Text notes and drawn labels remain selectable when
+  included. Images retain their pixel dimensions. Ordinary rows stay together.
+  Oversized notes continue with their caption and a single embedded picture.
+- **Tests** cover pagination, filtering, native image dimensions, selectable
+  text resources, cancellation, failed reads and overwrite handling in
+  `tst_reviewnotespdf`. `tst_annotationworkflow` exercises both dialogs and
+  the project edits associated with batch export.
 
 ### Notes panel (Phase D, as built)
 

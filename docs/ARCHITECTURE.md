@@ -547,6 +547,15 @@ The clipboard is read on the GUI thread. A window-owned worker converts the
 pixels and strips metadata. A changed frame, tool, clipboard or project
 invalidates a pending paste before it can modify the annotations.
 
+An explicit `review.leaderFrames` requires v8. Its nonnegative integer is
+the zero-based source index for animation frame 001. An absent key inherits
+the application counter settings. Zero starts at 001 on the first frame.
+An active manual or EDL marker supplies its own count, overlap or silence.
+The shared `review::FootageOverlay` supplies both the viewer and the notes
+PDF. Review positions, playback ranges and source timecodes stay unchanged.
+Playlist edits use source IDs and validate the whole change before undo or redo.
+In v8 the image inventory is optional when there are no embedded pictures.
+
 Source availability is explicit runtime state: `Unknown`, `Probing`, `Ready`,
 `Missing`, or `Error`. These states and probed metadata are derived from the
 filesystem/media and are deliberately neither serialized nor project-dirtying,

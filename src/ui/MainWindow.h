@@ -12,6 +12,7 @@
 #include "timeline/PlaybackRange.h"
 #include "timeline/FootageMarkers.h"
 #include "ui/ArrangePlaylistDialog.h"
+#include "ui/FootageOverlay.h"
 #include "ui/ViewerTransform.h"
 
 #include <QMainWindow>
@@ -48,7 +49,7 @@ namespace atk::api { struct ApiResponse; }
 namespace atk::playback { class CompareSession; class CompareVideoLane; enum class CompareLayout; enum class CompareAudioMode; }
 namespace atk::project { class Project; struct ProjectDocument; struct SourceEntry; }
 namespace atk::media { class PlaylistProbeWorker; class ThumbnailWorker; }
-namespace atk::exporter { class ExportJob; class ReviewNotesJob; struct ReviewNotesOptions; struct ReviewNotesDocument; }
+namespace atk::exporter { class ExportJob; class ReviewNotesJob; struct ReviewNotesOptions; struct ReviewNotesDocument; struct ReviewNotesSource; }
 namespace atk::timeline { class TimelineModel; }
 namespace atk::review { class ReviewLibrary; struct FoundClip; struct RenameDecision; }
 
@@ -206,9 +207,9 @@ public:
     /// Opens a finished PDF or video in the system viewer once the file is
     /// free (a sync app such as Google Drive may hold it for a moment).
     void openExportedFile(const QString& path);
-    /// Export Notes PDFs for Playlist without the dialog: one PDF per clip in
-    /// `clips` (playlist ids), named after the clip, into `folder`, one after
-    /// another. An existing PDF is replaced, or with `replaceExisting` off the
+    /// Export notes in playlist order without the dialog. One PDF per chosen
+    /// clip or one continuous PDF when combineClips is set. An existing PDF
+    /// is replaced, or with `replaceExisting` off the
     /// new one is saved as "name (2).pdf". False when nothing could start.
     bool exportNotesPdfs(const QVector<QUuid>& clips, const QString& folder,
                          const exporter::ReviewNotesOptions& options, bool replaceExisting,
@@ -243,6 +244,8 @@ private:
     void updateWindowTitle();
     void activateBookmark(quint64 id);
     void refreshFootageCounter();
+    FootageOverlay footageFor(const project::SourceEntry& entry) const;
+    void setClipLeaders(const project::ClipLeaders& leaders);
     void addFootageMarker();
     void openFootageMarker(bool usePaneB, qint64 frame = -1);
     void changeFootageMarker(const QUuid& sourceId, const std::optional<timeline::FootageMarker>& before,
@@ -332,7 +335,8 @@ private:
     void exportReviewNotes();
     void exportReviewNotesBatch();
     exporter::ExportSpec notesPdfSpec(const project::SourceEntry& entry) const;
-    exporter::ReviewNotesDocument notesPdfHeader(const exporter::ExportSpec& spec, bool includeResolved) const;
+    exporter::ReviewNotesDocument notesPdfHeader(const QVector<exporter::ReviewNotesSource>& sources,
+                                                 const exporter::ReviewNotesOptions& options) const;
     /// Every clip's spec, header and file name, decided before anything is
     /// written. With `replaceExisting` off, names already in `folder` are
     /// numbered on; repeated clips are numbered either way.

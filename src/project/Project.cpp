@@ -144,7 +144,7 @@ QVector<Project::ReviewContent> Project::reviewContent() const
     for (const SourceEntry& entry : m_entries)
         content.append({entry.source ? entry.source->filePath() : entry.storedPath, entry.bookmarks,
                         entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category,
-                        entry.source ? entry.source->imageOptions().sequenceReference : -1});
+                        entry.source ? entry.source->imageOptions().sequenceReference : -1, entry.leaderFrames});
     return content;
 }
 
@@ -160,7 +160,7 @@ bool Project::needsSavePrompt() const
     if (now.size() > 1) return true; // a playlist
     return std::any_of(now.cbegin(), now.cend(), [](const ReviewContent& entry) {
         return !entry.bookmarks.isEmpty() || !entry.footageMarkers.isEmpty()
-            || !entry.annotations.isEmpty() || entry.frameOffset != 0;
+            || !entry.annotations.isEmpty() || entry.frameOffset != 0 || entry.leaderFrames.has_value();
     });
 }
 
@@ -335,6 +335,28 @@ bool Project::replaceFootageMarkers(const QUuid& id, const timeline::FootageMark
     m_entries[index].footageMarkers = after;
     setModified(true);
     emit footageMarkersChanged(id);
+    return true;
+}
+
+bool Project::replaceClipLeaders(const ClipLeaders& before, const ClipLeaders& after)
+{
+    if (before.size() != after.size() || before == after) return false;
+    // Validate the entire edit before mutating any clip, including on undo.
+    qsizetype found = 0;
+    for (const auto& entry : std::as_const(m_entries)) {
+        const auto change = after.constFind(entry.id);
+        if (change == after.cend()) continue;
+        if (!before.contains(entry.id) || before.value(entry.id) != entry.leaderFrames
+            || change.value().value_or(0) < 0) return false;
+        ++found;
+    }
+    if (found != after.size()) return false;
+    for (auto& entry : m_entries) {
+        const auto change = after.constFind(entry.id);
+        if (change != after.cend()) entry.leaderFrames = change.value();
+    }
+    setModified(true);
+    emit entriesChanged();
     return true;
 }
 

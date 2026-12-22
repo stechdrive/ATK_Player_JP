@@ -20,7 +20,6 @@ set(ATK_UI_SOURCES
     ExportUi.cpp
     EdlImportDialog.cpp
     FootageMarkerDialog.cpp
-    FootageOverlay.cpp
     FrameFieldStyle.cpp
     FrameNumberInput.cpp
     IconProvider.cpp
@@ -40,6 +39,8 @@ set(ATK_UI_SOURCES
     ReviewLibraryPage.cpp
     ReviewNotesDialog.cpp
     BatchNotesPdfDialog.cpp
+    ClipLeaderMenu.cpp
+    NotesPdfContent.cpp
     PreferencesDialog.cpp
     Resources.cpp
     SourcesPanel.cpp
@@ -88,6 +89,8 @@ set(ATK_UI_HEADERS
     ReviewLibraryPage.h
     ReviewNotesDialog.h
     BatchNotesPdfDialog.h
+    ClipLeaderMenu.h
+    NotesPdfContent.h
     PreferencesDialog.h
     Resources.h
     SourcesPanel.h

@@ -71,6 +71,7 @@ set(ATK_CORE_SOURCES
     review/BatchRename.cpp
     review/CompoundFile.cpp
     review/FolderScanner.cpp
+    review/FootageOverlay.cpp
     review/PlaylistImport.cpp
     review/ReviewLibrary.cpp
     review/Roster.cpp
@@ -155,6 +156,7 @@ set(ATK_CORE_HEADERS
     review/BatchRename.h
     review/CompoundFile.h
     review/FolderScanner.h
+    review/FootageOverlay.h
     review/PlaylistImport.h
     review/ReviewLibrary.h
     review/Roster.h

@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QUuid>
 #include <QWidget>
+#include <optional>
 
 class QComboBox;
 class QListWidget;
@@ -79,6 +80,8 @@ signals:
     void relinkRequested(int playlistIndex);
     /// Change the playback rate of an image sequence or still.
     void frameRateRequested(int playlistIndex);
+    void clipLeaderRequested(const QSet<QUuid>& ids, std::optional<int> frames);
+    void displayedFrameStartRequested(const QUuid& id);
     /// A readable clip needs a thumbnail. Asked once per clip and file path.
     void thumbnailWanted(const QUuid& sourceId);
 

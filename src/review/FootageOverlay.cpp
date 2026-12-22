@@ -1,4 +1,4 @@
-#include "ui/FootageOverlay.h"
+#include "review/FootageOverlay.h"
 
 #include "timeline/Timecode.h"
 #include <QFont>
@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <limits>
 
-namespace atk::ui {
+namespace atk::review {
 
 namespace {
 
@@ -23,11 +23,17 @@ qint64 countAt(qint64 index, const timeline::FootageMarker* marker, qint64 initi
 
 } // namespace
 
+bool FootageOverlay::inLeader(qint64 index) const
+{
+    return leaderFrames && index >= 0 && index < *leaderFrames && !markers.active(index);
+}
+
 qint64 FootageOverlay::numberAt(qint64 index) const
 {
     const auto* marker = markers.active(index);
-    if (marker && marker->silent) return oneBased ? 1 : 0;
-    return countAt(index, marker, qint64(offset) + (oneBased ? 1 : 0));
+    if ((marker && marker->silent) || inLeader(index)) return leaderFrames || oneBased ? 1 : 0;
+    const qint64 initial = leaderFrames ? 1LL - *leaderFrames : qint64(offset) + (oneBased ? 1 : 0);
+    return countAt(index, marker, initial);
 }
 
 QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontMetricsF* metrics,
@@ -35,7 +41,7 @@ QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontM
 {
     if (index < 0 || !rate.isValid()) return {};
     const auto* marker = markers.active(index);
-    if (marker && marker->silent) return {};
+    if ((marker && marker->silent) || inLeader(index)) return {};
     const auto line = [&](const QString& label, qint64 value) {
         const auto count = timeline::timecode::footageCount(value, rate);
         if (label.isEmpty() || count.isEmpty()) return count;
@@ -45,8 +51,7 @@ QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontM
         if (room < metrics->horizontalAdvance(QStringLiteral("…"))) return count;
         return metrics->elidedText(label, Qt::ElideMiddle, room) + suffix;
     };
-    const auto current = line(marker ? marker->label : QString(),
-                              countAt(index, marker, qint64(offset) + (oneBased ? 1 : 0)));
+    const auto current = line(marker ? marker->label : QString(), numberAt(index));
     if (!marker || !marker->outgoing || index - marker->frame >= marker->outgoing->frames) return current;
     return line(marker->outgoing->label, marker->outgoing->number + (index - marker->frame))
         + QLatin1Char('\n') + current;
@@ -55,7 +60,7 @@ QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontM
 QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 index, media::FrameRate rate) const
 {
     if (!visible || index < 0 || !rate.isValid()) return {};
-    const QRectF area = image.intersected(painter.viewport()).adjusted(10, 10, -10, -10);
+    const QRectF area = image.intersected(painter.window()).adjusted(10, 10, -10, -10);
     if (area.width() < 40 || area.height() < 16) return {};
 
     QFont font;
@@ -90,4 +95,4 @@ QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 inde
     return QRectF(origin, scaled);
 }
 
-} // namespace atk::ui
+} // namespace atk::review
