@@ -26,7 +26,8 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
 {
     ensureResourcesInitialized();
     setObjectName(QStringLiteral("WelcomeDialog"));
-    setWindowTitle(tr("Welcome to %1").arg(QString::fromLatin1(version::kDisplayName)));
+    const auto name = QString::fromLatin1(version::kDisplayName);
+    setWindowTitle(tr("Welcome to %1").arg(name));
     setModal(true);
 
     auto* layout = new QVBoxLayout(this);
@@ -45,25 +46,17 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
     logo->setPixmap(scaled);
     header->addWidget(logo);
 
-    auto* titleBlock = new QVBoxLayout();
-    titleBlock->setSpacing(4);
-    auto* title = new QLabel(QString::fromLatin1(version::kDisplayName), this);
+    auto* title = new QLabel(name, this);
     title->setStyleSheet(QStringLiteral("font-size: 20pt; font-weight: 600;"));
-    auto* subtitle = new QLabel(tr("Unofficial Japanese edition"), this);
-    subtitle->setStyleSheet(QStringLiteral("color: %1; font-size: 11pt;")
-                                .arg(theme::accent().name()));
-    titleBlock->addWidget(title);
-    titleBlock->addWidget(subtitle);
-    header->addLayout(titleBlock, 1);
+    header->addWidget(title, 1);
     auto* versionLabel = new QLabel(QString::fromLatin1(version::kString), this);
     versionLabel->setStyleSheet(QStringLiteral("color: %1;").arg(theme::textSecondary().name()));
     header->addWidget(versionLabel, 0, Qt::AlignTop);
     layout->addLayout(header);
 
-    auto* message = new QLabel(tr("Open a clip to check the picture and sound one frame at a time."), this);
+    auto* message = new QLabel(tr("%1 is a video player for reviewing footage in animation production.").arg(name), this);
     message->setObjectName(QStringLiteral("WelcomeMessage"));
     message->setTextFormat(Qt::PlainText);
-    message->setWordWrap(true);
     message->setMinimumWidth(430);
     layout->addWidget(message);
 

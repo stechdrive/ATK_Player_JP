@@ -5502,12 +5502,8 @@ Shift+drag across the timeline to select several markers and move them together.
             <translation>%1 へようこそ</translation>
         </message>
         <message>
-            <source>Unofficial Japanese edition</source>
-            <translation>非公式の日本語改修版</translation>
-        </message>
-        <message>
-            <source>Open a clip to check the picture and sound one frame at a time.</source>
-            <translation>動画を開いて、絵と音を1コマずつ確認できます。</translation>
+            <source>%1 is a video player for reviewing footage in animation production.</source>
+            <translation>%1は、アニメーション制作における映像チェックのための動画プレイヤーです。</translation>
         </message>
         <message>
             <source>Open media</source>

@@ -160,6 +160,11 @@ void TestReviewUi::startupUsesJapanese()
     auto* welcome = window.findChild<ui::WelcomeDialog*>();
     QVERIFY(window.windowTitle().endsWith(QStringLiteral("ATK Player JP")));
     QCOMPARE(welcome->windowTitle(), QStringLiteral("ATK Player JP へようこそ"));
+    const auto* message = welcome->findChild<QLabel*>(QStringLiteral("WelcomeMessage"));
+    QVERIFY(message && message->isVisible());
+    QCOMPARE(message->text(), QStringLiteral("ATK Player JPは、アニメーション制作における映像チェックのための動画プレイヤーです。"));
+    for (const auto* label : welcome->findChildren<QLabel*>())
+        QVERIFY(!label->text().contains(QStringLiteral("非公式")));
     capture(*welcome, QStringLiteral("welcome"));
     auto* licenses = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeLicenses"));
     QVERIFY(licenses && licenses->text() == QStringLiteral("ライセンス"));
