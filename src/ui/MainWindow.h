@@ -79,6 +79,7 @@ class TransportControls;
 class ViewerWidget;
 class VideoFullscreenWindow;
 class UserGuideWindow;
+class UpdateNotifier;
 
 /// The application window.
 ///
@@ -103,6 +104,7 @@ private:
     void buildWidgets();
     void buildMenus();
     void connectSignals();
+    void refreshUpdateNotice();
 
     /// Single entry point for every command in the application.
     void onCommand(commands::CommandId id, bool checked);
@@ -166,7 +168,7 @@ public:
     /// Shows the welcome dialog once per installed version. Called by main()
     /// after the window is up; tests construct the window without it.
     void showWelcomeIfFirstRun();
-    void showWelcome();
+    void showWelcome(bool startup = false);
     bool isVideoFullScreen() const;
     /// Mirrors every viewer (single, A/B panes and composite) at paint time.
     /// Session-only presentation state: reset when a source opens, never
@@ -223,6 +225,7 @@ public:
 
 protected:
     void closeEvent(QCloseEvent* event) override;
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     /// Dropping supported local media files onto the window adds them to the
     /// playlist, exactly like Add to Playlist; nothing is replaced or prompted.
@@ -411,6 +414,7 @@ private:
 
 
     std::unique_ptr<ApplicationSettings> m_settings;
+    std::unique_ptr<UpdateNotifier> m_updates;
 
     // Session models. Declared before the widgets that observe them so
     // destruction runs in the safe order.

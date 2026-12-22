@@ -614,6 +614,14 @@
             <source>Copy for Retake Sheet...</source>
             <translation>リテイク表用にコピー…</translation>
         </message>
+        <message>
+            <source>Check for Updates on GitHub...</source>
+            <translation>GitHubでアップデートを確認…</translation>
+        </message>
+        <message>
+            <source>Open GitHub Releases ↗</source>
+            <translation>GitHubの配布ページを開く ↗</translation>
+        </message>
     </context>
     <context>
         <name>CompareAudioWorker</name>
@@ -4700,6 +4708,33 @@ Write one below…</source>
             <source> px at 1920 × 1080</source>
             <translation> px（1920×1080基準）</translation>
         </message>
+        <message>
+            <source>Updates</source>
+            <translation>アップデート</translation>
+        </message>
+        <message>
+            <source>Check GitHub for updates at startup every 7 days</source>
+            <translation>起動時にGitHubで新しい版を確認する（7日ごと）</translation>
+        </message>
+        <message>
+            <source>Only release information is requested from api.github.com. No media, file names or project data are sent. Download updates yourself in your browser.</source>
+            <translation>api.github.com から公開情報を取得します。ダウンロードは手動です。
+素材、ファイル名、プロジェクト情報は送信しません。</translation>
+        </message>
+        <message>
+            <source>Check now</source>
+            <translation>今すぐ確認</translation>
+        </message>
+        <message>
+            <source>Current version: %1
+Last check attempted: %2</source>
+            <translation>現在のバージョン　%1
+前回の確認日時　　%2</translation>
+        </message>
+        <message>
+            <source>Never</source>
+            <translation>未確認</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::ReviewHeaderBar</name>
@@ -5511,6 +5546,15 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Licenses</source>
             <translation>ライセンス</translation>
+        </message>
+        <message>
+            <source>Notify me of new versions (check GitHub every 7 days)</source>
+            <translation>新しい版が出たら知らせる（7日ごとにGitHubで確認）</translation>
+        </message>
+        <message>
+            <source>At startup, check release information only. No media, file names or project data are sent. Downloads are manual. Change this in Preferences → General.</source>
+            <translation>起動時に公開情報を確認します。素材・ファイル名・作業内容は送りません。
+ダウンロードは手動です。［環境設定］→［一般］で変更できます。</translation>
         </message>
     </context>
     <context>
@@ -6369,6 +6413,77 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source> · Changing the selection rebuilds the affected notes. Restore the same selection to recover edits.</source>
             <translation>・対象を変えたカットはR内容を組み直します。同じ対象に戻すと手直しを復元できます。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::UpdateNotifier</name>
+        <message>
+            <source>● Update available: %1</source>
+            <translation>● 新しい版があります　%1</translation>
+        </message>
+        <message>
+            <source>Updates</source>
+            <translation>アップデート</translation>
+        </message>
+        <message>
+            <source>Could not open the browser.
+%1</source>
+            <translation>ブラウザーを開けませんでした。
+%1</translation>
+        </message>
+        <message>
+            <source>ATK Player JP updates</source>
+            <translation>ATK Player JP のアップデート</translation>
+        </message>
+        <message>
+            <source>Checking GitHub for updates…</source>
+            <translation>GitHubで新しい版を確認しています…</translation>
+        </message>
+        <message>
+            <source>Current version: %1</source>
+            <translation>現在のバージョン　%1</translation>
+        </message>
+        <message>
+            <source>Only release information is requested from api.github.com.</source>
+            <translation>api.github.com から公開情報だけを取得します。</translation>
+        </message>
+        <message>
+            <source>Open GitHub Releases ↗</source>
+            <translation>GitHubの配布ページを開く ↗</translation>
+        </message>
+        <message>
+            <source>Skip this version</source>
+            <translation>このバージョンをスキップ</translation>
+        </message>
+        <message>
+            <source>Could not check for updates</source>
+            <translation>アップデートを確認できませんでした</translation>
+        </message>
+        <message>
+            <source>Try again later or open the release page in your browser.</source>
+            <translation>しばらくしてからもう一度確認するか、ブラウザーで配布ページを開いてください。</translation>
+        </message>
+        <message>
+            <source>A new version is available</source>
+            <translation>新しいバージョンが公開されています</translation>
+        </message>
+        <message>
+            <source>No newer version found</source>
+            <translation>新しいバージョンはありません</translation>
+        </message>
+        <message>
+            <source>Current version: %1
+Latest release: %2</source>
+            <translation>現在のバージョン　%1
+公開中の最新版　　%2</translation>
+        </message>
+        <message>
+            <source>Use your browser to review the release and download the ZIP. The player will not download or install it.</source>
+            <translation>配布ページでバージョンを確認し、ZIPをダウンロードしてください。自動でダウンロードやインストールは行いません。</translation>
+        </message>
+        <message>
+            <source>Later</source>
+            <translation>後で</translation>
         </message>
     </context>
 </TS>

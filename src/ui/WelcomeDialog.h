@@ -2,6 +2,8 @@
 
 #include <QDialog>
 
+class QCheckBox;
+
 namespace atk::ui {
 
 class CommandRegistry;
@@ -11,7 +13,11 @@ class WelcomeDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    explicit WelcomeDialog(const CommandRegistry& registry, QWidget* parent = nullptr);
+    WelcomeDialog(const CommandRegistry& registry, bool offerUpdateChecks, QWidget* parent = nullptr);
+    bool updateChecksSelected() const;
+
+private:
+    QCheckBox* m_updates = nullptr;
 };
 
 /// Shared by the welcome screen and Help. All notices are embedded locally.

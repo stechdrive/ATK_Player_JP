@@ -57,6 +57,7 @@ set(ATK_FFMPEG_TEST_SOURCES
 
 set(ATK_UI_TEST_SOURCES
     tst_settings.cpp
+    tst_updates.cpp
     tst_reviewui.cpp
     tst_edl.cpp
     tst_footagemarkers.cpp

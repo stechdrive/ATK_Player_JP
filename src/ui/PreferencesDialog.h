@@ -44,6 +44,8 @@ public:
     bool bookmarkSnapEnabled() const;
     bool reopenLastProject() const;
     bool showLibraryAtStartup() const;
+    bool updateChecksEnabled() const;
+    void setLastUpdateAttempt(const QDateTime& time);
     bool apiEnabled() const;
     int apiPort() const;
     int stillImageHoldFrames() const;
@@ -56,6 +58,9 @@ public:
     static QString conflictingCommand(const QHash<QString, QString>& shortcuts,
                                       const QString& commandKey,
                                       const QKeySequence& sequence);
+
+signals:
+    void checkForUpdatesRequested();
 
 private:
     void populateShortcutTable();
@@ -81,6 +86,8 @@ private:
     QCheckBox* m_restoreLayout = nullptr;
     QCheckBox* m_reopenLast = nullptr;
     QCheckBox* m_showLibrary = nullptr;
+    QCheckBox* m_updateChecks = nullptr;
+    QLabel* m_updateStatus = nullptr;
     QCheckBox* m_audioScrub = nullptr;
     QCheckBox* m_frameStepAudio = nullptr;
     QCheckBox* m_bookmarkSnap = nullptr;

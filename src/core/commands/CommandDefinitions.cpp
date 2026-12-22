@@ -153,6 +153,8 @@ constexpr std::array kCommands{
     // Help
     CommandDefinition{ CommandId::UserGuide,          "help.userGuide",        QT_TRANSLATE_NOOP("Command", "User Guide (Japanese)"), C::Help,     "F1",           false },
     CommandDefinition{ CommandId::ShowWelcome,        "help.welcome",          QT_TRANSLATE_NOOP("Command", "Welcome to ATK Player JP"), C::Help,    nullptr,        false },
+    CommandDefinition{ CommandId::CheckForUpdates,    "help.checkUpdates",     QT_TRANSLATE_NOOP("Command", "Check for Updates on GitHub..."), C::Help, nullptr, false },
+    CommandDefinition{ CommandId::OpenReleases,       "help.openReleases",     QT_TRANSLATE_NOOP("Command", "Open GitHub Releases ↗"), C::Help, nullptr, false },
     CommandDefinition{ CommandId::About,              "help.about",            QT_TRANSLATE_NOOP("Command", "About ATK Player JP"),     C::Help,     nullptr,        false },
 };
 

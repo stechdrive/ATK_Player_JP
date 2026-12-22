@@ -7,6 +7,7 @@
 #include "ui/FootageOverlay.h"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QHash>
 #include <QString>
 #include <QStringList>
@@ -93,6 +94,11 @@ public:
     /// Version string the welcome dialog was last shown for. Empty until the
     /// first launch after installation has shown it.
     QString welcomeShownVersion() const;
+    bool hasUpdateChoice() const;
+    bool automaticUpdatesEnabled() const;
+    QDateTime lastUpdateAttempt() const;
+    QString skippedUpdate() const;
+    bool updateCheckDue(const QDateTime& now) const;
     /// The drawing tool, colour, size and options last used. Invalid or
     /// missing values fall back to the defaults field by field.
     annotation::AnnotationToolSettings annotationTool() const;
@@ -140,6 +146,9 @@ public:
     void setStillImageHoldFrames(int value);
     void setImageSequenceFrameRate(const media::FrameRate& rate);
     void setWelcomeShownVersion(const QString& version);
+    void setAutomaticUpdatesEnabled(bool enabled);
+    void setLastUpdateAttempt(const QDateTime& time);
+    void setSkippedUpdate(const QString& version);
     void setAnnotationTool(const annotation::AnnotationToolSettings& settings);
     void setReviewerName(const QString& name);
     void setTracingPaper(int percent);

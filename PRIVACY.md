@@ -1,6 +1,8 @@
 # ATK Player Privacy Policy
 
-> **ATK Player JP** — The privacy policy and contact information below apply to the [original ATK Player project](https://github.com/dshepstone/ATK_Player/blob/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af/PRIVACY.md). The [unofficial Japanese edition](README.md) is maintained separately by stechdrive.
+> **ATK Player JP** — The privacy policy and contact information below apply to the [original ATK Player project](https://github.com/dshepstone/ATK_Player/blob/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af/PRIVACY.md). The [Japanese edition](README.md) is maintained separately by stechdrive.
+>
+> JP update checks are optional and off by default. Manual checks and opt-in startup checks (at most once every seven days) request public release metadata over HTTPS from `api.github.com`. The player identifies itself by application name and compares versions locally. It sends no media, paths, project data, usage history or unique device identifiers. [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) may record the IP address and request time. Opening the release page launches your browser. Downloads and installation are manual.
 
 **Last Updated:** September 4, 2026
 

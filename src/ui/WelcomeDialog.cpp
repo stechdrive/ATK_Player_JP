@@ -7,6 +7,7 @@
 #include "ui/commands/CommandRegistry.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFile>
@@ -20,7 +21,7 @@
 
 namespace atk::ui {
 
-WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
+WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateChecks, QWidget* parent)
     : QDialog(parent)
 {
     ensureResourcesInitialized();
@@ -30,7 +31,7 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(28, 24, 28, 20);
-    layout->setSpacing(18);
+    layout->setSpacing(offerUpdateChecks ? 12 : 18);
 
     auto* header = new QHBoxLayout();
     header->setSpacing(18);
@@ -104,6 +105,25 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
     shortcuts->setColumnStretch(1, 1);
     layout->addLayout(shortcuts);
 
+    if (offerUpdateChecks) {
+        auto* choice = new QVBoxLayout;
+        choice->setSpacing(4);
+        m_updates = new QCheckBox(tr("Notify me of new versions (check GitHub every 7 days)"), this);
+        m_updates->setObjectName(QStringLiteral("WelcomeUpdateChecks"));
+        m_updates->setStyleSheet(QStringLiteral(
+            "QCheckBox::indicator:unchecked { border: 1px solid %1; border-radius: 2px; }"
+            "QCheckBox::indicator:unchecked:hover { border-color: %2; }")
+            .arg(theme::textSecondary().name(), theme::accent().name()));
+        choice->addWidget(m_updates);
+        auto* detail = new QLabel(tr("At startup, check release information only. No media, file names or project data "
+                                     "are sent. Downloads are manual. Change this in Preferences → General."), this);
+        detail->setWordWrap(true);
+        detail->setIndent(22);
+        detail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::textSecondary().name()));
+        choice->addWidget(detail);
+        layout->addLayout(choice);
+    }
+
     auto* credits = new QLabel(tr("Original ATK Player © 2026 David Shepstone  ·  MIT\n"
                                   "JP modifications © 2026 stechdrive  ·  MIT"), this);
     credits->setObjectName(QStringLiteral("WelcomeCredits"));
@@ -134,6 +154,11 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, QWidget* parent)
     buttons->addStretch();
     buttons->addWidget(start);
     layout->addLayout(buttons);
+}
+
+bool WelcomeDialog::updateChecksSelected() const
+{
+    return m_updates && m_updates->isChecked();
 }
 
 void AboutDialog::showFor(QWidget* parent)

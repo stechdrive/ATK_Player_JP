@@ -63,6 +63,7 @@ set(ATK_UI_SOURCES
     ViewerWidget.cpp
     VideoFullscreenWindow.cpp
     UserGuideWindow.cpp
+    UpdateNotifier.cpp
     WelcomeDialog.cpp
     commands/CommandRegistry.cpp
     atk_resources.qrc
@@ -113,6 +114,7 @@ set(ATK_UI_HEADERS
     ViewerWidget.h
     VideoFullscreenWindow.h
     UserGuideWindow.h
+    UpdateNotifier.h
     WelcomeDialog.h
     commands/CommandRegistry.h
 )

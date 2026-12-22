@@ -36,6 +36,9 @@ constexpr auto kStillHoldFrames = "media/stillImageHoldFrames";
 constexpr auto kSequenceFrameRate = "media/imageSequenceFrameRate";
 constexpr auto kShortcutGroup = "shortcuts";
 constexpr auto kWelcomeShownVersion = "ui/jpWelcomeShownVersion";
+constexpr auto kUpdateChecks = "updates/checkOnStartup";
+constexpr auto kUpdateAttempt = "updates/lastAttemptUtc";
+constexpr auto kSkippedUpdate = "updates/skippedVersion";
 constexpr auto kDrawTool = "draw/tool";
 constexpr auto kDrawColor = "draw/color";
 constexpr auto kDrawSize = "draw/sizePixels";
@@ -239,6 +242,28 @@ media::FrameRate ApplicationSettings::imageSequenceFrameRate() const
 }
 
 QString ApplicationSettings::welcomeShownVersion() const { return m_settings->value(QString::fromLatin1(kWelcomeShownVersion)).toString(); }
+bool ApplicationSettings::hasUpdateChoice() const { return m_settings->contains(QString::fromLatin1(kUpdateChecks)); }
+bool ApplicationSettings::automaticUpdatesEnabled() const { return readBool(kUpdateChecks, false); }
+void ApplicationSettings::setAutomaticUpdatesEnabled(bool enabled) { m_settings->setValue(QString::fromLatin1(kUpdateChecks), enabled); }
+QString ApplicationSettings::skippedUpdate() const { return m_settings->value(QString::fromLatin1(kSkippedUpdate)).toString(); }
+void ApplicationSettings::setSkippedUpdate(const QString& version) { m_settings->setValue(QString::fromLatin1(kSkippedUpdate), version); }
+
+QDateTime ApplicationSettings::lastUpdateAttempt() const
+{
+    return QDateTime::fromString(m_settings->value(QString::fromLatin1(kUpdateAttempt)).toString(), Qt::ISODateWithMs);
+}
+
+void ApplicationSettings::setLastUpdateAttempt(const QDateTime& time)
+{
+    m_settings->setValue(QString::fromLatin1(kUpdateAttempt), time.toUTC().toString(Qt::ISODateWithMs));
+}
+
+bool ApplicationSettings::updateCheckDue(const QDateTime& now) const
+{
+    if (!automaticUpdatesEnabled()) return false;
+    const auto last = lastUpdateAttempt();
+    return !last.isValid() || last > now || last.toUTC().addDays(7) <= now;
+}
 void ApplicationSettings::setWelcomeShownVersion(const QString& version) { m_settings->setValue(QString::fromLatin1(kWelcomeShownVersion), version); }
 
 double ApplicationSettings::volume() const

@@ -48,6 +48,18 @@ JP 版にはデジタル署名がないため、初回起動時に [Microsoft De
 - [日本語操作マニュアル（HTML）](docs/USER_GUIDE_JA.html) はダウンロードしてブラウザーでも読めます。
 - [ポータブル版の使い方](packaging/windows/portable-ja.txt)
 
+## アップデートのお知らせと通信について
+
+**自動確認は初期設定でオフです。** インターネットに接続せずに再生やレビューができます。初回の「ようこそ」で希望する方だけチェックを入れてください。後から **［環境設定］→［一般］** で変更できます。
+
+- オンにすると、初回の選択を確定したときと、前回の確認から7日以上経過した最初の起動時に、GitHubでJP版の公開情報を確認します。接続できなかった場合も起動のたびには再試行しません。
+- オフのときは **［ヘルプ］→［GitHubでアップデートを確認］** または環境設定の **［今すぐ確認］** を押した場合にだけ更新確認の通信を行います。手動確認で自動確認がオンになることはありません。
+- 新版があればメニューバーにお知らせが出ます。選択すると版を比較でき、［このバージョンをスキップ］でその版の自動通知を止められます。
+
+更新確認の接続先は GitHub 公式 API の `api.github.com/repos/stechdrive/ATK_Player_JP/releases/latest`（HTTPS）です。共通のアプリ名を付けて公開情報を取得し、版の比較はPC内で行います。動画・音声・画像、ファイル名やパス、プロジェクト、メモや描き込み、利用履歴、ユーザー名、端末固有の識別子は送りません。接続元のIPアドレスや日時などは [GitHub側で記録される場合があります](https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement)。
+
+**ダウンロードと入れ替えは手動です。** ［GitHubの配布ページを開く ↗］を選ぶと既定のブラウザーで[最新版のページ](https://github.com/stechdrive/ATK_Player_JP/releases/latest)が開きます。新しいZIPを別の場所に展開し、新旧両方を終了してから、旧版の `data` と自分の作業フォルダーをコピーしてください。古いDLLやプラグインはコピーしません。
+
 ## 原作とライセンス
 
 ATK Player JP は、David Shepstone 氏の [ATK Player 0.6.1](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) から派生した日本語版です。stechdrive が原版とは独立して開発・配布しています。

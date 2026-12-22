@@ -15,6 +15,7 @@ configure_file(
 
 set(ATK_CORE_SOURCES
     core/Logging.cpp
+    core/UpdateChecker.cpp
     core/commands/CommandDefinitions.cpp
 
     media/MediaMetadata.cpp
@@ -99,6 +100,7 @@ set(ATK_CORE_SOURCES
 
 set(ATK_CORE_HEADERS
     core/Logging.h
+    core/UpdateChecker.h
     core/PortablePaths.h
     core/commands/CommandId.h
     core/commands/CommandDefinitions.h

@@ -140,6 +140,8 @@ enum class CommandId {
     ShowWelcome,
     About,
     UserGuide,
+    CheckForUpdates,
+    OpenReleases,
 };
 
 } // namespace atk::commands

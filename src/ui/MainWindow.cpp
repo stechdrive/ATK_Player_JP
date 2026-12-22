@@ -58,6 +58,7 @@
 #include "ui/WelcomeDialog.h"
 #include "ui/VideoFullscreenWindow.h"
 #include "ui/UserGuideWindow.h"
+#include "ui/UpdateNotifier.h"
 #include "ui/commands/CommandRegistry.h"
 
 #include <QFileDialog>
@@ -158,6 +159,8 @@ bool startsNewGroup(CommandId id)
     case CommandId::VolumeUp:
     case CommandId::ZoomFit:
     case CommandId::ToggleFullScreen:
+    case CommandId::CheckForUpdates:
+    case CommandId::About:
         return true;
     default:
         return false;
@@ -302,6 +305,7 @@ MainWindow::MainWindow(const QString& settingsIniPath, QWidget* parent)
         });
     }
     buildAudioControls();
+    m_updates = std::make_unique<UpdateNotifier>(*m_settings, *menuBar());
     connectSignals();
 
     if (m_settings->apiEnabled()) m_apiServer->start(static_cast<quint16>(m_settings->apiPort()));
@@ -318,6 +322,7 @@ MainWindow::MainWindow(const QString& settingsIniPath, QWidget* parent)
 
 MainWindow::~MainWindow()
 {
+    m_updates->cancel();
     cancelRelink();
     m_folderImport->cancelAll();
     if (m_imagePool) m_imagePool->waitForDone();
@@ -1645,6 +1650,12 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::ShowWelcome:
         showWelcome();
         return;
+    case CommandId::CheckForUpdates:
+        m_updates->checkNow(this);
+        return;
+    case CommandId::OpenReleases:
+        UpdateNotifier::openReleases(this);
+        return;
     case CommandId::About:
         AboutDialog::showFor(this);
         return;
@@ -1763,6 +1774,10 @@ void MainWindow::activateBookmark(quint64 id)
 void MainWindow::openPreferences()
 {
     PreferencesDialog dialog(*m_settings, *m_commands, this);
+    connect(&dialog, &PreferencesDialog::checkForUpdatesRequested, this, [this, &dialog] {
+        m_updates->checkNow(&dialog);
+        dialog.setLastUpdateAttempt(m_settings->lastUpdateAttempt());
+    });
     dialog.setFootagePreview(m_playback->currentVideoFrame(), m_timeline->frameRate());
     dialog.setApiRuntimeStatus(m_apiServer->isRunning()
         ? tr("Listening on 127.0.0.1:%1").arg(m_apiServer->port())
@@ -1822,6 +1837,8 @@ void MainWindow::applyPreferences(const PreferencesDialog& dialog)
     m_settings->setBookmarkSnapEnabled(dialog.bookmarkSnapEnabled());
     m_settings->setReopenLastProject(dialog.reopenLastProject());
     m_settings->setShowLibraryAtStartup(dialog.showLibraryAtStartup());
+    m_settings->setAutomaticUpdatesEnabled(dialog.updateChecksEnabled());
+    if (!dialog.updateChecksEnabled()) m_updates->cancel();
     // Applies to stills added from now on; existing sources keep their hold.
     m_settings->setStillImageHoldFrames(dialog.stillImageHoldFrames());
     m_settings->setImageSequenceFrameRate(dialog.imageSequenceFrameRate());
@@ -1944,6 +1961,7 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
 {
     using playback::PlayerState;
 
+    refreshUpdateNotice();
     m_transport->setPlaying(state == PlayerState::Playing);
     updateTransportEnabled();
 
@@ -4045,17 +4063,28 @@ bool MainWindow::cancelExportForProjectChange()
 void MainWindow::showWelcomeIfFirstRun()
 {
     const QString current = QString::fromLatin1(version::kString);
-    if (m_settings->welcomeShownVersion() == current) return;
+    if (m_settings->welcomeShownVersion() == current && m_settings->hasUpdateChoice()) {
+        QTimer::singleShot(0, m_updates.get(), &UpdateNotifier::checkAtStartup);
+        return;
+    }
     m_settings->setWelcomeShownVersion(current);
     m_settings->sync();
     // Queued so the main window has painted before the dialog appears over it.
-    QTimer::singleShot(0, this, &MainWindow::showWelcome);
+    QTimer::singleShot(0, this, [this] { showWelcome(true); });
 }
 
-void MainWindow::showWelcome()
+void MainWindow::showWelcome(bool startup)
 {
-    auto* dialog = new WelcomeDialog(*m_commands, this);
+    const bool offer = !m_settings->hasUpdateChoice();
+    auto* dialog = new WelcomeDialog(*m_commands, offer, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &QDialog::finished, this, [this, dialog, offer, startup](int result) {
+        if (offer) {
+            m_settings->setAutomaticUpdatesEnabled(result == QDialog::Accepted && dialog->updateChecksSelected());
+            m_settings->sync();
+        }
+        if (startup) m_updates->checkAtStartup();
+    });
     dialog->open();
 }
 
@@ -4194,11 +4223,23 @@ void MainWindow::placeBrushSizePill()
     m_brushSizePill->setVisible(show);
 }
 
+void MainWindow::refreshUpdateNotice()
+{
+    if (m_updates) m_updates->setSuppressed(isFullScreen() || isVideoFullScreen() || m_playback->isPlaying());
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) refreshUpdateNotice();
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
     if (isVideoFullScreen()) exitVideoFullScreen();
     if (!cancelExportForProjectChange()) { event->ignore(); return; }
     if (!confirmDiscardChanges()) { event->ignore(); return; }
+    m_updates->cancel();
     cancelRelink();
     m_userGuide.reset();
     saveApplicationLayout();
@@ -4257,6 +4298,7 @@ void MainWindow::enterVideoFullScreen()
         m_videoFullscreenWindow->windowHandle()->setScreen(targetScreen);
     }
     m_videoFullscreenWindow->showFullScreen();
+    refreshUpdateNotice();
     m_videoFullscreenWindow->activateWindow();
     m_fullscreenPresentation->setFocus(Qt::ShortcutFocusReason);
 
@@ -4279,6 +4321,7 @@ void MainWindow::exitVideoFullScreen()
 
     m_videoFullscreenWindow->releasePresentation();
     m_videoFullscreenWindow->hide();
+    refreshUpdateNotice();
     if (isComparisonActive()) {
         m_fullscreenPresentation->setParent(m_compareHost);
         m_compareLayout->insertWidget(1, m_fullscreenPresentation, 1);

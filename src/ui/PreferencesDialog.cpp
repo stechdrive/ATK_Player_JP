@@ -1,6 +1,7 @@
 #include "ui/PreferencesDialog.h"
 
 #include "core/commands/CommandDefinitions.h"
+#include "core/Version.h"
 #include "media/VideoFrame.h"
 #include "platform/VideoDevice.h"
 #include "ui/Theme.h"
@@ -13,6 +14,7 @@
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QFormLayout>
+#include <QGroupBox>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QKeySequence>
@@ -108,6 +110,29 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
                                  "straight in the player."));
     m_showLibrary->setChecked(settings.showLibraryAtStartup());
     generalLayout->addWidget(m_showLibrary);
+
+    auto* updates = new QGroupBox(tr("Updates"), general);
+    auto* updatesLayout = new QVBoxLayout(updates);
+    m_updateChecks = new QCheckBox(tr("Check GitHub for updates at startup every 7 days"), updates);
+    m_updateChecks->setObjectName(QStringLiteral("AutomaticUpdateChecks"));
+    m_updateChecks->setChecked(settings.automaticUpdatesEnabled());
+    updatesLayout->addWidget(m_updateChecks);
+    auto* note = new QLabel(tr("Only release information is requested from api.github.com. No media, file names "
+                               "or project data are sent. Download updates yourself in your browser."), updates);
+    note->setWordWrap(true);
+    updatesLayout->addWidget(note);
+    auto* row = new QHBoxLayout;
+    m_updateStatus = new QLabel(updates);
+    m_updateStatus->setObjectName(QStringLiteral("UpdateStatus"));
+    setLastUpdateAttempt(settings.lastUpdateAttempt());
+    auto* check = new QPushButton(tr("Check now"), updates);
+    check->setObjectName(QStringLiteral("CheckUpdatesNow"));
+    check->setAutoDefault(false);
+    connect(check, &QPushButton::clicked, this, &PreferencesDialog::checkForUpdatesRequested);
+    row->addWidget(m_updateStatus, 1);
+    row->addWidget(check);
+    updatesLayout->addLayout(row);
+    generalLayout->addWidget(updates);
     auto* resetPreferences = new QPushButton(tr("Reset Preferences to Defaults"), general);
     resetPreferences->setObjectName(QStringLiteral("ResetPreferences"));
     generalLayout->addWidget(resetPreferences, 0, Qt::AlignLeft);
@@ -324,6 +349,13 @@ bool PreferencesDialog::frameStepAudioEnabled() const { return m_frameStepAudio-
 bool PreferencesDialog::bookmarkSnapEnabled() const { return m_bookmarkSnap->isChecked(); }
 bool PreferencesDialog::reopenLastProject() const { return m_reopenLast->isChecked(); }
 bool PreferencesDialog::showLibraryAtStartup() const { return m_showLibrary->isChecked(); }
+bool PreferencesDialog::updateChecksEnabled() const { return m_updateChecks->isChecked(); }
+void PreferencesDialog::setLastUpdateAttempt(const QDateTime& time)
+{
+    m_updateStatus->setText(tr("Current version: %1\nLast check attempted: %2")
+        .arg(QString::fromLatin1(version::kString),
+             time.isValid() ? time.toLocalTime().toString(QStringLiteral("yyyy/MM/dd HH:mm")) : tr("Never")));
+}
 bool PreferencesDialog::apiEnabled() const { return m_apiEnabled->isChecked(); }
 int PreferencesDialog::apiPort() const { return m_apiPort->value(); }
 int PreferencesDialog::stillImageHoldFrames() const { return m_stillHoldFrames->value(); }
@@ -453,6 +485,8 @@ void PreferencesDialog::resetPreferencesDraft()
     m_restoreLayout->setChecked(ApplicationSettings::defaultRestoreWindowLayout());
     m_reopenLast->setChecked(ApplicationSettings::defaultReopenLastProject());
     m_showLibrary->setChecked(ApplicationSettings::defaultShowLibraryAtStartup());
+    m_updateChecks->setChecked(false);
+    setLastUpdateAttempt({});
     m_audioScrub->setChecked(ApplicationSettings::defaultAudioScrubEnabled());
     m_frameStepAudio->setChecked(ApplicationSettings::defaultFrameStepAudioEnabled());
     m_bookmarkSnap->setChecked(ApplicationSettings::defaultBookmarkSnapEnabled());
