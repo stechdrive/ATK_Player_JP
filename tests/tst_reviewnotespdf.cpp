@@ -8,6 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPainter>
 #include <QPdfWriter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -74,6 +75,8 @@ private slots:
     void jobCancelLeavesNoFile();
     void verifyCatchesBrokenFiles();
     void writerEmbedsNativePicturesAndSelectableText();
+    void animationCaptionsMatchCounter();
+    void counterScalesWithTheVisiblePicture();
     void combinedJobPreservesSeparateClips_data();
     void combinedJobPreservesSeparateClips();
     void drawnTextIsListedWithoutDuplicatingPictures();
@@ -424,6 +427,70 @@ void TestReviewNotesPdf::writerEmbedsNativePicturesAndSelectableText()
     QVERIFY(pages >= 4);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll().count("/Subtype /Image"), 3);
+}
+
+void TestReviewNotesPdf::animationCaptionsMatchCounter()
+{
+    exporter::ReviewNotesSource source;
+    source.spec.sourceA.metadata.frameRate = {24, 1};
+    auto& counter = source.counter;
+    counter.visible = false; // the caption works even with the image counter off
+    counter.leaderFrames = 8;
+    QCOMPARE(source.animationLabel(2), QStringLiteral("Leader 3/8"));
+    QCOMPARE(source.animationLabel(55), QStringLiteral("048 / 02+00"));
+    QVERIFY(counter.markers.change({}, timeline::FootageMarker{56, 48, "C023", true}));
+    QCOMPARE(source.animationLabel(56), QStringLiteral("C023  048 / 02+00"));
+    timeline::FootageMarker incoming{60, 1, "C024", true};
+    incoming.outgoing = timeline::FootageOverlap{2, 52, "C023"};
+    QVERIFY(counter.markers.change({}, incoming));
+    QCOMPARE(source.animationLabel(60), QStringLiteral("C023  052 / 02+04\nC024  001 / 00+01"));
+    QCOMPARE(source.animationLabel(62), QStringLiteral("C024  003 / 00+03"));
+    QVERIFY(counter.markers.change({}, timeline::FootageMarker{63, 1, {}, true, true}));
+    QCOMPARE(source.animationLabel(63), QStringLiteral("No counter (source frame 64)"));
+    for (auto rate : {media::FrameRate{24000, 1001}, media::FrameRate{30000, 1001}}) {
+        source.spec.sourceA.metadata.frameRate = rate;
+        QCOMPARE(source.animationLabel(60), counter.textAt(60, rate));
+    }
+    source.spec.sourceA.metadata.frameRate = {};
+    QCOMPARE(source.animationLabel(60), QStringLiteral("No counter (source frame 61)"));
+}
+
+void TestReviewNotesPdf::counterScalesWithTheVisiblePicture()
+{
+    review::FootageOverlay overlay;
+    timeline::FootageMarker marker{47, 48, "C023", true};
+    marker.outgoing = timeline::FootageOverlap{3, 99, "C022"};
+    QVERIFY(overlay.markers.change({}, marker));
+    const auto bounds = [&overlay](QSize size, QRectF picture = {}) {
+        QImage image(size, QImage::Format_RGB32);
+        QPainter painter(&image);
+        return overlay.paint(painter, picture.isEmpty() ? QRectF(image.rect()) : picture, 47, {24, 1});
+    };
+    const QSize base(960, 540);
+    for (int font : {10, 20, 72}) {
+        overlay.fontSize = font;
+        for (bool left : {true, false}) {
+            overlay.left = left;
+            overlay.reserveBurnIn = false;
+            const auto low = bounds(base);
+            overlay.reserveBurnIn = true;
+            const auto normal = bounds(base);
+            QVERIFY(!normal.isEmpty() && QRectF(QPointF(), base).contains(normal));
+            QVERIFY(normal.bottom() < low.bottom());
+            QVERIFY(left ? normal.left() < 20 : normal.right() > 940);
+            for (qreal factor : {0.5, 1.25, 2.0}) {
+                const auto scaled = bounds(base * factor);
+                QCOMPARE(scaled.x() / factor, normal.x());
+                QCOMPARE(scaled.y() / factor, normal.y());
+                QCOMPARE(scaled.width() / factor, normal.width());
+                QCOMPARE(scaled.height() / factor, normal.height());
+            }
+            QCOMPARE(bounds({1100, 660}, QRectF(70, 60, 960, 540)), normal.translated(70, 60));
+            QCOMPARE(bounds(base, QRectF(-200, -170, 1500, 900)), normal);
+        }
+    }
+    overlay.visible = false;
+    QVERIFY(bounds(base).isEmpty());
 }
 
 void TestReviewNotesPdf::combinedJobPreservesSeparateClips_data()

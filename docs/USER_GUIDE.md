@@ -443,8 +443,14 @@ Undo restores the previous starts together.
 In either PDF dialog, **Animation (follow footage counter)** prints these
 counts alongside optional source timecode. Notes during the leader stay
 listed. **Show footage counter on pictures** starts with the viewer's F7
-setting. Drawings and the optional counter are part of each native-resolution
-image. In a PDF reader with image support, use its copy-image or extract-image
+setting each time. Changing it affects only that export. The outside caption
+still works with this option off and uses the viewer's count, including
+cut labels and both sides of a dissolve.
+
+The counter's default is 20 px at 1920 × 1080. Its lettering, backing and
+margins scale with the picture, so the fitted viewer and embedded image
+use the same proportions. Lines, text and pasted images appear in front of
+the counter in both. In a PDF reader with image support, use its copy-image or extract-image
 command to get the original pixel dimensions. Captions, comments and the
 text of drawing labels are selectable when included. Higher resolutions
 can increase file size.

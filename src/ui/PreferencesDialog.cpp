@@ -178,7 +178,7 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     m_footageCorner->addItems({tr("Bottom right"), tr("Bottom left")});
     m_footageSize = new QSpinBox(counter);
     m_footageSize->setRange(10, 72);
-    m_footageSize->setSuffix(QStringLiteral(" px"));
+    m_footageSize->setSuffix(tr(" px at 1920 × 1080"));
     loadFootage(settings.footageOverlay());
     counterForm->addRow(m_footageVisible);
     counterForm->addRow(tr("First frame"), m_footageBase);
@@ -189,15 +189,13 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
                                "footage marker or when there are no markers. F starts a new cut at 1 or 0."), counter);
     hint->setWordWrap(true);
     counterForm->addRow(hint);
-    m_previewTitle = new QLabel(tr("Preview (frame 24 at 24 fps)"), counter);
+    m_previewTitle = new QLabel(counter);
+    m_previewTitle->setObjectName(QStringLiteral("FootagePreviewTitle"));
     m_footagePreview = new FootagePreview(counter);
     counterForm->addRow(m_previewTitle);
     counterForm->addRow(m_footagePreview);
-    const auto preview = [this] {
-        m_footagePreview->overlay = footageOverlay();
-        m_footagePreview->update();
-    };
-    preview();
+    const auto preview = &PreferencesDialog::updateFootagePreview;
+    updateFootagePreview();
     connect(m_footageVisible, &QCheckBox::toggled, this, preview);
     connect(m_footageBase, &QComboBox::currentIndexChanged, this, preview);
     connect(m_footageOffset, &QSpinBox::valueChanged, this, preview);
@@ -291,12 +289,24 @@ FootageOverlay PreferencesDialog::footageOverlay() const
 void PreferencesDialog::setFootagePreview(const media::VideoFrame& frame, media::FrameRate rate)
 {
     if (!frame.isValid() || !rate.isValid()) return;
-    m_previewTitle->setText(tr("Preview of the current frame (%1 fps)")
-                                .arg(QString::number(rate.toDouble(), 'g', 6)));
     m_footagePreview->picture = frame.image;
     m_footagePreview->index = frame.frameIndex;
     m_footagePreview->rate = rate;
-    m_footagePreview->update();
+    updateFootagePreview();
+}
+
+void PreferencesDialog::updateFootagePreview()
+{
+    auto& preview = *m_footagePreview;
+    preview.overlay = footageOverlay();
+    // The thumbnail shows relative size and placement. Also show the
+    // number at UI text size so the starting count is easy to check.
+    auto label = preview.picture.isNull() ? tr("Preview (frame 24 at 24 fps)")
+        : tr("Preview of the current frame (%1 fps)").arg(QString::number(preview.rate.toDouble(), 'g', 6));
+    if (preview.overlay.visible)
+        label += QStringLiteral("    ") + preview.overlay.textAt(preview.index, preview.rate);
+    m_previewTitle->setText(label);
+    preview.update();
 }
 
 void PreferencesDialog::loadFootage(const FootageOverlay& settings)

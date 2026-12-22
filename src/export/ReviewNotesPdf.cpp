@@ -376,17 +376,31 @@ bool ReviewNotesPdfWriter::verifyBytes(const QByteArray& data, QString* error, Q
 
 // --- Job ---------------------------------------------------------------------
 
-namespace {
-
-QString animationLabel(const review::FootageOverlay& counter, qint64 frame, media::FrameRate rate)
+QString ReviewNotesSource::animationLabel(qint64 frame) const
 {
     if (counter.inLeader(frame))
         return QCoreApplication::translate("ReviewNotesPdf", "Leader %1/%2").arg(frame + 1).arg(*counter.leaderFrames);
-    const auto text = counter.textAt(frame, rate);
+    const auto text = counter.textAt(frame, spec.sourceA.metadata.frameRate);
     // Silent EDL intervals and missing rates must not manufacture a sheet number.
     if (text.isEmpty()) return QCoreApplication::translate("ReviewNotesPdf", "No counter (source frame %1)").arg(frame + 1);
-    return QCoreApplication::translate("ReviewNotesPdf", "Animation  %1").arg(text);
+    return text;
 }
+
+void ReviewNotesSource::paintReview(QImage& picture, const annotation::FrameAnnotation& overlay,
+                                    bool includeFootage) const
+{
+    if (picture.isNull() || (!includeFootage && overlay.items.isEmpty())) return;
+    QPainter painter(&picture);
+    const QRectF target(QPointF(), picture.deviceIndependentSize());
+    if (includeFootage) {
+        auto readout = counter;
+        readout.visible = true;
+        readout.paint(painter, target, overlay.frame, spec.sourceA.metadata.frameRate);
+    }
+    annotation::AnnotationRenderer::paintFrame(painter, target, overlay);
+}
+
+namespace {
 
 // Lives and is destroyed in the decoding thread. No decoders or GUI objects
 // cross threads. The next frame is requested only after the last is embedded.
@@ -423,17 +437,7 @@ public:
             m_frame = frame;
         }
         QImage image = m_picture;
-        if (!overlay.items.isEmpty()) annotation::AnnotationRenderer::renderOnto(image, overlay);
-        if (options.includeFootage && !image.isNull()) {
-            auto counter = source.counter;
-            counter.visible = true;
-            // Size the same counter relative to the printed picture. The
-            // painter's logical window changes, never the source pixels.
-            QPainter p(&image);
-            constexpr int referenceWidth = 680;
-            p.setWindow(0, 0, referenceWidth, std::max(1, qRound(double(image.height()) * referenceWidth / image.width())));
-            counter.paint(p, p.window(), frame, source.spec.sourceA.metadata.frameRate);
-        }
+        source.paintReview(image, overlay, options.includeFootage);
         return image;
     }
 
@@ -589,7 +593,7 @@ void ReviewNotesJob::start()
             row.nativeSize = spec.sourceA.metadata.resolution;
             row.clipLabel = source.clipLabel;
             if (m_options.animationFrames)
-                row.animationLabel = animationLabel(source.counter, frame, spec.sourceA.metadata.frameRate);
+                row.animationLabel = source.animationLabel(frame);
             if (!m_options.animationFrames || m_options.includeSourceTimecode)
                 row.timecode = timeline::timecode::fromFrame(frame, spec.sourceA.metadata.frameRate);
             row.notes = std::move(annotated.notes);

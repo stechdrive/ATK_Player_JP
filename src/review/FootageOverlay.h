@@ -15,6 +15,9 @@ struct FootageOverlay {
     bool oneBased = true;
     int offset = 0;
     bool left = false;
+    // Lengths are in picture units, independent of the paint device.
+    // A 1920 × 1080 frame uses the configured size in pixels.
+    static constexpr qreal referenceShortSide = 1080.0;
     int fontSize = 20;
     timeline::FootageMarkers markers;
     bool reserveBurnIn = false; ///< Leave the bottom timecode/name strip clear on guides.

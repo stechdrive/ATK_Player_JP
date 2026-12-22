@@ -97,6 +97,11 @@ struct ReviewNotesSource {
     ExportSpec spec;
     review::FootageOverlay counter;
     QString clipLabel;
+
+    QString animationLabel(qint64 frame) const;
+    /// The picture already includes any tracing paper. Keep annotations
+    /// above the optional counter and the original pixel dimensions intact.
+    void paintReview(QImage& picture, const annotation::FrameAnnotation& overlay, bool includeFootage) const;
 };
 
 /// A worker owns the decoder and renders one picture at a time. The owner

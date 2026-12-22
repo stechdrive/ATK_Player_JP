@@ -67,6 +67,7 @@ private:
     void updateShortcutRow(const QString& commandKey);
 
     void loadFootage(const FootageOverlay& settings);
+    void updateFootagePreview();
     QComboBox* m_language = nullptr;
     QCheckBox* m_hardware = nullptr;
     QCheckBox* m_footageVisible = nullptr;

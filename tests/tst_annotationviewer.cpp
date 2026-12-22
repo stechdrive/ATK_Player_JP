@@ -121,6 +121,7 @@ private slots:
     void drawingAndPanNeverTriggerTransport();
     void fastEraserDragCannotJumpALine();
     void wholeStrokeModeRemovesTouchedStrokes();
+    void erasingOverTheCounterRestoresIt();
     void eraserHasItsOwnSize();
     void flippedViewStoresUnflippedCoordinates();
     void zoomedViewMapsToTheSameImagePoint();
@@ -292,6 +293,33 @@ void TestAnnotationViewer::wholeStrokeModeRemovesTouchedStrokes()
     QTest::mousePress(&f.viewer, Qt::LeftButton, {}, f.at(0.5, 0.5));
     QTest::mouseRelease(&f.viewer, Qt::LeftButton, {}, f.at(0.5, 0.5));
     QVERIFY(owner.store.frame(12).isEmpty());
+}
+
+void TestAnnotationViewer::erasingOverTheCounterRestoresIt()
+{
+    Fixture f;
+    f.viewer.resize(960, 540);
+    f.viewer.setFootageOverlay({}, {24, 1});
+    f.viewer.setTracingPaper(75);
+    const auto base = f.viewer.grab().toImage();
+    EraseOwner owner(f.viewer);
+    owner.mode = annotation::EraserMode::WholeStroke;
+    auto line = horizontalLine();
+    line.points = {{0.94f, 0.977f}, {0.985f, 0.977f}};
+    owner.add(12, line);
+    const auto drawn = f.viewer.grab().toImage();
+    QVERIFY(drawn != base);
+    annotation::AnnotationToolSettings tool;
+    tool.tool = AnnotationTool::Eraser;
+    tool.eraserMode = owner.mode;
+    f.viewer.setAnnotationTool(tool);
+    f.viewer.setAnnotateMode(true);
+    QTest::mouseClick(&f.viewer, Qt::LeftButton, {}, f.at(0.96, 0.977));
+    f.viewer.setAnnotateMode(false);
+    QVERIFY(owner.store.frame(12).isEmpty());
+    QCOMPARE(f.viewer.grab().toImage(), base);
+    QVERIFY(owner.store.undo());
+    QCOMPARE(f.viewer.grab().toImage(), drawn);
 }
 
 void TestAnnotationViewer::eraserHasItsOwnSize()

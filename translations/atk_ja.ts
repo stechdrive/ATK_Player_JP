@@ -1150,10 +1150,6 @@
             <translation>尺表示なし（素材 %1 コマ目）</translation>
         </message>
         <message>
-            <source>Animation  %1</source>
-            <translation>本編  %1</translation>
-        </message>
-        <message>
             <source>Review Notes - %1</source>
             <translation>レビューメモ - %1</translation>
         </message>
@@ -4700,6 +4696,10 @@ Write one below…</source>
             <source>Show the Review Library when the player starts without a file</source>
             <translation>ファイルを指定せずに起動したときにレビューライブラリを表示する</translation>
         </message>
+        <message>
+            <source> px at 1920 × 1080</source>
+            <translation> px（1920×1080基準）</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::ReviewHeaderBar</name>
@@ -5897,10 +5897,6 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>画像に尺カウンターを表示</translation>
         </message>
         <message>
-            <source>Starts with the viewer setting. Pictures include drawings at the source resolution.</source>
-            <translation>初期値はプレイヤーの表示に従います。描き込みを含む画像を元の素材と同じ解像度で埋め込みます。</translation>
-        </message>
-        <message>
             <source>Reviewer layout</source>
             <translation>記入者別の配置</translation>
         </message>
@@ -5919,6 +5915,10 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Reviewers</source>
             <translation>記入者</translation>
+        </message>
+        <message>
+            <source>Starts with the viewer setting each time. This choice only affects the current export. Drawings appear over the counter.</source>
+            <translation>毎回、プレイヤーでの表示状態から始まります。変更は今回の書き出しだけに反映され、描き込みは尺カウンターより手前に表示されます。</translation>
         </message>
     </context>
     <context>

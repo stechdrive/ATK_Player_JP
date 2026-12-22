@@ -122,6 +122,7 @@ private slots:
     void changeNoteAuthorsAcrossClips();
     void notesPanelExportsAReviewNotesPdf();
     void notesPdfCommentsAndDrawingTextAreIndependent();
+    void notesPdfCounterFollowsViewerOnEachOpen();
     void notesPdfsForPlaylistExportOnePerClip();
     void playlistPdfCombinesRowsAndStagesClipStarts();
     void notesComposerBelongsToTheFrame();
@@ -1013,6 +1014,58 @@ void TestAnnotationWorkflow::notesPdfCommentsAndDrawingTextAreIndependent()
         none->click();
         comments->setChecked(true);
         QVERIFY(batch.chosenClips().isEmpty());
+    }
+}
+
+void TestAnnotationWorkflow::notesPdfCounterFollowsViewerOnEachOpen()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto ini = dir.filePath(QStringLiteral("counter.ini"));
+    atk::ui::BatchNotesClip clip;
+    clip.id = QUuid::createUuid();
+    clip.name = QStringLiteral("C023");
+    atk::annotation::FrameAnnotation frame;
+    frame.frame = 47;
+    frame.notes = {{1, QStringLiteral("F6"), QStringLiteral("A"), 123}};
+    clip.annotations.setFrame(frame);
+    for (bool visible : {true, false, true}) {
+        {
+            atk::ui::ApplicationSettings settings(ini);
+            auto counter = settings.footageOverlay();
+            counter.visible = visible;
+            settings.setFootageOverlay(counter);
+        }
+        // Reopen each dialog after overriding the checkbox in the last one.
+        for (int pass = 0; pass < 2; ++pass) {
+            atk::ui::ApplicationSettings settings(ini);
+            atk::ui::ReviewNotesDialog single(clip.annotations, dir.filePath(QStringLiteral("one.pdf")));
+            atk::ui::BatchNotesPdfDialog batch({clip}, dir.path());
+            single.setDefaults(settings);
+            batch.setDefaults(settings);
+            const auto exercise = [visible](auto& dialog, const QString& prefix) {
+                auto* box = dialog.template findChild<QCheckBox*>(prefix + QStringLiteral("Footage"));
+                auto* labels = dialog.template findChild<QComboBox*>(prefix + QStringLiteral("FrameLabels"));
+                QVERIFY(box && labels);
+                QCOMPARE(box->isChecked(), visible);
+                QCOMPARE(dialog.options().includeFootage, visible);
+                labels->setCurrentIndex(1);
+                box->click();
+                QCOMPARE(dialog.options().includeFootage, !visible);
+                QVERIFY(dialog.options().animationFrames);
+            };
+            exercise(single, QStringLiteral("ReviewNotes"));
+            exercise(batch, QStringLiteral("BatchNotes"));
+            auto* mode = batch.findChild<QComboBox*>(QStringLiteral("BatchNotesLayout"));
+            QVERIFY(mode);
+            for (int layout : {1, 0}) {
+                mode->setCurrentIndex(layout);
+                QCOMPARE(batch.options().includeFootage, !visible);
+                QVERIFY(batch.options().animationFrames);
+            }
+            QCOMPARE(settings.footageOverlay().visible, visible);
+        }
+        QCOMPARE(atk::ui::ApplicationSettings(ini).footageOverlay().visible, visible);
     }
 }
 

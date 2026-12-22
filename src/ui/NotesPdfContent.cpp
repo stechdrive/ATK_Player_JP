@@ -94,7 +94,7 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget
     auto* images = exportui::addRow(card, parent, tr("Tracing paper"), m_tracingPaper, 0);
     m_counter = new QCheckBox(tr("Show footage counter on pictures"), parent);
     m_counter->setObjectName(prefix + QStringLiteral("Footage"));
-    m_counter->setToolTip(tr("Starts with the viewer setting. Pictures include drawings at the source resolution."));
+    m_counter->setToolTip(tr("Starts with the viewer setting each time. This choice only affects the current export. Drawings appear over the counter."));
     images->addWidget(m_counter);
     connect(m_frames, &QComboBox::currentIndexChanged, this, [this](int i) { m_sourceTc->setEnabled(i == 1); });
     connect(m_text, &QCheckBox::toggled, this, [this](bool on) {

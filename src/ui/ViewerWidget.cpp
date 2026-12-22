@@ -313,19 +313,18 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
     const QColor background = m_videoOnlyPresentation ? QColor(Qt::black) : theme::viewerBackground();
     painter.fillRect(event->rect(), background);
 
+    m_footageBounds = {};
     switch (m_state) {
-    case State::Loaded:
-        if (m_frame.isValid() && (m_annotateMode || m_tracingPaperPercent > 0)) {
-            const QRectF target = m_transform.imageRect();
+    case State::Loaded: {
+        if (!m_frame.isValid()) break;
+        const QRectF target = m_transform.imageRect();
+        if (m_annotateMode || m_tracingPaperPercent > 0) {
             paintCachedPicture(painter, target, background);
-            paintAnnotations(painter, target);
-            paintBrushCursor(painter);
-        } else if (m_frame.isValid()) {
+        } else {
             // Smooth minification keeps fitted playback clean; above 100%,
             // nearest-like sampling exposes source pixels for frame inspection.
             painter.setRenderHint(QPainter::SmoothPixmapTransform,
                                   m_transform.zoomRatio() <= 1.0);
-            const QRectF target = m_transform.imageRect();
             if (m_flipHorizontal) {
                 // Mirror about the picture's own centre line, so the image
                 // occupies exactly the rect zoom and pan computed.
@@ -334,17 +333,15 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
                 painter.scale(-1.0, 1.0);
             }
             painter.drawImage(target, m_frame.image);
-            if (m_flipHorizontal) {
-                painter.restore();
-            }
-            if (m_tracingPaperPercent > 0) {
-                // Tracing paper sits over the picture and under the drawings.
-                painter.fillRect(target, QColor(255, 255, 255, m_tracingPaperPercent * 255 / 100));
-            }
-            paintAnnotations(painter, target);
-            paintBrushCursor(painter);
+            if (m_flipHorizontal) painter.restore();
         }
+        // Keep the unmirrored counter above tracing paper, outside both
+        // caches. Ink, reference images and editing controls go on top.
+        m_footageBounds = m_footage.paint(painter, target, m_frame.frameIndex, m_footageRate);
+        paintAnnotations(painter, target);
+        paintBrushCursor(painter);
         break;
+    }
 
     case State::Loading:
         paintMessage(painter, tr("Loading media..."), QString());
@@ -358,10 +355,6 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
         paintEmptyState(painter);
         break;
     }
-
-    m_footageBounds = m_state == State::Loaded && m_frame.isValid()
-        ? m_footage.paint(painter, m_transform.imageRect(), m_frame.frameIndex, m_footageRate)
-        : QRectF{};
 
     if (!m_videoOnlyPresentation && !m_cornerLabel.isEmpty()) {
         painter.setPen(theme::textSecondary());

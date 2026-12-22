@@ -1,7 +1,9 @@
 #include "core/commands/CommandDefinitions.h"
+#include "export/ReviewNotesPdf.h"
 #include "media/MediaSource.h"
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
+#include "timeline/Timecode.h"
 #include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/BatchRenameDialog.h"
@@ -53,6 +55,42 @@
 using namespace atk;
 
 namespace {
+annotation::FrameAnnotation counterAnnotations()
+{
+    annotation::FrameAnnotation overlay;
+    overlay.frame = 47;
+    // A note just above the readout. The line, text and image below it
+    // deliberately overlap the black background at three different places.
+    annotation::AnnotationItem text;
+    text.id = 1;
+    text.tool = annotation::AnnotationTool::Text;
+    text.text = QStringLiteral("目線を右へ");
+    text.size = 0.005;
+    text.color = Qt::magenta;
+    text.points = {{0.90f, 0.925f}};
+    overlay.items = {text};
+    annotation::AnnotationItem pen;
+    pen.id = 2;
+    pen.size = 0.008;
+    pen.color = Qt::red;
+    pen.points = {{0.907f, 0.977f}, {0.93f, 0.977f}};
+    overlay.items.append(pen);
+    text.id = 3;
+    text.text = QStringLiteral("R");
+    text.color = Qt::blue;
+    text.points = {{0.94f, 0.962f}};
+    overlay.items.append(text);
+    annotation::AnnotationItem sticker;
+    sticker.id = 4;
+    sticker.tool = annotation::AnnotationTool::Image;
+    QImage tile(32, 20, QImage::Format_RGB32);
+    tile.fill(Qt::green);
+    sticker.image = annotation::AnnotationImage::fromImage(tile);
+    sticker.points = {{0.97f, 0.968f}, {0.987f, 0.986f}};
+    overlay.items.append(sticker);
+    return overlay;
+}
+
 void capture(QWidget& widget, const QString& name)
 {
     const QString path = qEnvironmentVariable("ATK_PROOF_DIR");
@@ -82,6 +120,8 @@ private slots:
     void assignSourceFrameNumber();
     void quickFootageMarker();
     void counterIsIndependentOfImageTransform();
+    void notesStayInFrontOfCounter();
+    void counterInNativePdfPictures();
     void counterFollowsDisplayedFrame_data();
     void counterFollowsDisplayedFrame();
 };
@@ -876,8 +916,9 @@ void TestReviewUi::quickFootageMarker()
     QCOMPARE(viewer->grab().toImage(), image);
     QVERIFY(markers().isEmpty());
 
-    const auto corner = viewer->transform().imageRect().intersected(viewer->rect()).bottomRight();
-    QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, (corner - QPointF(26, 22)).toPoint());
+    const auto visible = viewer->transform().imageRect().intersected(viewer->rect());
+    const auto inside = visible.bottomRight() - QPointF(54, 24) * (visible.height() / 1080.0);
+    QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, inside.toPoint());
     QTRY_VERIFY(editor());
     QTRY_VERIFY(spin() && spin()->hasFocus());
     QTest::keyClicks(spin(), "4");
@@ -1009,7 +1050,7 @@ void TestReviewUi::counterIsIndependentOfImageTransform()
     QCOMPARE(frame.image, pixels);
     QSignalSpy requests(&viewer, &ui::ViewerWidget::footageOffsetRequested);
     QSignalSpy fullScreen(&viewer, &ui::ViewerWidget::videoFullScreenRequested);
-    const QPoint corner(26, viewer.height() - 22);
+    const QPoint corner(18, viewer.height() - 8); // inside the scaled 640 × 360 readout
     QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
     QTest::mouseRelease(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
     QCOMPARE(requests.count(), 1);
@@ -1025,13 +1066,18 @@ void TestReviewUi::counterIsIndependentOfImageTransform()
     QTest::mouseRelease(&viewer, Qt::LeftButton);
     QCOMPARE(fullScreen.count(), 1);
     QVERIFY(!viewer.transform().isFit());
+    // The old fixed-pixel box extended above today's small readout.
+    QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, QPoint(26, viewer.height() - 22));
+    QTest::mouseRelease(&viewer, Qt::LeftButton);
+    QCOMPARE(requests.count(), 1);
+    QCOMPARE(fullScreen.count(), 2);
     options.visible = false;
     viewer.setFootageOverlay(options, rate);
     viewer.zoomToPercent(180 * viewer.devicePixelRatioF());
     QTest::mouseDClick(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
     QTest::mouseRelease(&viewer, Qt::LeftButton, Qt::NoModifier, corner);
     QCOMPARE(requests.count(), 1);
-    QCOMPARE(fullScreen.count(), 2);
+    QCOMPARE(fullScreen.count(), 3);
     QVERIFY(!viewer.transform().isFit());
     options.visible = true;
     options.oneBased = false;
@@ -1054,6 +1100,173 @@ void TestReviewUi::counterIsIndependentOfImageTransform()
     composite.setFrameA({});
     composite.setFrameB({});
     QVERIFY(comparisonClean != composite.grab().toImage());
+}
+
+void TestReviewUi::notesStayInFrontOfCounter()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    media::VideoFrame frame;
+    frame.width = 1920;
+    frame.height = 1080;
+    frame.frameIndex = 47;
+    frame.image = QImage(frame.width, frame.height, QImage::Format_RGB32);
+    frame.image.fill(Qt::white);
+
+    exporter::ReviewNotesSource source;
+    source.spec.sourceA.metadata.frameRate = {24, 1};
+    auto& counter = source.counter;
+    QVERIFY(counter.markers.change({}, timeline::FootageMarker{0, 1, "C023"}));
+    QCOMPARE(source.animationLabel(47), QStringLiteral("C023  048 / 02+00"));
+
+    annotation::FrameAnnotation overlay;
+    overlay.frame = frame.frameIndex;
+    QImage plain = frame.image;
+    source.paintReview(plain, overlay, true);
+    auto ink = [](const QImage& image, QRgb color) {
+        int pixels = 0;
+        for (int y = image.height() * 9 / 10; y < image.height(); ++y)
+            for (int x = image.width() * 4 / 5; x < image.width(); ++x)
+                if (image.pixel(x, y) == color) ++pixels;
+        return pixels;
+    };
+    auto darkBox = [](const QImage& image) {
+        QRect rect;
+        for (int y = image.height() * 4 / 5; y < image.height(); ++y)
+            for (int x = image.width() * 3 / 4; x < image.width(); ++x)
+                if (qGray(image.pixel(x, y)) < 160) rect |= QRect(x, y, 1, 1);
+        return rect;
+    };
+    const auto full = darkBox(plain);
+    QCOMPARE(counter.fontSize, 20);
+    // At 1920 x 1080 retain the original player's 20 px text, 10 px
+    // outer margin and 8 px total vertical padding.
+    QVERIFY(full.height() >= 25 && full.height() < 40);
+    QVERIFY(qAbs(full.right() + 11 - frame.width) <= 1);
+    QVERIFY(qAbs(full.bottom() + 11 - frame.height) <= 1);
+    ui::ViewerWidget viewer;
+    viewer.setFrame(frame);
+    viewer.setVideoOnlyPresentation(true);
+    viewer.setFootageOverlay(counter, source.spec.sourceA.metadata.frameRate);
+    viewer.setAnnotationsVisible(true);
+    viewer.show();
+    for (int width : {640, 960, 1280, 1920}) {
+        viewer.resize(width, width * 9 / 16);
+        viewer.resetNavigationToFit();
+        auto shot = viewer.grab().toImage();
+        const qreal scale = double(shot.width()) / frame.width;
+        const auto box = darkBox(shot);
+        QVERIFY(qAbs(box.left() - full.left() * scale) <= 1.5);
+        QVERIFY(qAbs(box.top() - full.top() * scale) <= 1.5);
+        QVERIFY(qAbs(box.width() - full.width() * scale) <= 1.5);
+        QVERIFY(qAbs(box.height() - full.height() * scale) <= 1.5);
+        capture(viewer, QStringLiteral("readout-%1").arg(width));
+    }
+
+    overlay = counterAnnotations();
+    viewer.setAnnotationFrame(overlay);
+    for (bool show : {true, false}) {
+        counter.visible = show;
+        viewer.setFootageOverlay(counter, source.spec.sourceA.metadata.frameRate);
+        QImage picture = frame.image;
+        source.paintReview(picture, overlay, show);
+        const auto key = show ? QStringLiteral("on") : QStringLiteral("off");
+        const auto path = qEnvironmentVariable("ATK_PROOF_DIR");
+        if (!path.isEmpty()) QVERIFY(picture.save(QDir(path).filePath("picture-" + key + ".png")));
+        const auto check = [&](const QImage& image) {
+            for (auto color : {Qt::red, Qt::magenta, Qt::blue, Qt::green})
+                QVERIFY(ink(image, QColor(color).rgb()) >= 10);
+            const int x = qRound(image.width() * 0.96);
+            int band = 0;
+            for (int y = qRound(image.height() * 0.965); y < image.height(); ++y)
+                if (qGray(image.pixel(x, y)) < 160) ++band;
+            QCOMPARE(band > 0, show);
+        };
+        check(picture);
+        viewer.setAnnotateMode(false);
+        capture(viewer, "viewer-" + key);
+        check(viewer.grab().toImage());
+        viewer.setAnnotateMode(true);
+        viewer.setTracingPaper(100);
+        check(viewer.grab().toImage());
+        viewer.setTracingPaper(0);
+    }
+    // Removing the ink restores the identical counter in the cached path.
+    counter.visible = true;
+    viewer.setFootageOverlay(counter, source.spec.sourceA.metadata.frameRate);
+    viewer.setAnnotationFrame({});
+    if (qFuzzyCompare(viewer.devicePixelRatioF(), 1.0))
+        QCOMPARE(darkBox(viewer.grab().toImage()), full);
+}
+
+void TestReviewUi::counterInNativePdfPictures()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QDir target(qEnvironmentVariable("ATK_PROOF_DIR", dir.path()));
+    exporter::ReviewNotesSource source;
+    auto& input = source.spec.sourceA;
+    input.path = QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_sync_10s.mkv");
+    input.metadata.frameRate = {24, 1};
+    input.metadata.resolution = {1920, 1080};
+    input.rangeEndFrame = 239;
+    auto overlay = counterAnnotations();
+    overlay.notes = {{5, QStringLiteral("カウンター付近の指示を確認"), QStringLiteral("演出"), 1}};
+    source.spec.annotations.setFrame(overlay);
+    QVERIFY(source.counter.markers.change({}, timeline::FootageMarker{0, 1, "C023"}));
+
+    auto write = [&](const QString& name, const QVector<exporter::ReviewNotesSource>& sources,
+                     bool show, bool animation, bool timecode) {
+        exporter::ReviewNotesOptions options;
+        options.includeFootage = show;
+        options.animationFrames = animation;
+        options.includeSourceTimecode = timecode;
+        // Compare the single-frame pixels on white, then check the
+        // counter and EDL clearance on actual decoded pictures in the list.
+        options.tracingPaperPercent = sources.size() > 1 ? 25 : 100;
+        options.imagePriority = options.combineClips = sources.size() > 1;
+        options.outputPath = target.filePath(name + ".pdf");
+        exporter::ReviewNotesDocument header;
+        header.projectName = QStringLiteral("尺カウンターの確認");
+        header.clipName = name;
+        exporter::ReviewNotesJob job(sources, header, options);
+        QSignalSpy complete(&job, &exporter::ReviewNotesJob::completed);
+        QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
+        job.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!complete.isEmpty() || !failed.isEmpty(), 30000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+        QFile file(options.outputPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QString error;
+        QVERIFY2(exporter::ReviewNotesPdfWriter::verifyBytes(file.readAll(), &error, {QSize(1920, 1080)}),
+                 qPrintable(error));
+    };
+    source.counter.visible = false;
+    write("counter-on", {source}, true, true, true);
+    source.counter.visible = true;
+    write("counter-off", {source}, false, true, false);
+    write("counter-source", {source}, false, false, false);
+
+    source.clipLabel = "C023";
+    auto guide = source;
+    guide.clipLabel = "ALL01";
+    guide.counter = {};
+    guide.counter.reserveBurnIn = true;
+    timeline::FootageMarker incoming{47, 1, "C025", true};
+    incoming.outgoing = timeline::FootageOverlap{4, 81, "C024"};
+    QVERIFY(guide.counter.markers.change({}, incoming));
+    auto plain = source;
+    plain.counter = {};
+    plain.clipLabel = "C026";
+    auto leader = plain;
+    leader.clipLabel = "C027";
+    leader.counter.leaderFrames = 56;
+    auto silent = plain;
+    silent.clipLabel = "ALL02";
+    QVERIFY(silent.counter.markers.change({}, timeline::FootageMarker{0, 1, {}, true, true}));
+    write("counter-list", {source, guide, plain, leader, silent}, true, true, true);
 }
 
 void TestReviewUi::portableCopyReopensMovedProject()
@@ -1100,6 +1313,7 @@ void TestReviewUi::counterFollowsDisplayedFrame_data()
 {
     QTest::addColumn<QString>("file");
     QTest::newRow("fixture") << QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv");
+    QTest::newRow("30fps") << QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_compare_30fps.mkv");
     // Optional proof clip with audio and at least 53 pictures.
     const auto sample = qEnvironmentVariable("ATK_PROOF_MEDIA");
     if (!sample.isEmpty()) QTest::newRow("sample") << sample;
@@ -1211,9 +1425,14 @@ void TestReviewUi::counterFollowsDisplayedFrame()
         QCoreApplication::processEvents();
         capture(*dialog, QStringLiteral("counter-preview"));
         const auto initial = preview->grab().toImage();
+        auto* title = dialog->findChild<QLabel*>(QStringLiteral("FootagePreviewTitle"));
+        const auto count = [&](qint64 n) { return timeline::timecode::footageCount(n, playback->metadata().frameRate); };
+        QVERIFY(title && title->text().endsWith(count(53)));
         base->setCurrentIndex(1);
+        QVERIFY(title->text().endsWith(count(52)));
         QVERIFY(preview->grab().toImage() != initial);
         offset->setValue(1);
+        QVERIFY(title->text().endsWith(count(53)));
         QCOMPARE(preview->grab().toImage(), initial);
         offset->setValue(-70);
         QVERIFY(preview->grab().toImage() != initial);

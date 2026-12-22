@@ -60,8 +60,14 @@ QString FootageOverlay::textAt(qint64 index, media::FrameRate rate, const QFontM
 QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 index, media::FrameRate rate) const
 {
     if (!visible || index < 0 || !rate.isValid()) return {};
-    const QRectF area = image.intersected(painter.window()).adjusted(10, 10, -10, -10);
-    if (area.width() < 40 || area.height() < 16) return {};
+    // Fit and native-size PDF rendering use exactly the same proportions.
+    // When zoomed, keep the readout anchored to the visible picture. Use
+    // the viewport, not the dirty rect of a partially repainted stroke.
+    const QRectF picture = image.intersected(painter.window());
+    if (picture.isEmpty()) return {};
+    const qreal unit = std::min(picture.width(), picture.height()) / referenceShortSide;
+    const qreal margin = 10 * unit;
+    const QRectF area = picture.adjusted(margin, margin, -margin, -margin);
 
     QFont font;
     font.setFamilies({QStringLiteral("Consolas"), QStringLiteral("DejaVu Sans Mono"), QStringLiteral("Menlo")});
@@ -69,7 +75,7 @@ QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 inde
     font.setBold(true);
     font.setPixelSize(fontSize);
     const QFontMetricsF metrics(font, painter.device());
-    const QString text = textAt(index, rate, &metrics, area.width() - 18);
+    const QString text = textAt(index, rate, &metrics, area.width() / unit - 18);
     if (text.isEmpty()) return {};
     painter.save();
     painter.setFont(font);
@@ -77,7 +83,7 @@ QRectF FootageOverlay::paint(QPainter& painter, const QRectF& image, qint64 inde
     qreal width = 0;
     for (const auto& line : lines) width = std::max(width, metrics.horizontalAdvance(line));
     const QSizeF size(width + 18, metrics.height() + metrics.lineSpacing() * (lines.size() - 1) + 8);
-    const qreal scale = std::min({1.0, area.width() / size.width(), area.height() / size.height()});
+    const qreal scale = std::min({unit, area.width() / size.width(), area.height() / size.height()});
     const QSizeF scaled = size * scale;
     const auto lift = reserveBurnIn ? std::min(area.height() * 0.1, area.height() - scaled.height()) : 0.0;
     const QPointF origin(left ? area.left() : area.right() - scaled.width(),

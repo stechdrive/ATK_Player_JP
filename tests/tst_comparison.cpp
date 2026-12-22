@@ -28,6 +28,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <cmath>
 
 using atk::playback::CompareLayout;
@@ -353,7 +354,10 @@ void TestComparison::footageMarkerUsesClickedPaneWithoutMovingWipe()
     const auto clickCounter = [](auto* viewer) {
         viewer->repaint();
         const auto area = viewer->transform().imageRect().intersected(viewer->rect());
-        const auto point = (area.bottomRight() - QPointF(26, 22)).toPoint();
+        // A split pane can be much smaller than the source. Click the
+        // same point inside its counter as in a 1920 x 1080 picture.
+        const qreal scale = std::min(area.width(), area.height()) / 1080.0;
+        const auto point = (area.bottomRight() - QPointF(54, 24) * scale).toPoint();
         QTest::mouseClick(viewer, Qt::LeftButton, Qt::NoModifier, point);
         QTest::mouseDClick(viewer, Qt::LeftButton, Qt::NoModifier, point);
     };
