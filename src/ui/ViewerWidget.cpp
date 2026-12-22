@@ -614,6 +614,16 @@ void ViewerWidget::leaveEvent(QEvent* event)
 
 // --- Annotations ---------------------------------------------------------
 
+void ViewerWidget::setAnnotationAccess(const QSet<QString>& locked, bool canAdd)
+{
+    if (locked == m_lockedAuthors && canAdd == m_canAddAnnotation) return;
+    cancelStroke();
+    m_lockedAuthors = locked;
+    m_canAddAnnotation = canAdd;
+    if (m_selectedItemId && !findItem(m_selectedItemId)) setSelectionId(0);
+    update();
+}
+
 void ViewerWidget::setAnnotationFrame(const annotation::FrameAnnotation& frame)
 {
     // The usual edit while drawing is one stroke added on top: the cached
@@ -1016,7 +1026,7 @@ std::optional<annotation::AnnotationItem> ViewerWidget::findItem(quint64 id) con
 {
     if (id == 0 || m_annotationFrame.frame != m_frame.frameIndex) return std::nullopt;
     for (const annotation::AnnotationItem& item : m_annotationFrame.items)
-        if (item.id == id) return item;
+        if (item.id == id && !m_lockedAuthors.contains(item.author)) return item;
     return std::nullopt;
 }
 
@@ -1028,6 +1038,7 @@ quint64 ViewerWidget::itemAt(const QPointF& widgetPosition, bool textOnly) const
     if (m_flipHorizontal) p.setX(target.left() + target.right() - p.x());
     // Topmost first: the last drawn item is on top.
     for (auto it = m_annotationFrame.items.crbegin(); it != m_annotationFrame.items.crend(); ++it) {
+        if (m_lockedAuthors.contains(it->author)) continue;
         if (textOnly && it->tool != annotation::AnnotationTool::Text) continue;
         if (annotation::AnnotationRenderer::hitTest(target, *it, p, 4.0)) return it->id;
     }
@@ -1156,15 +1167,22 @@ bool ViewerWidget::beginStroke(const QPointF& position, float pressure, float ti
             beginTextEdit(stroke.frameIndex, *text, true);
             return true;
         }
-        if (!inside) return false;
+    }
+
+    // Existing, unlocked items can still be edited when the author's own
+    // layer is hidden or locked. A new stroke must never silently disappear.
+    if (!inside) return false;
+    if (!m_canAddAnnotation) {
+        emit postingBlocked();
+        return true;
+    }
+
+    if (m_tool.tool == AnnotationTool::Text) {
         stroke.kind = Kind::TextBox;
         m_stroke = stroke;
         update();
         return true;
     }
-
-    // Drawing starts on the picture; a press on the letterbox does nothing.
-    if (!inside) return false;
 
     stroke.kind = Kind::Draw;
     stroke.item = m_tool.makeItem(sourceImageHeight());

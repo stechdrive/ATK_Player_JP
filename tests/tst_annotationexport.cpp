@@ -1,5 +1,7 @@
 #include "annotation/AnnotationTypes.h"
 #include "export/ExportBurnInRenderer.h"
+#include "annotation/AnnotationHold.h"
+#include "annotation/ReviewLayers.h"
 #include "export/ExportJob.h"
 #include "export/ExportRenderer.h"
 #include "export/FFmpegExporter.h"
@@ -120,6 +122,7 @@ private slots:
     void referenceImageExports();
     void referenceImageCreatesNotesPage();
     void holdKeepsDrawingsUntilTheNextAnnotatedFrame();
+    void reviewerHoldsAreIndependent();
     void notesBecomeACaption();
     void annotationsOffOrComparisonLeaveFramesClean();
     void imageSequenceExportBurnsInDrawings_data();
@@ -236,6 +239,30 @@ void TestAnnotationExport::holdKeepsDrawingsUntilTheNextAnnotatedFrame()
     QCOMPARE(exporter::ExportBurnInRenderer::annotationFor(spec, 12)->frame, qint64(10));
     QCOMPARE(exporter::ExportBurnInRenderer::annotationFor(spec, 14)->frame, qint64(13));
     QVERIFY(exporter::ExportBurnInRenderer::annotationFor(spec, 30) == nullptr);
+}
+
+void TestAnnotationExport::reviewerHoldsAreIndependent()
+{
+    auto spec = specFor(0, 119);
+    spec.annotations = annotationsAt({10, 13, 17}, false);
+    auto second = spec.annotations.frame(13);
+    second.items[0].author = QStringLiteral("Other");
+    second.items[0].points[0].x = 0.75f;
+    spec.annotations.setFrame(second);
+    spec.burnIns.annotations = true;
+    spec.burnIns.annotationHoldFrames = 5;
+    const auto spans = annotation::holdSpans(spec.annotations, 30);
+    QCOMPARE(spans, QVector<annotation::HoldSpan>({{10, 16}, {13, 30}, {17, 30}}));
+    const auto both = renderFrame(spec, 14);
+    QVERIFY(isGreen(both));
+    const auto right = [](const QImage& frame) { return frame.pixelColor(frame.width() * 3 / 4, frame.height() / 4); };
+    QCOMPARE(right(both), kMarker);
+    QVERIFY(!isGreen(renderFrame(spec, 16)));
+    QCOMPARE(right(renderFrame(spec, 18)), kMarker);
+    spec.annotations = annotation::filterAuthors(spec.annotations, annotation::AuthorFilter::only({}));
+    const auto one = renderFrame(spec, 14);
+    QVERIFY(isGreen(one));
+    QVERIFY(right(one) != kMarker);
 }
 
 void TestAnnotationExport::notesBecomeACaption()

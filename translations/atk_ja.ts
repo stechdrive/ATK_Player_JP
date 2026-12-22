@@ -606,6 +606,10 @@
             <source>About ATK Player JP</source>
             <translation>ATK Player JP について</translation>
         </message>
+        <message>
+            <source>Merge Reviews...</source>
+            <translation>レビュー情報を統合…</translation>
+        </message>
     </context>
     <context>
         <name>CompareAudioWorker</name>
@@ -1045,6 +1049,10 @@
             <source>A source has invalid annotation data.</source>
             <translation>素材の描き込みデータが無効です。</translation>
         </message>
+        <message>
+            <source>Invalid review layer settings.</source>
+            <translation>記入者レイヤーの設定が正しくありません。</translation>
+        </message>
     </context>
     <context>
         <name>QCoreApplication</name>
@@ -1204,6 +1212,14 @@
         <message>
             <source> Nothing was saved.</source>
             <translation> 保存を中止しました。</translation>
+        </message>
+        <message>
+            <source>Anonymous</source>
+            <translation>匿名</translation>
+        </message>
+        <message>
+            <source>Drawings by %1</source>
+            <translation>描き込み　%1</translation>
         </message>
     </context>
     <context>
@@ -1897,6 +1913,18 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
             <translation>
                 <numerusform>クリップごとにPDFを1つずつ、合計%n件保存します。</numerusform>
             </translation>
+        </message>
+        <message>
+            <source>%1 images</source>
+            <translation>画像 %1 枚</translation>
+        </message>
+        <message>
+            <source>%1 PDFs by reviewer.</source>
+            <translation>記入者ごとに %1 件のPDFを書き出します。</translation>
+        </message>
+        <message>
+            <source>  Skipping %1 unavailable clips. Their reviews stay in the project.</source>
+            <translation>　素材を利用できない %1 クリップを除外します。指示はプロジェクトに残ります。</translation>
         </message>
     </context>
     <context>
@@ -2639,6 +2667,10 @@ Kept once the project is saved.</source>
             <source>MP4 Video (*.mp4)</source>
             <translation>MP4動画 (*.mp4)</translation>
         </message>
+        <message>
+            <source>Reviewers</source>
+            <translation>記入者</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::ExportProgressDialog</name>
@@ -2735,10 +2767,6 @@ Kept once the project is saved.</source>
             <translation>このメモ1件の記入者だけを変更します。</translation>
         </message>
         <message>
-            <source>Matches the exact name across all clips, including hidden and resolved notes.</source>
-            <translation>このプロジェクトの全クリップで、記入者名が完全に一致するメモを変更します。絞り込みで非表示のメモや解決済みのメモも含みます。</translation>
-        </message>
-        <message>
             <source>(Anonymous)</source>
             <translation>（匿名）</translation>
         </message>
@@ -2761,10 +2789,6 @@ Kept once the project is saved.</source>
         <message>
             <source>Change</source>
             <translation>変更する</translation>
-        </message>
-        <message>
-            <source>There are no notes in this project.</source>
-            <translation>このプロジェクトにはメモがありません。</translation>
         </message>
         <message>
             <source>Matching notes (%1) · Clips (%2)</source>
@@ -3886,6 +3910,86 @@ Remove the review from the library?</source>
             <source>There is already a footage marker here.</source>
             <translation>この位置にはすでに尺マーカーがあります。</translation>
         </message>
+        <message>
+            <source>Change Drawing Author</source>
+            <translation>選択した描き込みの記入者を変更</translation>
+        </message>
+        <message>
+            <source>Show and unlock your reviewer layer in Notes (F6) to draw.</source>
+            <translation>メモ（F6）で自分の記入者を表示し、ロックを解除すると描き込めます。</translation>
+        </message>
+        <message>
+            <source>Offline</source>
+            <translation>オフライン</translation>
+        </message>
+        <message>
+            <source>%1 drawings · Click to preview</source>
+            <translation>描き込み %1 件・クリックでプレビュー</translation>
+        </message>
+        <message>
+            <source>Offline · %1 · Frame %2</source>
+            <translation>オフライン・%1・%2 コマ目</translation>
+        </message>
+        <message>
+            <source>Approximate 16:9 preview. Relink media to check the original framing.</source>
+            <translation>16:9での仮表示です。再リンクすると元の画角で確認できます。</translation>
+        </message>
+        <message>
+            <source>Only this drawing will change.</source>
+            <translation>選択した描き込み 1 件の記入者だけを変更します。</translation>
+        </message>
+        <message>
+            <source>Notes and drawings</source>
+            <translation>コメントと描き込み</translation>
+        </message>
+        <message>
+            <source>Notes only</source>
+            <translation>コメントのみ</translation>
+        </message>
+        <message>
+            <source>Drawings only</source>
+            <translation>描き込みのみ</translation>
+        </message>
+        <message>
+            <source>There are no reviews in this project.</source>
+            <translation>このプロジェクトには指示がありません。</translation>
+        </message>
+        <message>
+            <source>Show and unlock the source reviewer and unlock the destination first.</source>
+            <translation>変更前の記入者を表示し、変更前と変更後の記入者のロックを解除してください。</translation>
+        </message>
+        <message>
+            <source>Notes (%1) · Drawings (%2) · Clips (%3)</source>
+            <translation>コメント %1 件・描き込み %2 件・対象クリップ %3 本</translation>
+        </message>
+        <message>
+            <source>Merge Reviews</source>
+            <translation>レビュー情報を統合</translation>
+        </message>
+        <message>
+            <source>Reading review projects…</source>
+            <translation>レビュー情報を読み込み中…</translation>
+        </message>
+        <message>
+            <source>The project changed. Review the merge again.</source>
+            <translation>プロジェクトが変更されました。もう一度統合内容を確認してください。</translation>
+        </message>
+        <message>
+            <source>A merged clip has changed. Its current reviews were kept.</source>
+            <translation>統合後に変更されたクリップがあるため、現在の指示を保持しました。</translation>
+        </message>
+        <message>
+            <source>Merged %1 clips. Added %2. Offline %3. Duplicates skipped %4.</source>
+            <translation>統合 %1 件・追加 %2 本・オフライン %3 本・重複 %4 件を除外</translation>
+        </message>
+        <message>
+            <source>Match exact reviewer names across all clips. Include filtered and resolved notes. Hidden or locked layers cannot be edited.</source>
+            <translation>全クリップで記入者名が完全に一致する指示を変更します。絞り込みで隠れたコメントや解決済みも含みます。非表示・ロック中の記入者は変更できません。</translation>
+        </message>
+        <message>
+            <source>Apply to</source>
+            <translation>変更対象</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::MediaInformationDialog</name>
@@ -4137,7 +4241,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>✎ Drawing</source>
-            <translation>✎ 描き込み</translation>
+            <translation>描き込み</translation>
         </message>
         <message>
             <source>✓ Resolved</source>
@@ -4197,7 +4301,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>Reviewer name</source>
-            <translation>メモの記入者名</translation>
+            <translation>コメントと描き込みの記入者名</translation>
         </message>
         <message>
             <source>Your name</source>
@@ -4308,6 +4412,78 @@ Write one below…</source>
         <message>
             <source>Delete</source>
             <translation>削除</translation>
+        </message>
+        <message>
+            <source>View offline reviews</source>
+            <translation>オフラインの指示を確認</translation>
+        </message>
+        <message>
+            <source>Reviewers</source>
+            <translation>記入者</translation>
+        </message>
+        <message>
+            <source>Solo</source>
+            <translation>単独表示</translation>
+        </message>
+        <message>
+            <source>Show All</source>
+            <translation>全員表示</translation>
+        </message>
+        <message>
+            <source>Show</source>
+            <translation>表示</translation>
+        </message>
+        <message>
+            <source>Author</source>
+            <translation>記入者</translation>
+        </message>
+        <message>
+            <source>Drawings</source>
+            <translation>描き込み</translation>
+        </message>
+        <message>
+            <source>Lock</source>
+            <translation>ロック</translation>
+        </message>
+        <message>
+            <source>Project totals. Double-click an author to solo or restore. Lock prevents editing.</source>
+            <translation>件数はプロジェクト全体の合計です。記入者名をダブルクリックすると単独表示と元の表示を切り替えます。ロック中は編集できません。</translation>
+        </message>
+        <message>
+            <source>Restore</source>
+            <translation>表示を戻す</translation>
+        </message>
+        <message>
+            <source>Current clip</source>
+            <translation>表示中のクリップ</translation>
+        </message>
+        <message>
+            <source>Offline · %1</source>
+            <translation>オフライン・%1</translation>
+        </message>
+        <message>
+            <source>Offline reviews are read-only</source>
+            <translation>オフラインの指示は閲覧専用です</translation>
+        </message>
+        <message>
+            <source>Show and unlock your layer to post</source>
+            <translation>自分の記入者を表示し、ロックを解除してください</translation>
+        </message>
+        <message>
+            <source>Click to preview drawings without media</source>
+            <translation>クリックすると素材なしで描き込みを確認できます</translation>
+        </message>
+        <message>
+            <source>Preview Drawings</source>
+            <translation>描き込みをプレビュー</translation>
+        </message>
+        <message>
+            <source>Restore Reviewers</source>
+            <translation>記入者の表示を戻す</translation>
+        </message>
+        <message>
+            <source>Solo This Author</source>
+            <translation>この記入者だけを表示</translation>
         </message>
     </context>
     <context>
@@ -4768,6 +4944,18 @@ The clips and the review's project file stay where they are; you can open the pr
             <translation>
                 <numerusform>%nコマを書き出します。</numerusform>
             </translation>
+        </message>
+        <message>
+            <source>Open the folder when it is done</source>
+            <translation>完了後にフォルダーを開く</translation>
+        </message>
+        <message>
+            <source>%1 PDFs. Reviewer names will be appended to the filename.</source>
+            <translation>PDF %1 件を出力します。ファイル名の末尾に記入者名を付けます。</translation>
+        </message>
+        <message>
+            <source>%1 images in one PDF, grouped by frame and reviewer.</source>
+            <translation>1つのPDFにコマ・記入者ごとに画像を %1 枚掲載します。</translation>
         </message>
     </context>
     <context>
@@ -5703,6 +5891,219 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Starts with the viewer setting. Pictures include drawings at the source resolution.</source>
             <translation>初期値はプレイヤーの表示に従います。描き込みを含む画像を元の素材と同じ解像度で埋め込みます。</translation>
+        </message>
+        <message>
+            <source>Reviewer layout</source>
+            <translation>記入者別の配置</translation>
+        </message>
+        <message>
+            <source>Overlay on one image</source>
+            <translation>同じコマに合成</translation>
+        </message>
+        <message>
+            <source>Separate images in one PDF</source>
+            <translation>1つのPDFで画像を分ける</translation>
+        </message>
+        <message>
+            <source>Separate PDFs by reviewer</source>
+            <translation>記入者ごとにPDFを分ける</translation>
+        </message>
+        <message>
+            <source>Reviewers</source>
+            <translation>記入者</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReviewMerge</name>
+        <message>
+            <source>The combined reference images exceed the project limit.</source>
+            <translation>統合すると参考画像がプロジェクトの容量上限を超えます。</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>コメント</translation>
+        </message>
+        <message>
+            <source>Drawing</source>
+            <translation>描き込み</translation>
+        </message>
+        <message>
+            <source>%1 · frame %2 → %3 · %4 %5</source>
+            <translation>%1・%2 コマ目 → %3 コマ目・%4 %5</translation>
+        </message>
+        <message>
+            <source>Too many instructions on %1, frame %2.</source>
+            <translation>%1 の %2 コマ目にある指示が上限を超えます。</translation>
+        </message>
+        <message>
+            <source>The reviewer name is too long.</source>
+            <translation>記入者名が長すぎます。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ReviewAuthorPicker</name>
+        <message>
+            <source>Reviewers to export</source>
+            <translation>出力する記入者</translation>
+        </message>
+        <message>
+            <source>All reviewers</source>
+            <translation>全員</translation>
+        </message>
+        <message>
+            <source>Visible reviewers</source>
+            <translation>表示中の記入者</translation>
+        </message>
+        <message>
+            <source>Selected reviewers</source>
+            <translation>指定した記入者</translation>
+        </message>
+        <message>
+            <source>Anonymous</source>
+            <translation>匿名</translation>
+        </message>
+        <message>
+            <source>Choose (%1)</source>
+            <translation>選択（%1）</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ReviewMergeDialog</name>
+        <message>
+            <source>Merge Reviews</source>
+            <translation>レビュー情報を統合</translation>
+        </message>
+        <message>
+            <source>Match by the original media filename and keep source frame numbers. Existing clips keep their order, links, markers and playback ranges.</source>
+            <translation>元の素材ファイル名で照合し、同じコマに指示をまとめます。既存のクリップの順序、リンク、尺マーカー、再生範囲は変わりません。</translation>
+        </message>
+        <message>
+            <source>Project</source>
+            <translation>プロジェクト</translation>
+        </message>
+        <message>
+            <source>Anonymous reviews</source>
+            <translation>記入者未設定</translation>
+        </message>
+        <message>
+            <source>Fill in missing author only</source>
+            <translation>未設定の指示にだけ補う記入者名</translation>
+        </message>
+        <message>
+            <source>Leave blank for anonymous</source>
+            <translation>空欄なら匿名のまま</translation>
+        </message>
+        <message>
+            <source>All reviews have authors</source>
+            <translation>全件に記入者を設定済み</translation>
+        </message>
+        <message>
+            <source>Ignore the last file extension</source>
+            <translation>拡張子の違いを無視する</translation>
+        </message>
+        <message>
+            <source>Match letter case</source>
+            <translation>大文字と小文字を区別する</translation>
+        </message>
+        <message>
+            <source>Include clips without reviews</source>
+            <translation>指示のないクリップも追加する</translation>
+        </message>
+        <message>
+            <source>Lock new reviewers except myself and anonymous</source>
+            <translation>新しい記入者をロックする（自分と匿名を除く）</translation>
+        </message>
+        <message>
+            <source>Source clip</source>
+            <translation>元の素材</translation>
+        </message>
+        <message>
+            <source>Destination</source>
+            <translation>統合先</translation>
+        </message>
+        <message>
+            <source>Action</source>
+            <translation>処理</translation>
+        </message>
+        <message>
+            <source>Notes</source>
+            <translation>コメント</translation>
+        </message>
+        <message>
+            <source>Drawings</source>
+            <translation>描き込み</translation>
+        </message>
+        <message>
+            <source>Duplicates</source>
+            <translation>重複</translation>
+        </message>
+        <message>
+            <source>Different edits</source>
+            <translation>編集の相違</translation>
+        </message>
+        <message>
+            <source>New network paths and image sequences stay offline. Relink them later. Only the selected projects and direct local paths are checked. Save the result under a new name to keep the originals.</source>
+            <translation>新規のネットワーク素材と連番画像はオフラインで追加します。後から再リンクしてください。確認するのは選択したプロジェクトと記録済みのローカルパスだけです。元のプロジェクトを残すには別名で保存してください。</translation>
+        </message>
+        <message>
+            <source>Merge</source>
+            <translation>統合</translation>
+        </message>
+        <message>
+            <source>Merge %1 · Add %2 · Offline %3 · To confirm %4 · Duplicates %5 · Different edits %6</source>
+            <translation>統合 %1 件・追加 %2 本・オフライン %3 本・要確認 %4 件・重複 %5 件・編集の相違 %6 件</translation>
+        </message>
+        <message>
+            <source>Choose a destination or how to keep different edits.</source>
+            <translation>統合先や、編集が異なる指示の残し方を選んでください。</translation>
+        </message>
+        <message>
+            <source>There are no new reviews or clips to add.</source>
+            <translation>新たに追加する指示やクリップはありません。</translation>
+        </message>
+        <message>
+            <source>Choose a clip…</source>
+            <translation>統合先を選択…</translation>
+        </message>
+        <message>
+            <source>Add separately</source>
+            <translation>別のクリップとして追加</translation>
+        </message>
+        <message>
+            <source>Skip this clip</source>
+            <translation>このクリップを除外</translation>
+        </message>
+        <message>
+            <source>Skipped</source>
+            <translation>除外</translation>
+        </message>
+        <message>
+            <source>Confirm</source>
+            <translation>要確認</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>追加</translation>
+        </message>
+        <message>
+            <source>Unchanged</source>
+            <translation>変更なし</translation>
+        </message>
+        <message>
+            <source> · Offline</source>
+            <translation>・オフライン</translation>
+        </message>
+        <message>
+            <source>Choose (%1)…</source>
+            <translation>選択（%1 件）…</translation>
+        </message>
+        <message>
+            <source>Keep existing</source>
+            <translation>既存のみ残す</translation>
+        </message>
+        <message>
+            <source>Keep both</source>
+            <translation>両方残す</translation>
         </message>
     </context>
 </TS>

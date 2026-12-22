@@ -47,6 +47,7 @@ set(ATK_CORE_SOURCES
     annotation/AnnotationTransform.cpp
     annotation/AnnotationGhosting.cpp
     annotation/AnnotationHold.cpp
+    annotation/ReviewLayers.cpp
     annotation/AnnotationStore.cpp
     annotation/AnnotationEraser.cpp
     annotation/AbrReader.cpp
@@ -66,6 +67,7 @@ set(ATK_CORE_SOURCES
 
     project/Project.cpp
     project/ProjectSerializer.cpp
+    project/ReviewMerge.cpp
     project/MediaRelink.cpp
 
     review/BatchRename.cpp
@@ -134,6 +136,7 @@ set(ATK_CORE_HEADERS
     annotation/AnnotationTransform.h
     annotation/AnnotationGhosting.h
     annotation/AnnotationHold.h
+    annotation/ReviewLayers.h
     annotation/AnnotationStore.h
     annotation/AnnotationEraser.h
     annotation/AbrReader.h
@@ -153,6 +156,7 @@ set(ATK_CORE_HEADERS
 
     project/Project.h
     project/ProjectSerializer.h
+    project/ReviewMerge.h
     project/MediaRelink.h
     review/BatchRename.h
     review/CompoundFile.h

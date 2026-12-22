@@ -33,6 +33,7 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::NewProject,         "file.newProject",       QT_TRANSLATE_NOOP("Command", "New Project"),          C::File,     "Ctrl+N",       false },
     CommandDefinition{ CommandId::AddMediaToPlaylist, "file.addMediaPlaylist", QT_TRANSLATE_NOOP("Command", "Add Media to Playlist..."),C::File,   nullptr,        false },
     CommandDefinition{ CommandId::OpenProject,        "file.openProject",      QT_TRANSLATE_NOOP("Command", "Open Project..."),      C::File,     "Ctrl+Shift+O", false },
+    CommandDefinition{ CommandId::MergeReviews,       "file.mergeReviews",     QT_TRANSLATE_NOOP("Command", "Merge Reviews..."),     C::File,     nullptr,        false },
     CommandDefinition{ CommandId::SaveProject,        "file.saveProject",      QT_TRANSLATE_NOOP("Command", "Save Project"),         C::File,     "Ctrl+S",       false },
     CommandDefinition{ CommandId::SaveProjectAs,      "file.saveProjectAs",    QT_TRANSLATE_NOOP("Command", "Save Project As..."),   C::File,     "Ctrl+Shift+S", false },
     CommandDefinition{ CommandId::ExportReview,       "file.exportReview",     QT_TRANSLATE_NOOP("Command", "Export Review..."),     C::File,     nullptr,        false },

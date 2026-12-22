@@ -272,10 +272,10 @@ and A/B comparison work as described in the README.
   to remove it. A newer copy of a drawing or note takes priority for
   `Ctrl+V`. **Paste Image** always uses the system clipboard.
   PNG data is embedded once per distinct image. Projects with images use
-  format v7 and require a compatible player. Use **Save As** to keep a copy
+  format v7 or newer and require a compatible player. Use **Save As** to keep a copy
   for older builds. Images follow drawing hold and burn-in settings.
 - **Hold Drawings** (`Shift+H`, the pin button): a drawing stays on screen on
-  the frames after it until the next drawing, like a held key drawing, and a
+  the frames after it until that reviewer draws again. A
   faint bar under the timeline shows how far each one holds. The arrow beside
   the button chooses what drawing on a held frame does: **Add to Current
   Drawing** adds the strokes to the held drawing, on the frame it was drawn
@@ -329,6 +329,45 @@ and A/B comparison work as described in the README.
   Approved) in the review header. It shows on the playlist card and is saved
   in the project.
 
+### Bringing multiple reviewers together
+
+Set **Reviewer name** in **Notes** (`F6`) before you start. Check the name
+before sharing a file, as it can initially come from Windows. A blank name
+means anonymous. New comments, drawings and reference images use this name.
+Editing or moving an instruction keeps its author. Pasting creates a new
+instruction. Send your saved `.atkproj` to the coordinator.
+
+1. Start with your own playlist or use `Ctrl+N`. Choose **File → Merge
+   Reviews** and select the projects together. You can fill in missing names
+   per file. Existing names stay intact.
+2. Check the match table. Only the original filename is used. Ignoring the
+   final extension matches `C001_T1.mov` with `C001_T1.mp4`, keeping
+   `C001_T2` distinct. Matching ignores case unless you enable **Match letter
+   case**. Confirm ambiguous destinations. Source frame numbers must refer
+   to the same pictures. No leader or rate conversion takes place.
+3. Choose how to handle different edits of the same instruction. Identical
+   imports are skipped. **Keep both** preserves both versions. Confirm to
+   append new cuts and merge instructions in place on existing ones. The
+   existing playlist order, links, markers, leaders and ranges stay intact.
+   Use `Ctrl+Z` to undo the merge or `Ctrl+Shift+Z` to redo it.
+4. Use **Save As** to keep the originals. Files with new instruction IDs,
+   reviewer layers, locks or offline imports use format v9. Versions 1–8
+   still open. Legacy entries use their clip and local instruction IDs
+   together. Copies made independently may look identical and remain distinct.
+
+On Windows, new clips with directly accessible local media can play after
+confirmation. Network references, missing clips and image sequences remain
+offline. In Notes choose the offline clip and click a drawing card for a
+16:9 preview. Right-click its playlist entry and choose **Relink Media**
+when the footage is available.
+
+The Notes panel groups exact names across the project. Double-click a name
+to solo or restore it, or use **Show All**. Locks are saved. Visibility is
+temporary. A new named reviewer other than yourself is initially locked
+unless you turn that option off. Show and unlock a layer before editing.
+To correct one drawing, select it and use **Change Drawing Author**. For a
+bulk change, choose notes, drawings or both in **Change Authors in Project**.
+
 ## 6. Sending the review
 
 The **Export** button in the review header holds:
@@ -348,6 +387,14 @@ The **Export** button in the review header holds:
 
 The **File** menu has all of these plus **Export Image Sequence…**.
 
+Choose all, visible or selected reviewers for PDFs, stills, sequences
+and videos. When you have isolated reviewers in Notes, the dialog starts
+with the visible set. PDFs can overlay one frame, separate each reviewer's
+image and comments within one document, or write separate PDFs with names
+appended to the filenames. Continuous PDFs group the chosen playlist clips
+for each reviewer. Offline reviews remain in the project and are listed
+as unavailable before batch export.
+
 Both PDF dialogs offer **Page layout** for A4 and US Letter. **Compact
 (portrait)** is the initial choice for single and per-clip PDFs, which share
 one setting. Continuous PDFs start with **Large images (landscape, auto-fit)**
@@ -362,7 +409,7 @@ animation frame**. An **8-frame leader** makes source frame 9 animation
 frame 001. Choose **No leader** for a clip that starts on 001, enter a custom
 length or set the displayed frame to 001. Footage markers and EDL intervals
 take priority. **Follow counter preferences** removes a clip override.
-Explicit clip starts require project format v8. Save a separate copy for
+Explicit clip starts require project format v8 or newer. Save a separate copy for
 older builds. In the batch dialog, highlight rows to edit their starts.
 Changes to checked rows apply to the project when you start the export.
 Undo restores the previous starts together.

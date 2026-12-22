@@ -36,6 +36,10 @@ public:
     /// e.g. "Windows 11 Home (10.0.26200)".
     static QString operatingSystemDescription();
 
+    /// Worker only. True only for an exact file on known local storage. Never
+    /// follow network drives, junctions or links from an imported project.
+    static bool isLocalReviewFile(const QString& path);
+
     /// Directory for application-managed data (caches, recent-file lists).
     /// Created on first use if it does not exist.
     static QString applicationDataDirectory();

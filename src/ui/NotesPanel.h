@@ -1,6 +1,6 @@
 #pragma once
 
-#include "annotation/AnnotationTypes.h"
+#include "annotation/ReviewLayers.h"
 
 #include <QHash>
 #include <QVector>
@@ -16,6 +16,7 @@ class QPlainTextEdit;
 class QPushButton;
 class QStackedWidget;
 class QToolButton;
+class QTreeWidget;
 
 namespace atk::ui {
 
@@ -45,12 +46,17 @@ public:
 
     explicit NotesPanel(QWidget* parent = nullptr);
 
+    /// Numeric note IDs and frame numbers are only unique within a clip.
+    void setReviewSource(const QUuid& clip, bool resetProject = false);
+
     /// The frame new notes go to. `available` is false with no clip open.
     void setCurrentFrame(qint64 frame, const QString& timecode, bool available);
     qint64 currentFrame() const { return m_currentFrame; }
     void setNotes(const QVector<NoteRow>& rows);
     const QVector<NoteRow>& notes() const { return m_rows; }
 
+    void setLayers(const annotation::AuthorCounts& counts, const annotation::ReviewLayers& layers);
+    void setOfflineClips(const QVector<QPair<QUuid, QString>>& clips, const QUuid& selected);
     void setReviewerName(const QString& name);
     QString reviewerName() const;
 
@@ -85,6 +91,12 @@ signals:
     void copyNoteRequested(qint64 frame, quint64 noteId, bool cut);
     void noteActivated(qint64 frame);
     void reviewerNameChanged(const QString& name);
+    void postingNameChanged(const QString& name);
+    void layerVisibilityChanged(const QString& name, bool visible);
+    void layerLockChanged(const QString& name, bool locked);
+    void toggleSoloRequested(const QString& name);
+    void showAllRequested();
+    void offlineClipRequested(const QUuid& clip);
     /// The panel's export shortcuts: a Review Notes PDF, or the annotated video.
     void exportPdfRequested();
     void exportVideoRequested();
@@ -104,6 +116,13 @@ private:
     void showContextMenu(const QPoint& position);
     const NoteRow* rowFor(QListWidgetItem* item) const;
 
+    QComboBox* m_offlineClips = nullptr;
+    bool m_offline = false;
+    QTreeWidget* m_authors = nullptr;
+    QPushButton* m_solo = nullptr;
+    QWidget* m_layerBar = nullptr;
+    annotation::AuthorCounts m_counts;
+    annotation::ReviewLayers m_layers;
     QComboBox* m_filter = nullptr;
     QToolButton* m_searchButton = nullptr;
     QToolButton* m_sortButton = nullptr;
@@ -123,7 +142,8 @@ private:
     QPushButton* m_exportVideo = nullptr;
 
     QVector<NoteRow> m_rows;
-    QHash<qint64, QString> m_drafts; // unsent text per frame
+    QUuid m_reviewSource;
+    QHash<QPair<QUuid, qint64>, QString> m_drafts; // unsent text per clip and frame
     qint64 m_currentFrame = -1;
     QString m_currentTimecode;
     void refreshSortButton();

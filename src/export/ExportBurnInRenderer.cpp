@@ -3,6 +3,8 @@
 #include "timeline/Bookmark.h"
 #include "timeline/Timecode.h"
 #include <QFontMetrics>
+#include <QHash>
+#include <utility>
 #include <QPainter>
 #include <algorithm>
 
@@ -135,6 +137,35 @@ QRect ExportBurnInRenderer::noteBounds(const QSize& size)
     return {size.width() - margin - width, size.height() / 2, width, std::max(1, size.height() / 2 - margin)};
 }
 
+// Video/sequence holds use a bounded window. Each reviewer keeps their own
+// latest instruction. Preserve both the original stacking order and the
+// actual source number of any held comments.
+static QVector<annotation::FrameAnnotation> heldReviews(const ExportSpec& spec, qint64 frame)
+{
+    if (spec.comparison || (!spec.burnIns.annotations && !spec.burnIns.annotationNotes)) return {};
+    if (spec.burnIns.annotationHoldFrames <= 0) {
+        if (auto* own = ExportBurnInRenderer::annotationFor(spec, frame)) return {*own};
+        return {};
+    }
+    const auto& data = spec.annotations.frames();
+    const auto begin = data.lowerBound(std::max<qint64>(0, frame - spec.burnIns.annotationHoldFrames));
+    const auto end = data.upperBound(frame);
+    QHash<QString, qint64> latest;
+    for (auto it = begin; it != end; ++it) {
+        for (const auto& item : it->items) latest.insert(item.author, it.key());
+        for (const auto& note : it->notes) latest.insert(note.author, it.key());
+    }
+    QVector<annotation::FrameAnnotation> result;
+    for (auto it = begin; it != end; ++it) {
+        auto shown = *it;
+        const auto superseded = [&](const auto& item) { return latest.value(item.author) != it.key(); };
+        shown.items.removeIf(superseded);
+        shown.notes.removeIf(superseded);
+        if (!shown.isEmpty()) result.append(std::move(shown));
+    }
+    return result;
+}
+
 void ExportBurnInRenderer::apply(QImage& image, const ExportSpec& spec, qint64 frame)
 {
     if (!spec.burnIns.enabled() || image.isNull()) return;
@@ -153,26 +184,26 @@ void ExportBurnInRenderer::apply(QImage& image, const ExportSpec& spec, qint64 f
 
     // Drawings go on the picture first, so labels stay readable on top. The
     // content rect excludes the even-size padding of video output.
-    const annotation::FrameAnnotation* drawn = annotationFor(spec, frame);
-    if (drawn && spec.burnIns.annotations && drawn->hasDrawings()) {
-        const QSize content = spec.contentSize().isEmpty() ? image.size() : spec.contentSize();
-        painter.save();
-        annotation::AnnotationRenderer::paintFrame(painter, QRectF(QPointF(0, 0), QSizeF(content)), *drawn);
-        painter.restore();
-        painter.setFont(font);
-    }
-    if (drawn && spec.burnIns.annotationNotes && !drawn->notes.isEmpty()) {
-        // SyncSketch-style caption: frame and timecode, then each note.
-        const QRect safe = noteBounds(image.size());
-        QStringList lines;
-        lines << QStringLiteral("Frame %1  ·  %2").arg(drawn->frame + 1)
-                     .arg(timeline::timecode::fromFrame(drawn->frame, spec.sourceA.metadata.frameRate));
-        for (const annotation::FrameNote& note : drawn->notes) {
+    const auto reviews = heldReviews(spec, frame);
+    QStringList captions;
+    for (const auto& drawn : reviews) {
+        if (spec.burnIns.annotations && drawn.hasDrawings()) {
+            painter.save();
+            annotation::AnnotationRenderer::paintFrame(painter, QRectF(QPointF(0, 0), QSizeF(contentSize)), drawn);
+            painter.restore();
+        }
+        if (!spec.burnIns.annotationNotes || drawn.notes.isEmpty()) continue;
+        captions << QStringLiteral("Frame %1  ·  %2").arg(drawn.frame + 1)
+                     .arg(timeline::timecode::fromFrame(drawn.frame, spec.sourceA.metadata.frameRate));
+        for (const auto& note : drawn.notes) {
             const QString author = note.author.trimmed();
-            lines << (author.isEmpty() ? note.text.trimmed() : author + QStringLiteral(": ") + note.text.trimmed())
+            captions << (author.isEmpty() ? note.text.trimmed() : author + QStringLiteral(": ") + note.text.trimmed())
                      + (note.resolved ? QStringLiteral("  ✓") : QString());
         }
-        const QString text = lines.join(QLatin1Char('\n'));
+    }
+    if (!captions.isEmpty()) {
+        const QRect safe = noteBounds(image.size());
+        const QString text = captions.join(QLatin1Char('\n'));
         const QRect measure = QFontMetrics(font).boundingRect(
             QRect(0, 0, safe.width() - unit * 8, safe.height()), Qt::TextWordWrap, text);
         const int cardHeight = std::min(safe.height(), measure.height() + unit * 6);

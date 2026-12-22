@@ -51,6 +51,7 @@ public:
     void setOpenFolderWhenDone(bool open);
     bool openFolderWhenDone() const;
     void setDefaults(const ApplicationSettings& settings);
+    void setVisibleReviewers(const annotation::AuthorFilter& visible);
     void setIncludeNoteText(bool include);
     bool includeNoteText() const;
 

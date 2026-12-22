@@ -20,6 +20,30 @@
 
 namespace atk::platform {
 
+bool PlatformInfo::isLocalReviewFile(const QString& path)
+{
+    const auto name = QDir::toNativeSeparators(path);
+    if (name.size() < 4 || name.mid(1, 2) != QStringLiteral(":\\")
+        || name.contains(QLatin1Char('*')) || name.contains(QLatin1Char('?'))
+        || name.indexOf(QLatin1Char(':'), 2) >= 0) return false;
+    // Query the local DOS device table before touching the path. In particular
+    // a disconnected mapped drive must not start a network reconnect.
+    wchar_t device[1024]{};
+    if (!QueryDosDeviceW(name.left(2).toStdWString().c_str(), device, DWORD(std::size(device)))
+        || !QString::fromWCharArray(device).startsWith(QStringLiteral("\\Device\\HarddiskVolume"),
+                                                      Qt::CaseInsensitive)) return false;
+    for (qsizetype start = 3; ; ) {
+        const auto next = name.indexOf(QLatin1Char('\\'), start);
+        const auto part = next < 0 ? name : name.left(next);
+        const DWORD attr = GetFileAttributesW(part.toStdWString().c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE)))
+            return false;
+        if (next < 0) return !(attr & FILE_ATTRIBUTE_DIRECTORY);
+        if (!(attr & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        start = next + 1;
+    }
+}
+
 QString PlatformInfo::operatingSystemDescription()
 {
     return QStringLiteral("%1 (%2)")

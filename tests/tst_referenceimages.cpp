@@ -139,6 +139,9 @@ void TestReferenceImages::fileDialogEmbedsOneImage()
 {
     Review r;
     QVERIFY(r.open());
+    auto* notes = r.window.findChild<ui::NotesPanel*>();
+    QVERIFY(notes);
+    notes->setReviewerName(QStringLiteral("作監"));
     QCOMPARE(r.insert->text(), QStringLiteral("画像ファイルから挿入"));
     auto* bar = r.window.findChild<ui::AnnotationToolbar*>();
     QVERIFY(bar && !r.insert->icon().isNull() && !r.paste->icon().isNull());
@@ -182,6 +185,8 @@ void TestReferenceImages::fileDialogEmbedsOneImage()
     QCOMPARE(r.frame().items.size(), 1);
     QCOMPARE(r.window.project()->entries().size(), 1);
     const auto inserted = *r.viewer->selectedImage();
+    QCOMPARE(inserted.author, QStringLiteral("作監"));
+    QVERIFY(!inserted.reviewId.isNull());
     QCOMPARE(inserted.image.pixels().size(), pixels.size());
     QCOMPARE(inserted.image.pixels().pixelColor(5, 5).alpha(), 133);
     QCOMPARE(r.viewer->annotationTool().tool, annotation::AnnotationTool::Select);
@@ -190,10 +195,13 @@ void TestReferenceImages::fileDialogEmbedsOneImage()
     QVERIFY(r.frame().items.isEmpty());
     r.action("draw.redo")->trigger();
     QCOMPARE(r.frame().items.first(), inserted);
+    notes->setReviewerName(QStringLiteral("演出"));
     QVERIFY(r.viewer->selectItem(inserted.id));
     r.viewer->setSelectedImageOpacity(42);
     const auto saved = r.frame();
     QCOMPARE(saved.items.first().opacity, 0.42);
+    QCOMPARE(saved.items.first().author, inserted.author);
+    QCOMPARE(saved.items.first().reviewId, inserted.reviewId);
     const QString output = qEnvironmentVariable("ATK_PROOF_DIR");
     if (!output.isEmpty()) QVERIFY(bar->grab().save(QDir(output).filePath(QStringLiteral("image-tools.png"))));
     r.action("file.saveProject")->trigger();
@@ -214,6 +222,7 @@ void TestReferenceImages::explorerCopyRespectsPastePriority()
     auto* paste = r.action("draw.paste");
     auto* panel = r.window.findChild<ui::NotesPanel*>();
     QVERIFY(panel && paste);
+    panel->setReviewerName(QStringLiteral("A"));
     const QString jpg = fixture("atk_still_320x180.jpg");
     const QString png = fixture("atk_still_64x36.png");
     copyFile(fixture("atk_sync_10s.mkv"));
@@ -227,11 +236,16 @@ void TestReferenceImages::explorerCopyRespectsPastePriority()
     QTest::keyClick(r.viewer, Qt::Key_V, Qt::ControlModifier);
     QTRY_COMPARE(r.frame().items.size(), 1);
     QCOMPARE(r.frame().items.first().image.pixels().size(), QSize(64, 36));
+    QCOMPARE(r.frame().items.first().author, QStringLiteral("A"));
+    panel->setReviewerName(QStringLiteral("B"));
     r.viewer->setSelectedImageOpacity(53);
     r.action("draw.copy")->trigger();
     QTest::keyClick(r.viewer, Qt::Key_V, Qt::ControlModifier);
     QCOMPARE(r.frame().items.size(), 2);
     QCOMPARE(r.frame().items.last().opacity, 0.53);
+    QCOMPARE(r.frame().items.first().author, QStringLiteral("A"));
+    QCOMPARE(r.frame().items.last().author, QStringLiteral("B"));
+    QVERIFY(r.frame().items.first().reviewId != r.frame().items.last().reviewId);
     r.paste->trigger();
     QTRY_COMPARE(r.frame().items.size(), 3);
     QCOMPARE(r.frame().items.last().opacity, 1.0);
@@ -247,9 +261,13 @@ void TestReferenceImages::explorerCopyRespectsPastePriority()
     QTest::keyClick(panel->composer(), Qt::Key_Return);
     QCOMPARE(r.frame().notes.size(), 1);
     panel->copyNoteRequested(30, r.frame().notes.first().id, false);
+    panel->setReviewerName(QStringLiteral("C"));
     r.viewer->setFocus();
     QTest::keyClick(r.viewer, Qt::Key_V, Qt::ControlModifier);
     QCOMPARE(r.frame().notes.size(), 2);
+    QCOMPARE(r.frame().notes.first().author, QStringLiteral("B"));
+    QCOMPARE(r.frame().notes.last().author, QStringLiteral("C"));
+    QVERIFY(r.frame().notes.first().reviewId != r.frame().notes.last().reviewId);
     QCOMPARE(r.frame().items.size(), 4);
 
     // When a program supplies both a URL and actual image data, keep the pixels.
@@ -262,6 +280,7 @@ void TestReferenceImages::explorerCopyRespectsPastePriority()
     QTest::keyClick(r.viewer, Qt::Key_V, Qt::ControlModifier);
     QTRY_COMPARE(r.frame().items.size(), 5);
     QCOMPARE(r.frame().items.last().image.pixels().size(), bitmap.size());
+    QCOMPARE(r.frame().items.last().author, QStringLiteral("C"));
     auto* text = new QMimeData;
     text->setUrls({QUrl::fromLocalFile(png)});
     text->setText(QStringLiteral("貼り付け文字"));
@@ -414,8 +433,16 @@ void TestReferenceImages::pendingImageCannotFollowNavigation()
     QVERIFY(r.window.statusBar()->currentMessage().contains(QStringLiteral("読み込めません")));
     QCOMPARE(project->entries().size(), 2);
     QVERIFY(r.frame().isEmpty());
+    auto* panel = r.window.findChild<ui::NotesPanel*>();
+    QVERIFY(panel);
+    panel->setReviewerName(QStringLiteral("A"));
+    QVERIFY(drop(&r.window, point, {png}));
+    panel->setReviewerName(QStringLiteral("B"));
+    QTRY_VERIFY(r.insert->isEnabled());
+    QVERIFY(r.frame().isEmpty());
     QVERIFY(drop(&r.window, point, {png}));
     QTRY_COMPARE(r.frame().items.size(), 1);
+    QCOMPARE(r.frame().items.first().author, QStringLiteral("B"));
 }
 
 QTEST_MAIN(TestReferenceImages)

@@ -129,6 +129,7 @@ void Project::setModified(bool modified)
         m_savedExportFolder = m_exportFolder;
         m_savedExportBurnIns = m_exportBurnIns;
         m_savedCategories = m_categories;
+        m_savedLockedAuthors = m_lockedAuthors;
     }
     if (m_modified == modified) {
         return;
@@ -144,7 +145,8 @@ QVector<Project::ReviewContent> Project::reviewContent() const
     for (const SourceEntry& entry : m_entries)
         content.append({entry.source ? entry.source->filePath() : entry.storedPath, entry.bookmarks,
                         entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category,
-                        entry.source ? entry.source->imageOptions().sequenceReference : -1, entry.leaderFrames});
+                        entry.source ? entry.source->imageOptions().sequenceReference : -1, entry.leaderFrames,
+                        entry.reviewOffline});
     return content;
 }
 
@@ -156,11 +158,13 @@ bool Project::needsSavePrompt() const
     const QVector<ReviewContent> now = reviewContent();
     if (!m_filePath.isEmpty()) // differs from the file
         return now != m_savedContent || m_exportFolder != m_savedExportFolder
-            || m_exportBurnIns != m_savedExportBurnIns || m_categories != m_savedCategories;
+            || m_exportBurnIns != m_savedExportBurnIns || m_categories != m_savedCategories
+            || m_lockedAuthors != m_savedLockedAuthors;
     if (now.size() > 1) return true; // a playlist
     return std::any_of(now.cbegin(), now.cend(), [](const ReviewContent& entry) {
         return !entry.bookmarks.isEmpty() || !entry.footageMarkers.isEmpty()
-            || !entry.annotations.isEmpty() || entry.frameOffset != 0 || entry.leaderFrames.has_value();
+            || !entry.annotations.isEmpty() || entry.frameOffset != 0 || entry.leaderFrames.has_value()
+            || entry.reviewOffline;
     });
 }
 
@@ -247,13 +251,15 @@ int Project::indexForId(const QUuid& id) const
 
 void Project::replace(QString name, QString filePath, QVector<SourceEntry> entries,
                       const QUuid& currentSourceId, QString exportFolder,
-                      std::optional<exporter::ExportBurnIns> exportBurnIns, QStringList categories)
+                      std::optional<exporter::ExportBurnIns> exportBurnIns, QStringList categories,
+                      QSet<QString> lockedAuthors)
 {
     m_name = std::move(name);
     m_filePath = std::move(filePath);
     m_exportFolder = exportFolder.isEmpty() ? QString() : QDir::cleanPath(exportFolder);
     m_exportBurnIns = std::move(exportBurnIns);
     m_categories = cleanedCategories(categories);
+    m_lockedAuthors = std::move(lockedAuthors);
     m_entries = std::move(entries);
     // A clip's category is always one of the list's.
     for (SourceEntry& entry : m_entries) {
@@ -273,6 +279,7 @@ void Project::replace(QString name, QString filePath, QVector<SourceEntry> entri
     m_compareA = -1;
     m_compareB = -1;
     emit nameChanged(m_name);
+    emit authorLocksChanged();
     emit entriesChanged();
     emit activeIndexChanged(m_activeIndex);
     emit compareAssignmentChanged();
@@ -370,6 +377,21 @@ bool Project::collectAnnotationImages(annotation::AnnotationImages& images) cons
     return true;
 }
 
+void Project::setLockedAuthors(const QSet<QString>& names)
+{
+    if (m_lockedAuthors == names) return;
+    m_lockedAuthors = names;
+    setModified(true);
+    emit authorLocksChanged();
+}
+
+qsizetype NoteAuthorTargets::drawingCount() const
+{
+    qsizetype count = 0;
+    for (const auto& drawings : drawingsByClip) count += drawings.size();
+    return count;
+}
+
 qsizetype NoteAuthorTargets::count() const
 {
     qsizetype count = 0;
@@ -377,13 +399,18 @@ qsizetype NoteAuthorTargets::count() const
     return count;
 }
 
-QMap<QString, NoteAuthorTargets> Project::noteAuthors() const
+QMap<QString, NoteAuthorTargets> Project::noteAuthors(bool includeDrawings) const
 {
     QMap<QString, NoteAuthorTargets> authors;
-    for (const auto& entry : m_entries)
-        for (const auto& frame : entry.annotations.frames())
+    for (const auto& entry : m_entries) {
+        for (const auto& frame : entry.annotations.frames()) {
             for (const auto& note : frame.notes)
                 authors[note.author].notesByClip[entry.id].insert(note.id, note.createdMsUtc);
+            if (includeDrawings)
+                for (const auto& item : frame.items)
+                    authors[item.author].drawingsByClip[entry.id].insert(item.id, item.reviewId);
+        }
+    }
     return authors;
 }
 
@@ -393,14 +420,21 @@ bool Project::changeNoteAuthors(const NoteAuthorTargets& targets, const QString&
     QVector<QUuid> changed;
     for (auto& entry : m_entries) {
         const auto clip = targets.notesByClip.constFind(entry.id);
-        if (clip == targets.notesByClip.cend()) continue;
+        const auto drawings = targets.drawingsByClip.constFind(entry.id);
+        if (clip == targets.notesByClip.cend() && drawings == targets.drawingsByClip.cend()) continue;
         auto updated = entry.annotations;
         bool touched = false;
         for (const auto& frame : entry.annotations.frames()) {
-            if (frame.notes.isEmpty()) continue;
             auto next = frame;
             bool changedFrame = false;
-            for (qsizetype i = 0; i < frame.notes.size(); ++i) {
+            for (qsizetype i = 0; drawings != targets.drawingsByClip.cend() && i < frame.items.size(); ++i) {
+                const auto& item = frame.items.at(i);
+                const auto match = drawings->constFind(item.id);
+                if (match == drawings->cend() || *match != item.reviewId || item.author != from) continue;
+                next.items[i].author = to;
+                changedFrame = true;
+            }
+            for (qsizetype i = 0; clip != targets.notesByClip.cend() && i < frame.notes.size(); ++i) {
                 const auto& note = frame.notes.at(i);
                 const auto match = clip->constFind(note.id);
                 if (match == clip->cend() || *match != note.createdMsUtc || note.author != from) continue;
@@ -452,6 +486,7 @@ bool Project::relinkSource(const QUuid& id, std::shared_ptr<media::MediaSource> 
     entry.storedPath.clear();
     entry.displayName = entry.source->displayName();
     entry.missing = false;
+    entry.reviewOffline = false;
     entry.availability = entry.source->metadata().isValid()
         ? SourceAvailability::Ready : SourceAvailability::Unknown;
     entry.availabilityError.clear();
@@ -502,6 +537,7 @@ QSet<QUuid> Project::recoverMissingMedia(const QVector<RelinkTarget>& targets)
         entry.storedPath.clear();
         entry.probeToken = 0;
         entry.missing = false;
+        entry.reviewOffline = false;
         entry.availability = SourceAvailability::Ready;
         entry.availabilityError.clear();
         applied.insert(target.id);
@@ -546,6 +582,8 @@ void Project::clear()
     m_exportFolder.clear();
     m_exportBurnIns.reset();
     m_categories.clear();
+    m_lockedAuthors.clear();
+    emit authorLocksChanged();
     if (m_entries.isEmpty() && m_activeIndex < 0) {
         return;
     }

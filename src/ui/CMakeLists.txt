@@ -29,6 +29,12 @@ set(ATK_UI_SOURCES
     MainWindowProject.cpp
     MainWindowRelink.cpp
     MainWindowNoteAuthors.cpp
+    MainWindowLayers.cpp
+    MainWindowReviewMerge.cpp
+    ReviewMergeDialog.cpp
+    ReviewMergeDialog.h
+    ReviewAuthorPicker.cpp
+    ReviewAuthorPicker.h
     MainWindowFootage.cpp
     MediaInformationDialog.cpp
     NewReviewDialog.cpp

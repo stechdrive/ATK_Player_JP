@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include "ui/BurnInOptionsWidget.h"
+#include "ui/ReviewAuthorPicker.h"
 #include "ui/ExportUi.h"
 #include "export/FFmpegExporter.h"
 #include <QCheckBox>
@@ -32,7 +33,18 @@ QString modeName(playback::CompareLayout mode)
 }
 }
 
-bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exporter::ExportSpec& spec)
+static ReviewAuthorPicker* reviewerOptions(QVBoxLayout* card, QWidget* parent, const exporter::ExportSpec& spec)
+{
+    if (spec.comparison || spec.annotations.isEmpty()) return nullptr;
+    annotation::AuthorCounts authors;
+    annotation::countAuthors(authors, spec.annotations);
+    auto* picker = new ReviewAuthorPicker(authors, parent);
+    exportui::addRow(card, parent, ExportDialog::tr("Reviewers"), picker);
+    return picker;
+}
+
+bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exporter::ExportSpec& spec,
+                                      const annotation::AuthorFilter& visible)
 {
     using exporter::ImageFormat;
     const bool sequence = spec.kind == exporter::ExportKind::ImageSequence;
@@ -113,7 +125,12 @@ bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exp
     options->setOptions(spec.burnIns);
     options->setVideoOptionsVisible(false);
     card->addWidget(options);
-    exportui::addFooter(root, &dialog, QObject::tr("Export"));
+    auto* authors = reviewerOptions(card, &dialog, spec);
+    auto* start = exportui::addFooter(root, &dialog, QObject::tr("Export"));
+    if (authors) {
+        authors->setVisibleFilter(visible);
+        connect(authors, &ReviewAuthorPicker::changed, start, [=] { start->setEnabled(authors->validSelection()); });
+    }
 
     // adjustSize() limits windows to two thirds of the screen. At high DPI
     // this can squeeze the tracing-paper control when the quality row appears.
@@ -131,6 +148,7 @@ bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exp
     }
     if (spec.imageFormat == ImageFormat::Jpeg) spec.jpegQuality = quality->value();
     spec.burnIns = options->options();
+    if (authors) spec.annotations = annotation::filterAuthors(spec.annotations, authors->filter());
     return true;
 }
 
@@ -201,6 +219,7 @@ ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent)
     m_burnIns = new BurnInOptionsWidget(this);
     m_burnIns->setOptions(m_spec.burnIns);
     burnIns->addWidget(m_burnIns);
+    m_authors = reviewerOptions(burnIns, this, m_spec);
 
     // The review keeps these choices, so its next export (and the next time
     // it is opened) starts from them instead of the defaults.
@@ -237,7 +256,11 @@ ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent)
     m_openWhenDone->setChecked(true);
     m_export = exportui::addFooter(root, this, tr("Export Video"), m_openWhenDone);
     m_export->setObjectName(QStringLiteral("ExportStart"));
-    m_export->setEnabled(exporter::FFmpegExporter::isSupported());
+    const bool supported = exporter::FFmpegExporter::isSupported();
+    m_export->setEnabled(supported);
+    if (m_authors) connect(m_authors, &ReviewAuthorPicker::changed, this, [this, supported] {
+        m_export->setEnabled(supported && m_authors->validSelection());
+    });
     connect(browseButton, &QPushButton::clicked, this, &ExportDialog::browse);
 }
 
@@ -248,6 +271,16 @@ QString ExportDialog::destination() const
     return path;
 }
 exporter::ExportBurnIns ExportDialog::burnIns() const { return m_burnIns->options(); }
+void ExportDialog::setVisibleReviewers(const annotation::AuthorFilter& visible)
+{
+    if (m_authors) m_authors->setVisibleFilter(visible);
+}
+
+annotation::AuthorFilter ExportDialog::reviewers() const
+{
+    return m_authors ? m_authors->filter() : annotation::AuthorFilter{};
+}
+
 void ExportDialog::setSavedBurnIns(const std::optional<exporter::ExportBurnIns>& saved)
 {
     m_burnIns->setOptions(saved ? *saved : m_spec.burnIns);

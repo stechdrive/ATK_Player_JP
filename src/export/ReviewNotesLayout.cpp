@@ -80,6 +80,11 @@ void addCaption(QVector<TextLine>& caption, const ReviewNotesRow& row, qreal wid
                                                                   width * 4);
         appendText(caption, label, font, landscape ? kInk : kAccent, width, device, landscape ? 6 : 3);
     }
+    if (!row.reviewerLabel.isEmpty()) {
+        const auto font = fontPt(landscape ? 11 : 10);
+        const auto label = QFontMetricsF(font, device).elidedText(row.reviewerLabel.simplified(), Qt::ElideRight, width * 3);
+        appendText(caption, label, font, kAccent, width, device, 3);
+    }
     if (row.animationLabel.isEmpty()) {
         appendText(caption, QStringLiteral("FRAME  %1     TIMECODE  %2").arg(row.frame + 1).arg(row.timecode),
                    fontPt(11), kInk, width, device, 5);

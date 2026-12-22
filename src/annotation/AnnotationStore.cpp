@@ -57,7 +57,10 @@ AnnotationStore::~AnnotationStore() = default;
 void AnnotationStore::setAnnotations(SourceAnnotations annotations, BindMode mode)
 {
     m_annotations = std::move(annotations);
-    if (mode != BindMode::RefreshProjectEdit) {
+    if (mode == BindMode::RefreshProjectEdit) {
+        // Merging may add IDs. Keep IDs reserved by earlier undo commands too.
+        m_nextId = std::max(m_nextId, m_annotations.maxItemId() + 1);
+    } else {
         m_groupDepth = 0;
         m_group.clear();
         m_nextId = m_annotations.maxItemId() + 1;
@@ -100,9 +103,23 @@ void AnnotationStore::retainProjectEdits()
 
 quint64 AnnotationStore::allocateId() { return m_nextId++; }
 
+void AnnotationStore::prepareNew(AnnotationItem& item)
+{
+    item.id = allocateId();
+    item.reviewId = QUuid::createUuid();
+    if (m_author) item.author = *m_author;
+}
+
+void AnnotationStore::prepareNew(FrameNote& note)
+{
+    note.id = allocateId();
+    note.reviewId = QUuid::createUuid();
+    if (m_author) note.author = *m_author;
+}
+
 quint64 AnnotationStore::addItem(int64_t frame, int64_t mediaTimeUs, AnnotationItem item)
 {
-    if (frame < 0 || !isValidItem(item)) return 0;
+    if (frame < 0 || !isValidItem(item) || !m_layers.editable(m_author.value_or(item.author))) return 0;
 
     FrameAnnotation before = m_annotations.frame(frame);
     if (before.items.size() >= AnnotationLimits::kMaxItemsPerFrame) return 0;
@@ -111,7 +128,7 @@ quint64 AnnotationStore::addItem(int64_t frame, int64_t mediaTimeUs, AnnotationI
 
     FrameAnnotation after = before;
     if (after.isEmpty()) after.mediaTimeUs = mediaTimeUs;
-    item.id = allocateId();
+    prepareNew(item);
     after.items.append(std::move(item));
     const quint64 id = after.items.constLast().id;
     commit({{frame, std::move(before), std::move(after)}});
@@ -124,10 +141,14 @@ bool AnnotationStore::replaceItem(int64_t frame, const AnnotationItem& item)
     if (!found || !isValidItem(item)) return false;
     const auto it = std::find_if(found->items.cbegin(), found->items.cend(),
                                  [&](const AnnotationItem& i) { return i.id == item.id; });
-    if (it == found->items.cend() || *it == item) return false;
+    if (it == found->items.cend() || !m_layers.editable(it->author)) return false;
+    auto replacement = item;
+    replacement.reviewId = it->reviewId;
+    replacement.author = it->author;
+    if (*it == replacement) return false;
     FrameAnnotation before = *found;
     FrameAnnotation after = before;
-    after.items[int(it - found->items.cbegin())] = item;
+    after.items[int(it - found->items.cbegin())] = std::move(replacement);
     commit({{frame, std::move(before), std::move(after)}});
     return true;
 }
@@ -138,7 +159,7 @@ bool AnnotationStore::removeItem(int64_t frame, quint64 itemId)
     if (!found) return false;
     const auto it = std::find_if(found->items.cbegin(), found->items.cend(),
                                  [itemId](const AnnotationItem& i) { return i.id == itemId; });
-    if (it == found->items.cend()) return false;
+    if (it == found->items.cend() || !m_layers.editable(it->author)) return false;
 
     FrameAnnotation before = *found;
     FrameAnnotation after = before;
@@ -152,7 +173,7 @@ quint64 AnnotationStore::removeLastItemAmong(int64_t frame, const QVector<quint6
     const FrameAnnotation* found = m_annotations.find(frame);
     if (!found) return 0;
     for (auto it = found->items.crbegin(); it != found->items.crend(); ++it) {
-        if (ids.contains(it->id)) {
+        if (ids.contains(it->id) && m_layers.editable(it->author)) {
             const quint64 id = it->id;
             return removeItem(frame, id) ? id : 0;
         }
@@ -166,20 +187,20 @@ bool AnnotationStore::clearFrame(int64_t frame)
     if (!found || found->items.isEmpty()) return false;
     FrameAnnotation before = *found;
     FrameAnnotation after = before;
-    after.items.clear();
+    if (!after.items.removeIf([&](const auto& i) { return m_layers.editable(i.author); })) return false;
     commit({{frame, std::move(before), std::move(after)}});
     return true;
 }
 
 quint64 AnnotationStore::addNote(int64_t frame, int64_t mediaTimeUs, FrameNote note)
 {
-    if (frame < 0 || !isValidNote(note)) return 0;
+    if (frame < 0 || !isValidNote(note) || !m_layers.editable(m_author.value_or(note.author))) return 0;
     FrameAnnotation before = m_annotations.frame(frame);
     if (before.notes.size() >= AnnotationLimits::kMaxNotesPerFrame) return 0;
     if (before.isEmpty() && m_annotations.frameCount() >= AnnotationLimits::kMaxAnnotatedFrames) return 0;
     FrameAnnotation after = before;
     if (after.isEmpty()) after.mediaTimeUs = mediaTimeUs;
-    note.id = allocateId();
+    prepareNew(note);
     const quint64 id = note.id;
     after.notes.append(std::move(note));
     commit({{frame, std::move(before), std::move(after)}});
@@ -192,10 +213,14 @@ bool AnnotationStore::updateNote(int64_t frame, const FrameNote& note)
     if (!found || !isValidNote(note)) return false;
     const auto it = std::find_if(found->notes.cbegin(), found->notes.cend(),
                                  [&](const FrameNote& n) { return n.id == note.id; });
-    if (it == found->notes.cend() || *it == note) return false;
+    if (it == found->notes.cend() || !m_layers.editable(it->author)) return false;
+    auto replacement = note;
+    replacement.reviewId = it->reviewId;
+    replacement.author = it->author;
+    if (*it == replacement) return false;
     FrameAnnotation before = *found;
     FrameAnnotation after = before;
-    after.notes[int(it - found->notes.cbegin())] = note;
+    after.notes[int(it - found->notes.cbegin())] = std::move(replacement);
     commit({{frame, std::move(before), std::move(after)}});
     return true;
 }
@@ -206,7 +231,7 @@ bool AnnotationStore::removeNote(int64_t frame, quint64 noteId)
     if (!found) return false;
     const auto it = std::find_if(found->notes.cbegin(), found->notes.cend(),
                                  [&](const FrameNote& n) { return n.id == noteId; });
-    if (it == found->notes.cend()) return false;
+    if (it == found->notes.cend() || !m_layers.editable(it->author)) return false;
     FrameAnnotation before = *found;
     FrameAnnotation after = before;
     after.notes.remove(int(it - found->notes.cbegin()));
@@ -222,9 +247,14 @@ bool AnnotationStore::clearAll()
         FrameChange change;
         change.frame = frame.frame;
         change.before = frame;
-        change.after.frame = frame.frame;
+        change.after = frame;
+        const auto editable = [&](const auto& entry) { return m_layers.editable(entry.author); };
+        change.after.items.removeIf(editable);
+        change.after.notes.removeIf(editable);
+        if (change.after == frame) continue;
         edit.append(std::move(change));
     }
+    if (edit.isEmpty()) return false;
     commit(std::move(edit));
     return true;
 }
@@ -241,7 +271,10 @@ QVector<quint64> AnnotationStore::pasteContent(int64_t frame, int64_t mediaTimeU
                                                const QVector<FrameNote>& notes)
 {
     if (frame < 0 || (items.isEmpty() && notes.isEmpty())) return {};
-    if (!std::all_of(items.cbegin(), items.cend(), isValidItem)
+    const auto allowed = [&](const auto& entry) { return m_layers.editable(m_author.value_or(entry.author)); };
+    if (!std::all_of(items.cbegin(), items.cend(), allowed)
+        || !std::all_of(notes.cbegin(), notes.cend(), allowed)
+        || !std::all_of(items.cbegin(), items.cend(), isValidItem)
         || !std::all_of(notes.cbegin(), notes.cend(), isValidNote))
         return {};
     FrameAnnotation before = m_annotations.frame(frame);
@@ -252,12 +285,12 @@ QVector<quint64> AnnotationStore::pasteContent(int64_t frame, int64_t mediaTimeU
     QVector<quint64> ids;
     ids.reserve(items.size() + notes.size());
     for (AnnotationItem item : items) {
-        item.id = allocateId();
+        prepareNew(item);
         ids.append(item.id);
         after.items.append(std::move(item));
     }
     for (FrameNote note : notes) {
-        note.id = allocateId();
+        prepareNew(note);
         ids.append(note.id);
         after.notes.append(std::move(note));
     }
@@ -271,8 +304,8 @@ bool AnnotationStore::removeContent(int64_t frame, const QVector<quint64>& itemI
     if (!found) return false;
     FrameAnnotation before = *found;
     FrameAnnotation after = before;
-    after.items.removeIf([&](const AnnotationItem& i) { return itemIds.contains(i.id); });
-    after.notes.removeIf([&](const FrameNote& n) { return noteIds.contains(n.id); });
+    after.items.removeIf([&](const AnnotationItem& i) { return itemIds.contains(i.id) && m_layers.editable(i.author); });
+    after.notes.removeIf([&](const FrameNote& n) { return noteIds.contains(n.id) && m_layers.editable(n.author); });
     if (after == before) return false;
     commit({{frame, std::move(before), std::move(after)}});
     return true;
@@ -281,37 +314,7 @@ bool AnnotationStore::removeContent(int64_t frame, const QVector<quint64>& itemI
 bool AnnotationStore::moveFrameContent(int64_t from, int64_t to, int64_t toMediaTimeUs, bool copy)
 {
     if (from < 0 || to < 0 || from == to) return false;
-    const FrameAnnotation* source = m_annotations.find(from);
-    if (!source || source->isEmpty()) return false;
-
-    FrameAnnotation targetBefore = m_annotations.frame(to);
-    // A move empties `from`, so it never adds to the number of annotated frames.
-    const bool frameLimitApplies = copy || !targetBefore.isEmpty();
-    if (targetBefore.items.size() + source->items.size() > AnnotationLimits::kMaxItemsPerFrame
-        || targetBefore.notes.size() + source->notes.size() > AnnotationLimits::kMaxNotesPerFrame
-        || (frameLimitApplies && !canAccept(targetBefore, 0, 0)))
-        return false;
-
-    FrameAnnotation targetAfter = targetBefore;
-    if (targetAfter.isEmpty()) targetAfter.mediaTimeUs = toMediaTimeUs;
-    for (AnnotationItem item : source->items) {
-        if (copy) item.id = allocateId();
-        targetAfter.items.append(std::move(item));
-    }
-    for (FrameNote note : source->notes) {
-        if (copy) note.id = allocateId();
-        targetAfter.notes.append(std::move(note));
-    }
-
-    Edit edit;
-    if (!copy) {
-        FrameAnnotation emptied;
-        emptied.frame = from;
-        edit.append({from, *source, std::move(emptied)});
-    }
-    edit.append({to, std::move(targetBefore), std::move(targetAfter)});
-    commit(std::move(edit));
-    return true;
+    return moveFramesContent({from}, to - from, [toMediaTimeUs](int64_t) { return toMediaTimeUs; }, copy);
 }
 
 bool AnnotationStore::moveFramesContent(const QVector<int64_t>& frames, int64_t offset,
@@ -323,10 +326,13 @@ bool AnnotationStore::moveFramesContent(const QVector<int64_t>& frames, int64_t 
     QMap<int64_t, FrameAnnotation> sources;
     for (const int64_t frame : frames) {
         if (frame + offset < 0) return false;
-        const FrameAnnotation* source = m_annotations.find(frame);
-        if (source && !source->isEmpty()) sources.insert(frame, *source);
+        auto source = m_annotations.frame(frame);
+        const auto blocked = [&](const auto& entry) { return !m_layers.editable(entry.author); };
+        source.items.removeIf(blocked);
+        source.notes.removeIf(blocked);
+        if (!source.isEmpty()) sources.insert(frame, std::move(source));
     }
-    if (sources.isEmpty()) return false;
+    if (sources.isEmpty() || (copy && m_author && !m_layers.editable(*m_author))) return false;
 
     // Every frame the edit touches, as it will end up.
     QMap<int64_t, FrameAnnotation> after;
@@ -337,9 +343,10 @@ bool AnnotationStore::moveFramesContent(const QVector<int64_t>& frames, int64_t 
     };
     if (!copy) {
         for (auto it = sources.cbegin(); it != sources.cend(); ++it) {
-            FrameAnnotation& emptied = current(it.key());
-            emptied.items.clear();
-            emptied.notes.clear();
+            FrameAnnotation& remaining = current(it.key());
+            const auto editable = [&](const auto& entry) { return m_layers.editable(entry.author); };
+            remaining.items.removeIf(editable);
+            remaining.notes.removeIf(editable);
         }
     }
     for (auto it = sources.cbegin(); it != sources.cend(); ++it) {
@@ -347,11 +354,11 @@ bool AnnotationStore::moveFramesContent(const QVector<int64_t>& frames, int64_t 
         FrameAnnotation& target = current(to);
         if (target.isEmpty()) target.mediaTimeUs = mediaTimeUs ? mediaTimeUs(to) : 0;
         for (AnnotationItem item : it->items) {
-            if (copy) item.id = allocateId();
+            if (copy) prepareNew(item);
             target.items.append(std::move(item));
         }
         for (FrameNote note : it->notes) {
-            if (copy) note.id = allocateId();
+            if (copy) prepareNew(note);
             target.notes.append(std::move(note));
         }
         if (target.items.size() > AnnotationLimits::kMaxItemsPerFrame
@@ -411,42 +418,45 @@ void AnnotationStore::endEditGroup()
 }
 
 bool AnnotationStore::eraseDiscs(int64_t frame, const QVector<QPointF>& centers, qreal radius,
-                                 const QSizeF& imageSize, EraserMode mode)
+                                 const QSizeF& imageSize, EraserMode mode, const QSet<quint64>& targets)
 {
     const FrameAnnotation* found = m_annotations.find(frame);
     if (!found || centers.isEmpty()) return false;
     FrameAnnotation before = *found;
     QVector<AnnotationItem> items = before.items;
+    QSet<quint64> eligible = targets;
     bool changed = false;
     for (const QPointF& center : centers) {
         QVector<AnnotationItem> next;
         next.reserve(items.size());
         for (const AnnotationItem& item : items) {
+            if (!m_layers.editable(item.author) || (!targets.isEmpty() && !eligible.contains(item.id))) {
+                next.append(item);
+                continue;
+            }
             EraseResult result = eraseDisc(item, imageSize, center, radius, mode);
             if (!result.changed) {
                 next.append(item);
                 continue;
             }
             changed = true;
+            bool first = true;
             for (AnnotationItem& piece : result.pieces) {
                 if (!isValidItem(piece)) continue;
+                // Only the first surviving piece continues the original stroke.
                 piece.id = allocateId();
+                piece.reviewId = first && (!item.reviewId.isNull() || !m_clipId.isNull())
+                    ? reviewIdentity(m_clipId, item.id, item.reviewId) : QUuid::createUuid();
+                first = false;
+                if (!targets.isEmpty()) eligible.insert(piece.id);
                 next.append(std::move(piece));
             }
         }
         items = std::move(next);
     }
     if (!changed) return false;
-    // A split can multiply items; keep within the per-frame limit by keeping
-    // the most recent ones (the oldest small fragments go first).
-    auto excess = items.size() - AnnotationLimits::kMaxItemsPerFrame;
-    if (excess > 0) {
-        items.removeIf([&excess](const AnnotationItem& item) {
-            if (excess <= 0 || item.tool == AnnotationTool::Image) return false;
-            --excess;
-            return true;
-        });
-    }
+    // Never evict an unrelated stroke because a split hit the frame limit.
+    if (items.size() > AnnotationLimits::kMaxItemsPerFrame) return false;
     FrameAnnotation after = before;
     after.items = std::move(items);
     commit({{frame, std::move(before), std::move(after)}});

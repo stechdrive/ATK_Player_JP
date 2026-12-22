@@ -21,6 +21,7 @@ struct ProjectDocument {
     std::optional<exporter::ExportBurnIns> burnIns;
     QStringList categories;
     QVector<annotation::BrushTip> tips;
+    QSet<QString> lockedAuthors;
 
     void applyTo(Project& project) &&;
 };
@@ -86,9 +87,11 @@ public:
     /// a present but malformed object rejects the project.
     static SerializerResult load(Project& project, const QString& filePath,
                                  const media::ImageSourceOptions& defaultStill = {});
+    enum class MediaAccess { CheckReferences, ProjectOnly };
     static SerializerResult read(ProjectDocument& document, const QString& filePath,
                                  const media::ImageSourceOptions& defaultStill,
-                                 const std::function<bool()>& canceled = {});
+                                 const std::function<bool()>& canceled = {},
+                                 MediaAccess access = MediaAccess::CheckReferences);
 };
 
 } // namespace atk::project

@@ -84,7 +84,9 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     whereRow->addWidget(browseButton);
     exportui::addRow(output, this, tr("Folder"), where);
 
-    m_content = new NotesPdfContent(output, output, this, QStringLiteral("BatchNotes"), tracingPaperPercent);
+    annotation::AuthorCounts authors;
+    for (const auto& clip : std::as_const(m_clips)) annotation::countAuthors(authors, clip.annotations);
+    m_content = new NotesPdfContent(output, output, this, QStringLiteral("BatchNotes"), tracingPaperPercent, authors);
     m_openWhenDone = new QCheckBox(tr("Open the folder when it is done"), this);
     m_openWhenDone->setObjectName(QStringLiteral("BatchNotesOpenWhenDone"));
     m_openWhenDone->setChecked(true);
@@ -134,9 +136,7 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
 
 int BatchNotesPdfDialog::framesFor(const BatchNotesClip& clip) const
 {
-    return int(exporter::ReviewNotesJob::framesToInclude(clip.annotations, m_content->includeResolved(),
-                                                         m_content->includeNoteText())
-                   .size());
+    return int(exporter::ReviewNotesJob::reviewRows(clip.annotations, options()).size());
 }
 
 QVector<QUuid> BatchNotesPdfDialog::chosenClips() const
@@ -195,6 +195,11 @@ exporter::ReviewNotesOptions BatchNotesPdfDialog::options() const
 
 void BatchNotesPdfDialog::setOpenFolderWhenDone(bool open) { m_openWhenDone->setChecked(open); }
 bool BatchNotesPdfDialog::openFolderWhenDone() const { return m_openWhenDone->isChecked(); }
+void BatchNotesPdfDialog::setVisibleReviewers(const annotation::AuthorFilter& visible)
+{
+    m_content->setVisibleReviewers(visible);
+}
+
 void BatchNotesPdfDialog::setDefaults(const ApplicationSettings& settings) { m_content->setDefaults(settings); }
 void BatchNotesPdfDialog::setIncludeNoteText(bool include) { m_content->setIncludeNoteText(include); }
 bool BatchNotesPdfDialog::includeNoteText() const { return m_content->includeNoteText(); }
@@ -206,6 +211,11 @@ void BatchNotesPdfDialog::browse()
 
 void BatchNotesPdfDialog::refresh()
 {
+    const auto current = options();
+    const bool split = current.reviewerLayout == exporter::ReviewerLayout::SeparateFiles;
+    int unavailable = 0;
+    int files = 0;
+    QSet<QString> authors;
     // Counts follow the content choices; a clip left with nothing to list
     // cannot be chosen.
     m_refreshing = true;
@@ -214,8 +224,10 @@ void BatchNotesPdfDialog::refresh()
         const BatchNotesClip& clip = m_clips.at(item->data(Qt::UserRole).toInt());
         const int frames = framesFor(clip);
         const bool usable = clip.unavailableReason.isEmpty() && frames > 0;
+        if (!clip.unavailableReason.isEmpty() && frames > 0) ++unavailable;
         const QString detail = !clip.unavailableReason.isEmpty() ? clip.unavailableReason
                              : frames == 0 ? tr("nothing to list")
+                             : current.reviewerLayout != exporter::ReviewerLayout::Overlay ? tr("%1 images").arg(frames)
                                            : tr("%n frame(s)", nullptr, frames);
         QString text = QStringLiteral("%1. %2 — %3").arg(i + 1).arg(clip.name, detail);
         if (usable) {
@@ -235,6 +247,11 @@ void BatchNotesPdfDialog::refresh()
         flags.setFlag(Qt::ItemIsEnabled, usable);
         flags.setFlag(Qt::ItemIsUserCheckable, usable);
         item->setFlags(flags);
+        if (usable && split && item->checkState() == Qt::Checked) {
+            const auto names = exporter::ReviewNotesJob::reviewers(clip.annotations, current);
+            files += int(names.size());
+            authors.unite(names);
+        }
     }
     m_refreshing = false;
 
@@ -242,6 +259,10 @@ void BatchNotesPdfDialog::refresh()
     QString summary = chosen == 0 ? tr("Choose the clips to export.")
         : m_layout->currentIndex() == 1 ? tr("%n clip(s) in one continuous PDF.", nullptr, chosen)
                                         : tr("%n PDF(s) will be saved, one per clip.", nullptr, chosen);
+    if (chosen && split)
+        summary = tr("%1 PDFs by reviewer.").arg(current.combineClips ? authors.size() : files);
+    if (unavailable > 0)
+        summary += tr("  Skipping %1 unavailable clips. Their reviews stay in the project.").arg(unavailable);
     if (!changedLeaders().isEmpty()) summary += tr("  * Clip starts will be updated in the project.");
     m_summary->setText(summary);
     m_export->setEnabled(chosen > 0 && !folder().isEmpty());

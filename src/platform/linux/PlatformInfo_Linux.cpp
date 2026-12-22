@@ -15,6 +15,10 @@
 
 namespace atk::platform {
 
+// Keep imported references offline unless local storage can be established
+// without querying remote mount points. Manual relinking is always available.
+bool PlatformInfo::isLocalReviewFile(const QString&) { return false; }
+
 QString PlatformInfo::operatingSystemDescription()
 {
     return QStringLiteral("%1 (%2 %3)")

@@ -39,6 +39,8 @@ constexpr int kEdlMarkerVersion = 6;
 constexpr int kImageVersion = 7;
 // Only projects with explicit clip starts need the new reader.
 constexpr int kLeaderVersion = 8;
+// Persistent instruction identities, drawing authors, locks and offline review clips.
+constexpr int kLayerVersion = 9;
 /// Ids above this are refused on load, so allocating the next id can never
 /// wrap round to the reserved 0.
 constexpr quint64 kMaxAnnotationId = quint64(1) << 53;
@@ -259,23 +261,48 @@ QJsonObject annotationItemJson(const annotation::AnnotationItem& item)
     return object;
 }
 
-QJsonArray annotationsJson(const annotation::SourceAnnotations& annotations)
+bool needsReviewLayers(const SourceEntry& entry)
+{
+    if (entry.reviewOffline) return true;
+    for (const auto& frame : entry.annotations.frames()) {
+        for (const auto& item : frame.items)
+            if (!item.author.isEmpty() || !item.reviewId.isNull()) return true;
+        for (const auto& note : frame.notes)
+            if (!note.reviewId.isNull()) return true;
+    }
+    return false;
+}
+
+QJsonArray annotationsJson(const annotation::SourceAnnotations& annotations, const QUuid& clip)
 {
     QJsonArray frames;
     for (const annotation::FrameAnnotation& frame : annotations.frames()) {
         QJsonArray items;
-        for (const annotation::AnnotationItem& item : frame.items) items.append(annotationItemJson(item));
+        for (const auto& item : frame.items) {
+            auto encoded = annotationItemJson(item);
+            if (!clip.isNull()) {
+                encoded.insert(QStringLiteral("author"), item.author);
+                encoded.insert(QStringLiteral("reviewId"),
+                               annotation::reviewIdentity(clip, item.id, item.reviewId).toString(QUuid::WithoutBraces));
+            }
+            items.append(encoded);
+        }
         QJsonObject object{{QStringLiteral("frame"), static_cast<double>(frame.frame)},
                            {QStringLiteral("mediaTimeUs"), static_cast<double>(frame.mediaTimeUs)},
                            {QStringLiteral("items"), items}};
         if (!frame.notes.isEmpty()) {
             QJsonArray notes;
-            for (const annotation::FrameNote& note : frame.notes)
-                notes.append(QJsonObject{{QStringLiteral("id"), QString::number(note.id)},
-                                         {QStringLiteral("text"), note.text},
-                                         {QStringLiteral("author"), note.author},
-                                         {QStringLiteral("createdMsUtc"), static_cast<double>(note.createdMsUtc)},
-                                         {QStringLiteral("resolved"), note.resolved}});
+            for (const auto& note : frame.notes) {
+                QJsonObject encoded{{QStringLiteral("id"), QString::number(note.id)},
+                                    {QStringLiteral("text"), note.text},
+                                    {QStringLiteral("author"), note.author},
+                                    {QStringLiteral("createdMsUtc"), static_cast<double>(note.createdMsUtc)},
+                                    {QStringLiteral("resolved"), note.resolved}};
+                if (!clip.isNull())
+                    encoded.insert(QStringLiteral("reviewId"),
+                                   annotation::reviewIdentity(clip, note.id, note.reviewId).toString(QUuid::WithoutBraces));
+                notes.append(encoded);
+            }
             object.insert(QStringLiteral("notes"), notes);
         }
         frames.append(object);
@@ -363,7 +390,7 @@ bool readAnnotationItem(const QJsonValue& value, const annotation::AnnotationIma
 /// Annotations are additive review state, like bookmarks. Malformed data
 /// rejects the project rather than silently dropping someone's drawings.
 bool readAnnotations(const QJsonValue& value, const annotation::AnnotationImages& images,
-                     annotation::SourceAnnotations* out)
+                     annotation::SourceAnnotations* out, bool layers)
 {
     if (value.isUndefined()) return true; // a project from before drawings
     // The writer never stores null: an explicit null is damage, not "none".
@@ -372,6 +399,16 @@ bool readAnnotations(const QJsonValue& value, const annotation::AnnotationImages
     if (frames.size() > annotation::AnnotationLimits::kMaxAnnotatedFrames) return false;
     annotation::SourceAnnotations result;
     QSet<quint64> ids;
+    QSet<QUuid> identities;
+    const auto readIdentity = [&](const QJsonObject& object, QUuid& id) {
+        const auto value = object.value(QStringLiteral("reviewId"));
+        if (!layers) return value.isUndefined();
+        id = QUuid(value.toString());
+        if (id.isNull() || identities.contains(id) || !object.value(QStringLiteral("author")).isString())
+            return false;
+        identities.insert(id);
+        return true;
+    };
     for (const QJsonValue& frameValue : frames) {
         if (!frameValue.isObject()) return false;
         const QJsonObject object = frameValue.toObject();
@@ -392,6 +429,10 @@ bool readAnnotations(const QJsonValue& value, const annotation::AnnotationImages
         for (const QJsonValue& itemValue : items) {
             annotation::AnnotationItem item;
             if (!readAnnotationItem(itemValue, images, &item) || ids.contains(item.id)) return false;
+            const auto fields = itemValue.toObject();
+            if (!readIdentity(fields, item.reviewId) || (!layers && fields.contains(QStringLiteral("author")))) return false;
+            item.author = fields.value(QStringLiteral("author")).toString();
+            if (item.author.size() > annotation::AnnotationLimits::kMaxAuthorLength) return false;
             ids.insert(item.id);
             frame.items.append(std::move(item));
         }
@@ -407,7 +448,7 @@ bool readAnnotations(const QJsonValue& value, const annotation::AnnotationImages
             note.createdMsUtc = created;
             note.resolved = n.value(QStringLiteral("resolved")).toBool(false);
             if (!noteValue.isObject() || !idOk || note.id == 0 || note.id > kMaxAnnotationId
-                || ids.contains(note.id)
+                || ids.contains(note.id) || !readIdentity(n, note.reviewId)
                 || !annotation::isValidNote(note))
                 return false;
             ids.insert(note.id);
@@ -430,6 +471,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
                                      const QString& projectName)
 {
     if (filePath.isEmpty()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "No project path was provided."));
+    const bool layers = !project.lockedAuthors().isEmpty()
+        || std::any_of(project.entries().cbegin(), project.entries().cend(), needsReviewLayers);
     QJsonArray sources;
     bool hasFootageMarkers = false;
     bool hasEdlMarkers = false;
@@ -471,7 +514,7 @@ static SerializerResult saveWithName(const Project& project, const QString& file
         // Omitted when empty; when present the project is written as version 2
         // (see kAnnotatedVersion) so older builds cannot strip it.
         if (!entry.annotations.isEmpty())
-            review.insert(QStringLiteral("annotations"), annotationsJson(entry.annotations));
+            review.insert(QStringLiteral("annotations"), annotationsJson(entry.annotations, layers ? entry.id : QUuid()));
         // Likewise omitted at the default; present means version 3.
         if (entry.status != ClipStatus::NotReviewed)
             review.insert(QStringLiteral("status"), clipStatusKey(entry.status));
@@ -482,6 +525,7 @@ static SerializerResult saveWithName(const Project& project, const QString& file
             {QStringLiteral("displayName"), entry.displayName.isEmpty() ? entry.source->displayName() : entry.displayName},
             {QStringLiteral("frameOffset"), static_cast<double>(entry.frameOffset)},
             {QStringLiteral("review"), review}};
+        if (entry.reviewOffline) source.insert(QStringLiteral("reviewOffline"), true);
         // Additive v1 fields: older readers ignore them, and video sources omit them.
         if (entry.source->isImageSequence())
             source.insert(QStringLiteral("sequence"), sequenceJson(entry.source->imageOptions()));
@@ -502,7 +546,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
     annotation::AnnotationImages images;
     if (!project.collectAnnotationImages(images))
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project contains invalid or oversized annotation images."));
-    const int version = hasLeaders ? kLeaderVersion
+    const int version = layers ? kLayerVersion
+        : hasLeaders           ? kLeaderVersion
         : !images.images().isEmpty() ? kImageVersion
         : hasEdlMarkers        ? kEdlMarkerVersion
         : hasFootageMarkers    ? kFootageMarkerVersion
@@ -514,6 +559,11 @@ static SerializerResult saveWithName(const Project& project, const QString& file
         {QStringLiteral("version"), version}, {QStringLiteral("name"), projectName},
         {QStringLiteral("currentSourceId"), project.currentSourceId().toString(QUuid::WithoutBraces)},
         {QStringLiteral("sources"), sources}};
+    if (!project.lockedAuthors().isEmpty()) {
+        auto names = project.lockedAuthors().values();
+        std::sort(names.begin(), names.end());
+        root.insert(QStringLiteral("lockedAuthors"), QJsonArray::fromStringList(names));
+    }
     if (!images.images().isEmpty()) {
         QJsonObject data;
         for (const auto& image : images.images())
@@ -584,12 +634,12 @@ void ProjectDocument::applyTo(Project& project) &&
             annotation::BrushTipRegistry::instance().add(tip);
     }
     project.replace(std::move(name), std::move(filePath), std::move(entries), currentId,
-                    std::move(exportFolder), std::move(burnIns), std::move(categories));
+                    std::move(exportFolder), std::move(burnIns), std::move(categories), std::move(lockedAuthors));
 }
 
 SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& filePath,
                                          const media::ImageSourceOptions& defaultStill,
-                                         const std::function<bool()>& canceled)
+                                         const std::function<bool()>& canceled, MediaAccess access)
 {
     if (canceled && canceled()) return SerializerResult::failure({});
     QFile file(filePath);
@@ -605,13 +655,24 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
     if (!root.value(QStringLiteral("version")).isDouble())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
-    if (version < kVersion || version > kLeaderVersion)
-        return SerializerResult::failure(version > kLeaderVersion
+    if (version < kVersion || version > kLayerVersion)
+        return SerializerResult::failure(version > kLayerVersion
             ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
             : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project source list is invalid."));
 
+    QSet<QString> locks;
+    const auto locked = root.value(QStringLiteral("lockedAuthors"));
+    if (!locked.isUndefined()) {
+        if (version < kLayerVersion || !locked.isArray())
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "Invalid review layer settings."));
+        for (const auto& name : locked.toArray()) {
+            if (!name.isString() || name.toString().size() > annotation::AnnotationLimits::kMaxAuthorLength)
+                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "Invalid review layer settings."));
+            locks.insert(name.toString());
+        }
+    }
     annotation::AnnotationImages images;
     if (!readAnnotationImages(root.value(QStringLiteral("annotationImages")), version, images))
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project contains invalid or oversized annotation images."));
@@ -633,6 +694,7 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
     }
 
     QVector<SourceEntry> entries;
+    QSet<QUuid> sourceIds;
     const QDir base(QFileInfo(filePath).absolutePath());
     for (const QJsonValue& value : root.value(QStringLiteral("sources")).toArray()) {
         if (canceled && canceled()) return SerializerResult::failure({});
@@ -640,8 +702,9 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
         const QJsonObject object = value.toObject();
         const QUuid id(object.value(QStringLiteral("id")).toString());
         const QString storedPath = object.value(QStringLiteral("path")).toString();
-        if (id.isNull() || storedPath.isEmpty())
+        if (id.isNull() || sourceIds.contains(id) || storedPath.isEmpty())
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A project source has no valid ID or path."));
+        sourceIds.insert(id);
         const QString resolved = QDir::isAbsolutePath(storedPath)
             ? QDir::cleanPath(storedPath) : QDir::cleanPath(base.absoluteFilePath(storedPath));
         SourceEntry entry;
@@ -661,7 +724,11 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
                 return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A still image source has an invalid hold."));
             entry.source->setImageOptions(still);
         }
-        entry.missing = !entry.source->exists();
+        const auto offline = object.value(QStringLiteral("reviewOffline"));
+        if (!offline.isUndefined() && (version < kLayerVersion || !offline.isBool()))
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "Invalid review layer settings."));
+        entry.reviewOffline = offline.toBool(false);
+        entry.missing = entry.reviewOffline || access == MediaAccess::ProjectOnly || !entry.source->exists();
         entry.availability = entry.missing ? SourceAvailability::Missing : SourceAvailability::Unknown;
         qint64 offset = 0;
         if (integer(object.value(QStringLiteral("frameOffset")), &offset)) entry.frameOffset = offset;
@@ -696,7 +763,7 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid footage markers."));
         entry.status = clipStatusFromKey(review.value(QStringLiteral("status")).toString());
         entry.category = review.value(QStringLiteral("category")).toString().trimmed().left(200);
-        if (!readAnnotations(review.value(QStringLiteral("annotations")), images, &entry.annotations))
+        if (!readAnnotations(review.value(QStringLiteral("annotations")), images, &entry.annotations, version >= kLayerVersion))
             return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has invalid annotation data."));
         entries.append(std::move(entry));
     }
@@ -710,7 +777,7 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
     data = {root.value(QStringLiteral("name")).toString(QStringLiteral("Untitled")),
             QFileInfo(filePath).absoluteFilePath(), std::move(entries),
             QUuid(root.value(QStringLiteral("currentSourceId")).toString()), exportFolder,
-            readBurnIns(root.value(QStringLiteral("exportOptions"))), std::move(categories), std::move(embeddedTips)};
+            readBurnIns(root.value(QStringLiteral("exportOptions"))), std::move(categories), std::move(embeddedTips), std::move(locks)};
     return SerializerResult::success();
 }
 } // namespace atk::project

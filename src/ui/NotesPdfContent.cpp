@@ -3,6 +3,7 @@
 #include "export/ReviewNotesPdf.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ExportUi.h"
+#include "ui/ReviewAuthorPicker.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -15,7 +16,7 @@
 namespace atk::ui {
 
 NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget* parent, const QString& prefix,
-                                 int tracingPaperPercent)
+                                 int tracingPaperPercent, const annotation::AuthorCounts& authors)
     : QObject(parent)
 {
     m_paper = new QComboBox(parent);
@@ -37,6 +38,18 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget
     layoutLabel->setBuddy(m_pageLayout);
     paperRow->addWidget(layoutLabel);
     paperRow->addWidget(m_pageLayout, 1);
+
+    m_authors = new ReviewAuthorPicker(authors, parent);
+    m_reviewerLayout = new QComboBox(parent);
+    m_reviewerLayout->setObjectName(QStringLiteral("ReviewAuthorLayout"));
+    m_reviewerLayout->setAccessibleName(tr("Reviewer layout"));
+    m_reviewerLayout->addItem(tr("Overlay on one image"), int(exporter::ReviewerLayout::Overlay));
+    m_reviewerLayout->addItem(tr("Separate images in one PDF"), int(exporter::ReviewerLayout::SeparateImages));
+    m_reviewerLayout->addItem(tr("Separate PDFs by reviewer"), int(exporter::ReviewerLayout::SeparateFiles));
+    auto* people = exportui::addRow(card, parent, tr("Reviewers"), m_authors);
+    people->addWidget(m_reviewerLayout, 1);
+    connect(m_authors, &ReviewAuthorPicker::changed, this, &NotesPdfContent::filterChanged);
+    connect(m_reviewerLayout, &QComboBox::currentIndexChanged, this, &NotesPdfContent::filterChanged);
 
     auto* notes = new QHBoxLayout;
     m_text = new QCheckBox(tr("Include text notes"), parent);
@@ -91,6 +104,11 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget
     connect(m_resolved, &QCheckBox::toggled, this, &NotesPdfContent::filterChanged);
 }
 
+void NotesPdfContent::setVisibleReviewers(const annotation::AuthorFilter& visible)
+{
+    m_authors->setVisibleFilter(visible);
+}
+
 void NotesPdfContent::setDefaults(const ApplicationSettings& settings)
 {
     m_clipImagePriority = settings.reviewNotesImagePriority(false);
@@ -121,6 +139,8 @@ void NotesPdfContent::applyTo(exporter::ReviewNotesOptions& options) const
 {
     options.pageSize = QPageSize(QPageSize::PageSizeId(m_paper->currentData().toInt()));
     options.imagePriority = m_pageLayout->currentIndex() == 1;
+    options.authors = m_authors->filter();
+    options.reviewerLayout = exporter::ReviewerLayout(m_reviewerLayout->currentData().toInt());
     options.includeNoteText = includeNoteText();
     options.includeDrawingText = m_drawingText->isChecked();
     options.includeResolved = includeResolved();

@@ -7,6 +7,9 @@
 #include <QDateTime>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHeaderView>
+#include <QTreeWidget>
+#include <QSignalBlocker>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -198,6 +201,69 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
+    m_offlineClips = new QComboBox(this);
+    m_offlineClips->setObjectName(QStringLiteral("ReviewOfflineClips"));
+    m_offlineClips->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_offlineClips->setAccessibleName(tr("View offline reviews"));
+    root->addWidget(m_offlineClips);
+    m_offlineClips->hide();
+    connect(m_offlineClips, &QComboBox::activated, this, [this] {
+        emit offlineClipRequested(m_offlineClips->currentData().toUuid());
+    });
+
+    m_layerBar = new QWidget(this);
+    auto* layers = new QVBoxLayout(m_layerBar);
+    layers->setContentsMargins(8, 5, 8, 0);
+    layers->setSpacing(3);
+    auto* tools = new QHBoxLayout;
+    auto* heading = new QToolButton(m_layerBar);
+    heading->setObjectName(QStringLiteral("ReviewLayersToggle"));
+    heading->setCheckable(true);
+    heading->setChecked(true);
+    heading->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    heading->setText(tr("Reviewers"));
+    heading->setArrowType(Qt::DownArrow);
+    tools->addWidget(heading);
+    tools->addStretch();
+    m_solo = new QPushButton(tr("Solo"), m_layerBar);
+    m_solo->setObjectName(QStringLiteral("ReviewSolo"));
+    tools->addWidget(m_solo);
+    auto* all = new QPushButton(tr("Show All"), m_layerBar);
+    all->setObjectName(QStringLiteral("ReviewShowAll"));
+    tools->addWidget(all);
+    layers->addLayout(tools);
+    m_authors = new QTreeWidget(m_layerBar);
+    m_authors->setObjectName(QStringLiteral("ReviewLayers"));
+    m_authors->setAccessibleName(tr("Reviewers"));
+    m_authors->setRootIsDecorated(false);
+    m_authors->setUniformRowHeights(true);
+    m_authors->setHeaderLabels({tr("Show"), tr("Author"), tr("Notes"), tr("Drawings"), tr("Lock")});
+    m_authors->header()->setStretchLastSection(false);
+    m_authors->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    m_authors->header()->setSectionResizeMode(1, QHeaderView::Stretch);
+    m_authors->setToolTip(tr("Project totals. Double-click an author to solo or restore. Lock prevents editing."));
+    layers->addWidget(m_authors);
+    root->addWidget(m_layerBar);
+    m_layerBar->hide();
+    connect(heading, &QToolButton::toggled, this, [this, heading](bool on) {
+        heading->setArrowType(on ? Qt::DownArrow : Qt::RightArrow);
+        m_authors->setVisible(on);
+    });
+    connect(m_authors, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item, int column) {
+        const auto name = item->data(1, Qt::UserRole).toString();
+        const bool on = item->checkState(column) == Qt::Checked;
+        if (column == 0) emit layerVisibilityChanged(name, on);
+        if (column == 4) emit layerLockChanged(name, on);
+    });
+    connect(m_authors, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item, int column) {
+        if (column == 1) emit toggleSoloRequested(item->data(1, Qt::UserRole).toString());
+    });
+    connect(m_solo, &QPushButton::clicked, this, [this] {
+        if (m_layers.solo) emit toggleSoloRequested(*m_layers.solo);
+        else if (auto* item = m_authors->currentItem()) emit toggleSoloRequested(item->data(1, Qt::UserRole).toString());
+    });
+    connect(all, &QPushButton::clicked, this, &NotesPanel::showAllRequested);
+
     // Header: which notes, and how many.
     auto* header = new QWidget(this);
     header->setObjectName(QStringLiteral("NotesHeader"));
@@ -293,9 +359,10 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
         if (const NoteRow* row = rowFor(item)) emit noteActivated(row->frame);
     });
     connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
-        if (const NoteRow* row = rowFor(item)) {
-            emit noteActivated(row->frame);
-            beginEdit(row->frame, row->note.id);
+        if (const NoteRow* row = rowFor(item); row && !m_offline) {
+            const auto copy = *row;
+            emit noteActivated(copy.frame);
+            beginEdit(copy.frame, copy.note.id);
         }
     });
     connect(m_list, &QListWidget::customContextMenuRequested, this, &NotesPanel::showContextMenu);
@@ -349,6 +416,10 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     nameRow->addWidget(nameLabel);
     nameRow->addWidget(m_reviewer, 1);
     footerLayout->addLayout(nameRow);
+    connect(m_reviewer, &QLineEdit::textChanged, this, [this] {
+        emit postingNameChanged(reviewerName());
+        refreshComposer();
+    });
     connect(m_reviewer, &QLineEdit::editingFinished, this,
             [this] { emit reviewerNameChanged(m_reviewer->text().trimmed()); });
 
@@ -371,6 +442,50 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     rebuildList();
 }
 
+void NotesPanel::setLayers(const annotation::AuthorCounts& counts, const annotation::ReviewLayers& layers)
+{
+    if (counts == m_counts && layers.hidden == m_layers.hidden && layers.locked == m_layers.locked
+        && layers.solo == m_layers.solo) return;
+    m_layers = layers;
+    m_counts = counts;
+    const QSignalBlocker block(m_authors);
+    const QVariant selected = m_authors->currentItem() ? m_authors->currentItem()->data(1, Qt::UserRole) : QVariant{};
+    m_layerBar->setVisible(!counts.isEmpty());
+    m_solo->setText(layers.solo ? tr("Restore") : tr("Solo"));
+    const auto visible = layers.visible();
+    int row = 0;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+        auto* item = m_authors->topLevelItem(row++);
+        if (!item) item = new QTreeWidgetItem(m_authors);
+        item->setData(1, Qt::UserRole, it.key());
+        item->setText(1, it.key().isEmpty() ? tr("Anonymous") : it.key());
+        item->setToolTip(1, item->text(1));
+        item->setText(2, QString::number(it->notes));
+        item->setText(3, QString::number(it->drawings));
+        item->setCheckState(0, visible.accepts(it.key()) ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(4, layers.locked.contains(it.key()) ? Qt::Checked : Qt::Unchecked);
+        if (selected.isValid() && it.key() == selected.toString()) m_authors->setCurrentItem(item);
+    }
+    while (m_authors->topLevelItemCount() > row) delete m_authors->takeTopLevelItem(row);
+    if (!m_authors->currentItem() && row > 0) m_authors->setCurrentItem(m_authors->topLevelItem(0));
+    m_authors->setFixedHeight(m_authors->header()->sizeHint().height()
+        + std::min(4, row) * std::max(20, m_authors->sizeHintForRow(0)) + 5);
+    refreshComposer();
+}
+
+void NotesPanel::setOfflineClips(const QVector<QPair<QUuid, QString>>& clips, const QUuid& selected)
+{
+    const QSignalBlocker block(m_offlineClips);
+    m_offlineClips->clear();
+    m_offlineClips->addItem(tr("Current clip"), QUuid{});
+    for (const auto& [id, name] : clips)
+        m_offlineClips->addItem(tr("Offline · %1").arg(name), id);
+    m_offlineClips->setCurrentIndex(std::max(0, m_offlineClips->findData(selected)));
+    m_offlineClips->setVisible(!clips.isEmpty());
+    m_offline = m_offlineClips->currentIndex() > 0;
+    if (m_offline && filter() == Filter::ThisFrame) setFilter(Filter::All);
+}
+
 void NotesPanel::setReviewerName(const QString& name) { m_reviewer->setText(name); }
 QString NotesPanel::reviewerName() const { return m_reviewer->text().trimmed(); }
 
@@ -381,6 +496,17 @@ void NotesPanel::setFilter(Filter filter)
 }
 
 NotesPanel::Filter NotesPanel::filter() const { return Filter(m_filter->currentData().toInt()); }
+
+void NotesPanel::setReviewSource(const QUuid& clip, bool resetProject)
+{
+    if (m_reviewSource == clip && !resetProject) return;
+    // Park a draft or leave an edit before another clip can reuse the same
+    // numeric ID. Offline preview cards never become editable notes.
+    setCurrentFrame(-1, {}, false);
+    cancelEdit();
+    if (resetProject) m_drafts.clear();
+    m_reviewSource = clip;
+}
 
 void NotesPanel::setCurrentFrame(qint64 frame, const QString& timecode, bool available)
 {
@@ -393,15 +519,15 @@ void NotesPanel::setCurrentFrame(qint64 frame, const QString& timecode, bool ava
         } else if (m_currentFrame >= 0) {
             // Keep an unsent draft with its frame.
             const QString draft = m_composer->toPlainText();
-            if (draft.trimmed().isEmpty()) m_drafts.remove(m_currentFrame);
-            else m_drafts.insert(m_currentFrame, draft);
+            if (draft.trimmed().isEmpty()) m_drafts.remove({m_reviewSource, m_currentFrame});
+            else m_drafts.insert({m_reviewSource, m_currentFrame}, draft);
         }
     }
     m_currentFrame = frame;
     m_currentTimecode = timecode;
     m_available = available && frame >= 0;
     if (frameChanged && m_editNoteId == 0) {
-        m_composer->setPlainText(m_drafts.value(frame));
+        m_composer->setPlainText(m_drafts.value({m_reviewSource, frame}));
         m_composer->moveCursor(QTextCursor::End);
     }
     m_exportPdf->setEnabled(m_available);
@@ -463,7 +589,9 @@ void NotesPanel::setNotes(const QVector<NoteRow>& rows)
     });
     // A note being edited that disappeared (undo, deletion) ends the edit.
     if (m_editNoteId != 0
-        && std::none_of(m_rows.cbegin(), m_rows.cend(), [&](const NoteRow& r) { return r.note.id == m_editNoteId; }))
+        && std::none_of(m_rows.cbegin(), m_rows.cend(), [&](const NoteRow& r) {
+            return !m_offline && r.note.id == m_editNoteId && m_layers.editable(r.note.author);
+        }))
         cancelEdit();
     rebuildList();
 }
@@ -471,8 +599,11 @@ void NotesPanel::setNotes(const QVector<NoteRow>& rows)
 void NotesPanel::refreshComposer()
 {
     const bool editing = m_editNoteId != 0;
-    m_composer->setEnabled(m_available || editing);
-    m_composer->setPlaceholderText(m_available ? tr("Add a note for this frame…") : tr("Open a clip to add notes"));
+    const bool canPost = m_available && m_layers.editable(reviewerName());
+    m_composer->setEnabled(canPost || editing);
+    m_composer->setPlaceholderText(m_offline ? tr("Offline reviews are read-only")
+        : !m_available ? tr("Open a clip to add notes")
+        : canPost ? tr("Add a note for this frame…") : tr("Show and unlock your layer to post"));
     if (editing)
         m_frameChip->setText(tr("Editing · %1").arg(frameLabel(m_editFrame)));
     else if (m_available)
@@ -481,7 +612,7 @@ void NotesPanel::refreshComposer()
         m_frameChip->clear();
     m_submit->setText(editing ? tr("Save") : tr("Submit"));
     m_cancel->setVisible(editing);
-    m_submit->setEnabled((m_available || editing) && !m_composer->toPlainText().trimmed().isEmpty());
+    m_submit->setEnabled((canPost || editing) && !m_composer->toPlainText().trimmed().isEmpty());
 }
 
 void NotesPanel::setComposerActive(bool active)
@@ -507,10 +638,10 @@ void NotesPanel::submit()
         cancelEdit();
         return;
     }
-    if (!m_available) return;
+    if (!m_available || m_offline || !m_layers.editable(reviewerName())) return;
     const qint64 frame = m_currentFrame;
     emit addNoteRequested(frame, text.left(annotation::AnnotationLimits::kMaxNoteLength));
-    m_drafts.remove(frame);
+    m_drafts.remove({m_reviewSource, frame});
     m_composer->clear();
 }
 
@@ -518,16 +649,16 @@ void NotesPanel::beginEdit(qint64 frame, quint64 noteId)
 {
     const auto it = std::find_if(m_rows.cbegin(), m_rows.cend(),
                                  [&](const NoteRow& r) { return r.frame == frame && r.note.id == noteId; });
-    if (it == m_rows.cend()) return;
+    if (it == m_rows.cend() || m_offline || !m_layers.editable(it->note.author)) return;
     // Park any draft for the frame on screen before the composer is reused.
     if (m_editNoteId == 0 && m_currentFrame >= 0 && !m_composer->toPlainText().trimmed().isEmpty())
-        m_drafts.insert(m_currentFrame, m_composer->toPlainText());
+        m_drafts.insert({m_reviewSource, m_currentFrame}, m_composer->toPlainText());
     m_editFrame = frame;
     m_editNoteId = noteId;
     m_composer->setPlainText(it->note.text);
     m_composer->moveCursor(QTextCursor::End);
-    m_composer->setFocus(Qt::OtherFocusReason);
     refreshComposer();
+    m_composer->setFocus(Qt::OtherFocusReason);
 }
 
 void NotesPanel::cancelEdit()
@@ -535,7 +666,7 @@ void NotesPanel::cancelEdit()
     if (m_editNoteId == 0) return;
     m_editNoteId = 0;
     m_editFrame = -1;
-    m_composer->setPlainText(m_drafts.value(m_currentFrame));
+    m_composer->setPlainText(m_drafts.value({m_reviewSource, m_currentFrame}));
     refreshComposer();
 }
 
@@ -585,7 +716,7 @@ void NotesPanel::rebuildList()
         if (row.note.resolved) flags |= Resolved;
         if (row.frame == m_currentFrame) flags |= OnCurrentFrame;
         item->setData(kFlagsRole, flags);
-        item->setToolTip(tr("%1  ·  %2\nClick to go to the frame, double-click to edit, right-click for more")
+        item->setToolTip(m_offline ? tr("Click to preview drawings without media") : tr("%1  ·  %2\nClick to go to the frame, double-click to edit, right-click for more")
                              .arg(frameLabel(row.frame), row.timecode));
         if (row.note.id == selected) m_list->setCurrentItem(item);
         if (!firstOnFrame && row.frame == m_currentFrame) firstOnFrame = item;
@@ -623,7 +754,9 @@ void NotesPanel::showContextMenu(const QPoint& position)
     const NoteRow copy = *row; // the list may be rebuilt by the actions below
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("NoteContextMenu"));
-    QAction* go = menu.addAction(tr("Go to Frame"));
+    QAction* go = menu.addAction(m_offline ? tr("Preview Drawings") : tr("Go to Frame"));
+    QAction* solo = menu.addAction(m_layers.solo == copy.note.author ? tr("Restore Reviewers") : tr("Solo This Author"));
+    solo->setObjectName(QStringLiteral("NoteSoloAuthor"));
     QAction* edit = menu.addAction(tr("Edit"));
     QAction* author = menu.addAction(tr("Change Author"));
     author->setObjectName(QStringLiteral("NoteChangeAuthor"));
@@ -636,9 +769,15 @@ void NotesPanel::showContextMenu(const QPoint& position)
     QAction* cutNote = menu.addAction(tr("Cut Note"));
     menu.addSeparator();
     QAction* remove = menu.addAction(tr("Delete"));
+    for (auto* action : {edit, author, resolve, cutNote, remove})
+        action->setEnabled(!m_offline && m_layers.editable(copy.note.author));
+    copyNote->setEnabled(!m_offline);
     QAction* chosen = menu.exec(m_list->viewport()->mapToGlobal(position));
     if (!target.isValid()) return; // The clip or note list changed while the menu was open.
-    if (chosen == go) {
+    if (chosen == solo) {
+        emit toggleSoloRequested(copy.note.author);
+        emit noteActivated(copy.frame);
+    } else if (chosen == go) {
         emit noteActivated(copy.frame);
     } else if (chosen == edit) {
         emit noteActivated(copy.frame);
@@ -677,7 +816,7 @@ bool NotesPanel::eventFilter(QObject* watched, QEvent* event)
             }
         } else if (watched == m_list && (key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace)) {
             if (const NoteRow* row = rowFor(m_list->currentItem())) {
-                emit deleteNoteRequested(row->frame, row->note.id);
+                if (!m_offline && m_layers.editable(row->note.author)) emit deleteNoteRequested(row->frame, row->note.id);
                 return true;
             }
         }

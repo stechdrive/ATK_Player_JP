@@ -915,9 +915,10 @@ void MainWindow::connectSignals()
                     m_displayedImageHeight = frame.image.height();
                     m_displayedFramePtsUs = frame.ptsUs;
                     refreshViewerAnnotations();
-                    m_notesPanel->setCurrentFrame(
-                        frame.frameIndex, timeline::timecode::fromFrame(frame.frameIndex, m_timeline->frameRate()),
-                        !m_annotationSourceId.isNull());
+                    if (m_reviewOfflineId.isNull())
+                        m_notesPanel->setCurrentFrame(frame.frameIndex,
+                            timeline::timecode::fromFrame(frame.frameIndex, m_timeline->frameRate()),
+                            !m_annotationSourceId.isNull());
                 }
                 if (isComparisonActive()) {
                     m_compareComposite->setFrameA(frame);
@@ -930,7 +931,7 @@ void MainWindow::connectSignals()
     connect(m_viewer, &ViewerWidget::annotationItemDrawn, this,
             [this](qint64 frameIndex, const annotation::AnnotationItem& item) {
                 if (m_annotationSourceId.isNull() || frameIndex < 0) return;
-                frameIndex = annotationEditFrame(frameIndex, true);
+                frameIndex = newDrawingFrame(frameIndex);
                 if (m_annotations->addItem(frameIndex, annotationMediaTimeUs(frameIndex), item) == 0)
                     statusBar()->showMessage(tr("This drawing could not be added (frame limit reached)."), 4000);
             });
@@ -941,16 +942,26 @@ void MainWindow::connectSignals()
             [this] { m_annotations->endEditGroup(); });
     connect(m_viewer, &ViewerWidget::annotationEraseRequested, this,
             [this](qint64 frameIndex, const QVector<QPointF>& centers, qreal radius, const QSizeF& imageSize) {
-                m_annotations->eraseDiscs(annotationEditFrame(frameIndex, false), centers, radius, imageSize,
-                                          m_annotationToolbar->settings().eraserMode);
+                if (frameIndex != m_displayedFrameIndex) return;
+                // One swipe may reach holds from several different frames. Only
+                // the items actually visible here can be erased at each origin.
+                QMap<qint64, QSet<quint64>> targets;
+                for (const auto& item : std::as_const(m_shown.frame.items))
+                    if (m_layers.editable(item.author))
+                        targets[m_shown.origins.value(item.author, frameIndex)].insert(item.id);
+                for (auto it = targets.cbegin(); it != targets.cend(); ++it)
+                    m_annotations->eraseDiscs(it.key(), centers, radius, imageSize,
+                                              m_annotationToolbar->settings().eraserMode, it.value());
             });
     connect(m_viewer, &ViewerWidget::annotationItemChanged, this,
             [this](qint64 frameIndex, const annotation::AnnotationItem& item) {
-                m_annotations->replaceItem(annotationEditFrame(frameIndex, false), item);
+                const auto source = frameIndex == m_displayedFrameIndex ? m_shown.originOf(item.id) : frameIndex;
+                if (source >= 0) m_annotations->replaceItem(source, item);
             });
     connect(m_viewer, &ViewerWidget::annotationItemDeleteRequested, this,
             [this](qint64 frameIndex, quint64 id) {
-                m_annotations->removeItem(annotationEditFrame(frameIndex, false), id);
+                const auto source = frameIndex == m_displayedFrameIndex ? m_shown.originOf(id) : frameIndex;
+                if (source >= 0) m_annotations->removeItem(source, id);
             });
     connect(m_annotationToolbar, &AnnotationToolbar::settingsChanged, this, &MainWindow::applyAnnotationTool);
     connect(m_annotationToolbar, &AnnotationToolbar::selectedColorRequested, m_viewer, &ViewerWidget::setSelectedColor);
@@ -983,7 +994,8 @@ void MainWindow::connectSignals()
     connect(m_timelineWidget, &TimelineWidget::annotatedFrameDropped, this, &MainWindow::moveAnnotatedFrame);
     connect(m_timelineWidget, &TimelineWidget::annotatedFramesDropped, this, &MainWindow::moveAnnotatedFrames);
     connect(m_notesPanel, &NotesPanel::noteActivated, this, [this](qint64 frame) {
-        if (frame != m_displayedFrameIndex) m_playback->seekFrame(frame);
+        if (!m_reviewOfflineId.isNull()) previewOfflineFrame(frame);
+        else if (frame != m_displayedFrameIndex) m_playback->seekFrame(frame);
     });
     connect(m_notesPanel, &NotesPanel::reviewerNameChanged, this,
             [this](const QString& name) { m_settings->setReviewerName(name); });
@@ -995,8 +1007,7 @@ void MainWindow::connectSignals()
             action->setChecked(visible);
         }
     });
-    connect(m_annotations.get(), &annotation::AnnotationStore::annotationsEdited, this, &MainWindow::refreshNotesPanel);
-    connect(m_annotations.get(), &annotation::AnnotationStore::annotationsReset, this, &MainWindow::refreshNotesPanel);
+    connectReviewLayers();
     connect(m_annotationToolbar, &AnnotationToolbar::removeBrushSetRequested, this, &MainWindow::removeBrushSet);
     connect(m_annotationToolbar, &AnnotationToolbar::tracingPaperRequested, this, &MainWindow::applyTracingPaper);
     connect(m_annotationToolbar, &AnnotationToolbar::ghostSettingsRequested, this, &MainWindow::applyGhostSettings);
@@ -1004,28 +1015,20 @@ void MainWindow::connectSignals()
         ++m_imagePasteContext;
         if (!m_annotationSourceId.isNull())
             m_project->setAnnotations(m_annotationSourceId, m_annotations->annotations());
+        refreshAnnotationView();
     });
-    connect(m_annotations.get(), &annotation::AnnotationStore::frameChanged, this, [this](qint64 frame) {
-        // Ghosts show nearby frames too, and a held drawing comes from an
-        // earlier frame, so then any edit may change what is on screen.
-        if (frame == m_displayedFrameIndex || m_ghostSettings.enabled || m_holdMode != annotation::HoldMode::Off)
-            refreshViewerAnnotations();
-    });
-    connect(m_annotations.get(), &annotation::AnnotationStore::annotationsReset, this,
-            &MainWindow::refreshViewerAnnotations);
-    auto markDrawnFrames = [this] {
-        m_timelineWidget->setAnnotatedFrames(m_annotations->annotatedFrames());
-        refreshHoldSpans();
-    };
-    connect(m_annotations.get(), &annotation::AnnotationStore::annotationsEdited, this, markDrawnFrames);
-    connect(m_annotations.get(), &annotation::AnnotationStore::annotationsReset, this, markDrawnFrames);
+    connect(m_annotations.get(), &annotation::AnnotationStore::annotationsReset, this, &MainWindow::refreshAnnotationView);
     connect(m_annotations.get(), &annotation::AnnotationStore::historyChanged, this,
             &MainWindow::updateAnnotationActions);
     // Rebind whenever the active source or the playlist changes. Binding is a
     // no-op when the store already holds that source's data, so undo history
     // survives unrelated playlist updates such as probe results.
     connect(m_project.get(), &project::Project::activeIndexChanged, this,
-            [this](int) { bindAnnotationsToActiveSource(); });
+            [this](int index) {
+                if (index >= 0) m_reviewOfflineId = {};
+                bindAnnotationsToActiveSource();
+                refreshReviewSources();
+            });
     connect(m_project.get(), &project::Project::entriesChanged, this,
             &MainWindow::bindAnnotationsToActiveSource);
     updateAnnotationActions();
@@ -1448,8 +1451,11 @@ void MainWindow::onCommand(CommandId id, bool checked)
         m_annotations->redo();
         return;
     case CommandId::ClearFrameAnnotations:
-        // A held drawing on screen is cleared where it was drawn.
-        if (m_displayedFrameIndex >= 0) m_annotations->clearFrame(annotationEditFrame(m_displayedFrameIndex, false));
+        if (m_displayedFrameIndex >= 0) {
+            auto shown = m_shown.frame;
+            shown.notes.clear();
+            removeShownContent(shown);
+        }
         return;
     case CommandId::CopyAnnotations:
     case CommandId::CutAnnotations:
@@ -1702,6 +1708,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
 
     case CommandId::OpenProject: openProjectDialog(); return;
+    case CommandId::MergeReviews: mergeReviewDialog(); return;
     case CommandId::SaveProject: saveProject(); return;
     case CommandId::SaveProjectAs: saveProjectAs(); return;
     case CommandId::ExportReview: exportReview(); return;
@@ -2128,6 +2135,12 @@ void MainWindow::openMediaDialog()
 void MainWindow::beginProjectChange()
 {
     ++m_projectGeneration;
+    m_layers = {};
+    m_reviewOfflineId = {};
+    m_authorCounts.clear();
+    m_offlineClips.clear();
+    m_notesPanel->setReviewSource({}, true);
+    refreshLayerAccess();
     cancelRelink();
     m_annotations->clearHistory();
     m_folderImport->cancelAll();
@@ -2946,9 +2959,11 @@ void MainWindow::openPlaylistSelection(int index, bool play)
     m_viewer->commitTextEdit();
     const auto& entry = m_project->entries().at(index);
     if (!entry.canOpen()) {
+        if (!entry.annotations.isEmpty()) inspectOfflineClip(entry.id);
         statusBar()->showMessage(tr("Missing media: %1").arg(entry.displayName), 5000);
         return;
     }
+    if (!m_reviewOfflineId.isNull()) inspectOfflineClip({});
     if (index == m_project->activeIndex()) {
         if (m_playback->state() == playback::PlayerState::Loading) {
             m_playAfterSourceOpen = play;
@@ -3420,6 +3435,7 @@ void MainWindow::exportReview(bool withNotes)
             QStringLiteral("_review"), QStringLiteral("_notes")) + QStringLiteral(".mp4"));
     }
     ExportDialog dialog(spec, this);
+    dialog.setVisibleReviewers(visibleReviewers());
     dialog.setOpenWhenDone(m_settings->openExportsWhenDone());
     dialog.setProjectFolder(m_project->exportFolder(), !m_project->filePath().isEmpty());
     // Start from the choices this review was last exported with. "With notes"
@@ -3441,6 +3457,7 @@ void MainWindow::exportReview(bool withNotes)
     if (dialog.exec() != QDialog::Accepted) return;
     spec.outputPath = dialog.destination();
     spec.burnIns = dialog.burnIns();
+    spec.annotations = annotation::filterAuthors(spec.annotations, dialog.reviewers());
     // "Use Defaults" is for this export only: the saved choices stay.
     if (!dialog.rememberBurnIns()) rememberExportBurnIns(std::nullopt);
     else if (!dialog.defaultsForThisExportOnly()) rememberExportBurnIns(spec.burnIns);
@@ -3478,7 +3495,7 @@ void MainWindow::exportCurrentFrame()
     if (!suffix) path += QLatin1Char('.') + exporter::imageExtension(spec.imageFormat);
     spec.outputPath = QFileInfo(path).absoluteFilePath();
     applySavedStillBurnIns(spec);
-    if (!ExportDialog::chooseImageOptions(this, tr("Export Current Frame"), spec)) return;
+    if (!ExportDialog::chooseImageOptions(this, tr("Export Current Frame"), spec, visibleReviewers())) return;
     const QString validation = spec.validate();
     if (!validation.isEmpty()) { QMessageBox::critical(this, tr("Export Current Frame"), validation); return; }
     if (QFileInfo::exists(spec.outputPath)
@@ -3499,7 +3516,7 @@ void MainWindow::exportImageSequence()
     if (parent.isEmpty()) return;
     spec.outputPath = QDir(parent).filePath(spec.imagePrefix + QStringLiteral("_frames"));
     applySavedStillBurnIns(spec);
-    if (!ExportDialog::chooseImageOptions(this, tr("Export Image Sequence"), spec)) return;
+    if (!ExportDialog::chooseImageOptions(this, tr("Export Image Sequence"), spec, visibleReviewers())) return;
     const QString validation = spec.validate();
     if (!validation.isEmpty()) { QMessageBox::critical(this, tr("Export Image Sequence"), validation); return; }
     startExport(std::move(spec));
@@ -3622,6 +3639,7 @@ void MainWindow::exportReviewNotes()
     const QString suggested = QDir(QFileInfo(spec.outputPath).absolutePath())
         .filePath(exportBaseName(spec.sourceA) + QStringLiteral("_review_notes.pdf"));
     ReviewNotesDialog dialog(spec.annotations, suggested, m_tracingPaper, this);
+    dialog.setVisibleReviewers(visibleReviewers());
     dialog.setOpenWhenDone(m_settings->openExportsWhenDone());
     dialog.setDefaults(*m_settings);
     if (dialog.exec() != QDialog::Accepted) return;
@@ -3629,7 +3647,8 @@ void MainWindow::exportReviewNotes()
     const bool openWhenDone = dialog.openWhenDone();
     const exporter::ReviewNotesOptions options = dialog.options();
     if (options.outputPath.isEmpty()) return;
-    if (QFileInfo::exists(options.outputPath)
+    const bool split = options.reviewerLayout == exporter::ReviewerLayout::SeparateFiles;
+    if (!split && QFileInfo::exists(options.outputPath)
         && QMessageBox::question(this, tr("Export Review Notes"),
             tr("Replace the existing file?\n%1").arg(QDir::toNativeSeparators(options.outputPath)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
@@ -3640,6 +3659,14 @@ void MainWindow::exportReviewNotes()
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     const int index = m_project->indexForId(spec.sourceA.id);
     if (index < 0) return;
+    if (split) {
+        // The chosen path is a stem. Preserve any existing per-author PDFs
+        // with the same numbered-name rule as Keep Both in batch exports.
+        const auto folder = QFileInfo(options.outputPath).absolutePath();
+        if (!exportNotesPdfs({spec.sourceA.id}, folder, options, false, openWhenDone))
+            QMessageBox::warning(this, tr("Export Review Notes"), m_lastNotesBatchFailed.join(QLatin1Char('\n')));
+        return;
+    }
     QVector<exporter::ReviewNotesSource> sources{{std::move(spec), footageFor(m_project->entries().at(index)), {}}};
     auto header = notesPdfHeader(sources, options);
     m_notesPdfJob = std::make_unique<exporter::ReviewNotesJob>(std::move(sources), std::move(header), options, this);
@@ -3702,7 +3729,8 @@ exporter::ReviewNotesDocument MainWindow::notesPdfHeader(const QVector<exporter:
         for (const auto& source : sources)
             for (const auto& frame : source.spec.annotations.frames())
                 for (const auto& note : frame.notes)
-                    if ((options.includeResolved || !note.resolved) && !note.author.trimmed().isEmpty()
+                    if (options.authors.accepts(note.author) && (options.includeResolved || !note.resolved)
+                        && !note.author.trimmed().isEmpty()
                         && !reviewers.contains(note.author.trimmed()))
                         reviewers.append(note.author.trimmed());
     }
@@ -3758,6 +3786,7 @@ void MainWindow::exportReviewNotesBatch()
                          : !m_lastMediaDirectory.isEmpty()  ? m_lastMediaDirectory
                                                             : QDir::homePath();
     BatchNotesPdfDialog dialog(std::move(clips), folder, m_tracingPaper, this);
+    dialog.setVisibleReviewers(visibleReviewers());
     dialog.setOpenFolderWhenDone(m_settings->openExportsWhenDone());
     dialog.setDefaults(*m_settings);
     if (dialog.exec() != QDialog::Accepted) return;
@@ -3835,7 +3864,7 @@ std::unique_ptr<NotesPdfBatch> MainWindow::planNotesPdfs(const QVector<QUuid>& c
     batch->options = options;
     batch->folder = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
     QSet<QString> taken; // repeated file names receive (2), (3)...
-    const auto addPdf = [&](NotesPdfBatch::Item item, const QString& base) {
+    const auto addFile = [&](NotesPdfBatch::Item item, const QString& base) {
         item.header = notesPdfHeader(item.sources, options);
         QString path = QDir(batch->folder).filePath(base + QStringLiteral(".pdf"));
         for (int n = 2; taken.contains(path.toCaseFolded()) || (!replaceExisting && QFileInfo::exists(path)); ++n)
@@ -3844,6 +3873,34 @@ std::unique_ptr<NotesPdfBatch> MainWindow::planNotesPdfs(const QVector<QUuid>& c
         item.outputPath = path;
         batch->items.append(std::move(item));
     };
+    const auto addPdf = [&](NotesPdfBatch::Item item, const QString& base) {
+        if (options.reviewerLayout != exporter::ReviewerLayout::SeparateFiles) {
+            addFile(std::move(item), base);
+            return;
+        }
+        QMap<QString, NotesPdfBatch::Item> byAuthor;
+        for (const auto& source : std::as_const(item.sources)) {
+            QMap<QString, annotation::SourceAnnotations> annotations;
+            auto rows = exporter::ReviewNotesJob::reviewRows(source.spec.annotations, options);
+            for (auto& frame : rows) {
+                const auto author = frame.items.isEmpty() ? frame.notes.first().author : frame.items.first().author;
+                annotations[author].setFrame(std::move(frame));
+            }
+            for (auto it = annotations.begin(); it != annotations.end(); ++it) {
+                auto& copy = byAuthor[it.key()].sources.emplaceBack(source);
+                copy.spec.annotations = std::move(it.value());
+            }
+        }
+        for (auto it = byAuthor.begin(); it != byAuthor.end(); ++it) {
+            const auto label = it.key().isEmpty() ? tr("(Anonymous)") : it.key();
+            it->name = item.name + QStringLiteral(" · ") + label;
+            // Reviewers are user input and may contain path separators, or
+            // have names that collapse to the same spelling on Windows.
+            QString suffix = safeImagePrefix(label).left(64);
+            if (!suffix.isEmpty() && suffix.back().isHighSurrogate()) suffix.chop(1);
+            addFile(std::move(it.value()), base + QLatin1Char('_') + safeImagePrefix(suffix));
+        }
+    };
     NotesPdfBatch::Item combined;
     const QSet<QUuid> chosen(clips.cbegin(), clips.cend());
     for (int index = 0; index < m_project->entries().size(); ++index) {
@@ -3851,8 +3908,7 @@ std::unique_ptr<NotesPdfBatch> MainWindow::planNotesPdfs(const QVector<QUuid>& c
         if (!chosen.contains(entry.id)) continue;
         const auto name = entry.displayName.isEmpty() ? QFileInfo(entry.storedPath).fileName() : entry.displayName;
         auto spec = notesPdfSpec(entry);
-        if (exporter::ReviewNotesJob::framesToInclude(spec.annotations, options.includeResolved,
-                                                      options.includeNoteText).isEmpty()) {
+        if (exporter::ReviewNotesJob::reviewers(spec.annotations, options).isEmpty()) {
             batch->failed.append(tr("%1: nothing to list").arg(name));
             continue;
         }
@@ -3867,7 +3923,10 @@ std::unique_ptr<NotesPdfBatch> MainWindow::planNotesPdfs(const QVector<QUuid>& c
         } else {
             NotesPdfBatch::Item item;
             item.name = name;
-            const auto base = exportBaseName(spec.sourceA) + QStringLiteral("_review_notes");
+            const bool customStem = options.reviewerLayout == exporter::ReviewerLayout::SeparateFiles
+                && !options.outputPath.isEmpty() && chosen.size() == 1;
+            const auto base = customStem ? QFileInfo(options.outputPath).completeBaseName()
+                                         : exportBaseName(spec.sourceA) + QStringLiteral("_review_notes");
             item.sources.append({std::move(spec), footageFor(entry), {}});
             addPdf(std::move(item), base);
         }
@@ -5111,6 +5170,7 @@ void MainWindow::bindAnnotationsToActiveSource()
     const bool valid = index >= 0 && index < m_project->entries().size();
     const QUuid id = valid ? m_project->entries().at(index).id : QUuid();
     const annotation::SourceAnnotations& sourceData = valid ? m_project->entries().at(index).annotations : kNone;
+    m_notesPanel->setReviewSource(id);
     if (id == m_annotationSourceId && m_annotations->annotations() == sourceData) return;
     // A marker selection belongs to the clip it was made on.
     if (id != m_annotationSourceId) {
@@ -5118,8 +5178,10 @@ void MainWindow::bindAnnotationsToActiveSource()
         m_timelineWidget->clearMarkerSelection();
     }
     m_annotationSourceId = id;
-    m_annotations->setAnnotations(sourceData, m_project->entries().isEmpty()
-        ? annotation::AnnotationStore::BindMode::Load : annotation::AnnotationStore::BindMode::SwitchClip);
+    m_annotations->setClipId(id);
+    using Mode = annotation::AnnotationStore::BindMode;
+    m_annotations->setAnnotations(sourceData, m_applyingReviewMerge ? Mode::RefreshProjectEdit
+        : m_project->entries().isEmpty() ? Mode::Load : Mode::SwitchClip);
     if (!valid && m_viewer->annotateMode()) setAnnotateMode(false);
     updateAnnotationActions();
 }
@@ -5132,48 +5194,21 @@ qint64 MainWindow::annotationMediaTimeUs(qint64 frameIndex) const
     return frameIndex == m_displayedFrameIndex ? m_displayedFramePtsUs : 0;
 }
 
-void MainWindow::refreshNotesPanel()
-{
-    QVector<NoteRow> rows;
-    for (const annotation::FrameAnnotation& frame : m_annotations->annotations().frames()) {
-        const QString timecode = timeline::timecode::fromFrame(frame.frame, m_timeline->frameRate());
-        for (const annotation::FrameNote& note : frame.notes)
-            rows.append({frame.frame, timecode, note, frame.hasDrawings()});
-    }
-    m_notesPanel->setNotes(rows);
-    m_notesPanel->setCurrentFrame(m_displayedFrameIndex,
-                                  timeline::timecode::fromFrame(std::max<qint64>(0, m_displayedFrameIndex),
-                                                                m_timeline->frameRate()),
-                                  !m_annotationSourceId.isNull() && m_displayedFrameIndex >= 0);
-}
-
 void MainWindow::refreshViewerAnnotations()
 {
-    annotation::FrameAnnotation shown = m_displayedFrameIndex >= 0 ? m_annotations->frame(m_displayedFrameIndex)
-                                                                   : annotation::FrameAnnotation{};
-    // With holding on, a frame without drawings of its own shows the latest
-    // earlier drawing. The viewer gets it as this frame's, so it paints,
-    // selects and erases it as usual; annotationEditFrame() sends the edits
-    // back to the frame it was drawn on. Notes stay with their own frame.
-    m_heldSourceFrame = -1;
-    if (m_holdMode != annotation::HoldMode::Off && m_displayedFrameIndex >= 0 && !shown.hasDrawings()) {
-        const qint64 held = annotation::heldDrawingFrame(m_annotations->annotations(), m_displayedFrameIndex);
-        if (held >= 0 && held != m_displayedFrameIndex) {
-            m_heldSourceFrame = held;
-            shown.items = m_annotations->frame(held).items;
-        }
-    }
-    m_viewer->setAnnotationFrame(shown);
+    m_shown = m_displayedFrameIndex >= 0
+        ? m_annotationView.at(m_displayedFrameIndex, m_holdMode != annotation::HoldMode::Off)
+        : annotation::DisplayAnnotations{};
+    m_viewer->setAnnotationFrame(m_shown.frame);
     m_viewer->setGhostFrames(m_displayedFrameIndex,
-                             annotation::ghostFramesFor(m_annotations->annotations(), m_displayedFrameIndex,
+                             annotation::ghostFramesFor(m_annotationView.visible(), m_displayedFrameIndex,
                                                         m_ghostSettings));
 }
 
-qint64 MainWindow::annotationEditFrame(qint64 frameIndex, bool newDrawing) const
+qint64 MainWindow::newDrawingFrame(qint64 frameIndex) const
 {
-    if (m_heldSourceFrame < 0 || frameIndex != m_displayedFrameIndex) return frameIndex;
-    if (newDrawing && m_holdMode == annotation::HoldMode::AddNew) return frameIndex;
-    return m_heldSourceFrame;
+    if (m_holdMode != annotation::HoldMode::AddToCurrent || frameIndex != m_displayedFrameIndex) return frameIndex;
+    return m_shown.origins.value(m_notesPanel->reviewerName(), frameIndex);
 }
 
 void MainWindow::applyHoldMode(annotation::HoldMode mode, bool announce)
@@ -5212,7 +5247,7 @@ void MainWindow::refreshHoldSpans()
     m_timelineWidget->setHoldSpans(
         m_holdMode == annotation::HoldMode::Off || m_annotationSourceId.isNull()
             ? QVector<annotation::HoldSpan>{}
-            : annotation::holdSpans(m_annotations->annotations(), std::max<qint64>(0, m_timeline->frameCount() - 1)));
+            : annotation::holdSpans(m_annotationView.visible(), std::max<qint64>(0, m_timeline->frameCount() - 1)));
 }
 
 void MainWindow::refreshPlaybackSpeed()
@@ -5265,7 +5300,7 @@ void MainWindow::applyAnnotationTool(const annotation::AnnotationToolSettings& s
 
 void MainWindow::seekAnnotatedFrame(int direction)
 {
-    const QVector<int64_t> frames = m_annotations->annotatedFrames();
+    const QVector<int64_t> frames = m_annotationView.visible().annotatedFrames();
     if (frames.isEmpty()) {
         statusBar()->showMessage(tr("No drawings on this clip."), 2500);
         return;
@@ -5365,9 +5400,12 @@ void MainWindow::copyAnnotations(bool cut)
 {
     if (m_annotationSourceId.isNull() || m_displayedFrameIndex < 0) return;
     // What is on screen: a held drawing counts as this frame's.
-    annotation::FrameAnnotation frame = m_annotations->frame(m_displayedFrameIndex);
-    const qint64 drawingFrame = annotationEditFrame(m_displayedFrameIndex, false);
-    if (drawingFrame != m_displayedFrameIndex) frame.items = m_annotations->frame(drawingFrame).items;
+    auto frame = m_shown.frame;
+    if (cut) {
+        auto protectedItem = [&](const auto& item) { return !m_layers.editable(item.author); };
+        frame.items.removeIf(protectedItem);
+        frame.notes.removeIf(protectedItem);
+    }
     annotation::FrameAnnotation copied;
     copied.frame = frame.frame;
     copied.mediaTimeUs = frame.mediaTimeUs;
@@ -5392,20 +5430,8 @@ void MainWindow::copyAnnotations(bool cut)
     updateAnnotationActions();
     const QString what = describeContent(copied.items.size(), copied.notes.size());
     if (cut) {
-        QVector<quint64> itemIds;
-        QVector<quint64> noteIds;
-        for (const annotation::AnnotationItem& item : copied.items) itemIds.append(item.id);
-        for (const annotation::FrameNote& note : copied.notes) noteIds.append(note.id);
         m_viewer->clearSelection();
-        if (drawingFrame == m_displayedFrameIndex) {
-            m_annotations->removeContent(m_displayedFrameIndex, itemIds, noteIds);
-        } else {
-            // A held drawing is cut from the frame it was drawn on; one undo.
-            m_annotations->beginEditGroup();
-            if (!itemIds.isEmpty()) m_annotations->removeContent(drawingFrame, itemIds, {});
-            if (!noteIds.isEmpty()) m_annotations->removeContent(m_displayedFrameIndex, {}, noteIds);
-            m_annotations->endEditGroup();
-        }
+        removeShownContent(copied);
         statusBar()->showMessage(tr("Cut %1. Go to another frame and paste (Ctrl+V).").arg(what), 4000);
     } else {
         statusBar()->showMessage(tr("Copied %1. Go to another frame and paste (Ctrl+V).").arg(what), 4000);
@@ -5435,7 +5461,8 @@ void MainWindow::copyNote(qint64 frame, quint64 noteId, bool cut)
 void MainWindow::pasteAnnotations()
 {
     if (m_annotationSourceId.isNull() || m_displayedFrameIndex < 0) return;
-    if (m_viewer->isDrawing() || m_viewer->isPanning() || m_viewer->isEditingText()) return;
+    if (m_viewer->isDrawing() || m_viewer->isPanning() || m_viewer->isEditingText()
+        || !m_layers.editable(m_notesPanel->reviewerName())) return;
     if (m_viewer->annotateMode() && m_clipboardHasImage && !m_preferInternalPaste) {
         startImageInsert(ImageInput::Clipboard);
         return;

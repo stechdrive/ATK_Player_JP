@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/NotesPanel.h"
 
 #include "annotation/AnnotationStore.h"
 #include "project/Project.h"
@@ -77,11 +78,13 @@ void MainWindow::refreshImageClipboard()
 
 void MainWindow::updatePasteActions()
 {
-    const bool draw = m_viewer->annotateMode();
+    const bool canPost = m_layers.editable(m_notesPanel->reviewerName());
+    const bool draw = m_viewer->annotateMode() && canPost;
     const bool external = draw && m_clipboardHasImage;
     m_annotationToolbar->setImageActionsEnabled(draw && !m_pendingImage, external && !m_pendingImage);
     if (auto* paste = m_commands->action(commands::CommandId::PasteAnnotations))
-        paste->setEnabled((external && !m_preferInternalPaste) ? !m_pendingImage : !m_annotationClipboard.isEmpty());
+        paste->setEnabled(canPost && ((external && !m_preferInternalPaste) ? !m_pendingImage
+                                                                          : !m_annotationClipboard.isEmpty()));
 }
 
 bool MainWindow::canEditImage() const
@@ -90,7 +93,7 @@ bool MainWindow::canEditImage() const
     const auto state = m_playback->state();
     return state != PlayerState::Seeking && state != PlayerState::Loading
         && state != PlayerState::Empty && state != PlayerState::Error
-        && !m_annotationSourceId.isNull() && m_displayedFrameIndex >= 0
+        && m_layers.editable(m_notesPanel->reviewerName()) && !m_annotationSourceId.isNull() && m_displayedFrameIndex >= 0
         && m_viewer->displayedFrameIndex() == m_displayedFrameIndex && m_viewer->annotateMode()
         && !m_viewer->isDrawing() && !m_viewer->isPanning() && !m_viewer->isEditingText()
         && !isComparisonActive();
@@ -146,7 +149,7 @@ void MainWindow::startImageInsert(ImageInput source, QString path, std::optional
     const auto context = m_imagePasteContext;
     const auto generation = m_projectGeneration;
     const auto sourceId = m_annotationSourceId;
-    const auto editFrame = annotationEditFrame(m_displayedFrameIndex, true);
+    const auto editFrame = newDrawingFrame(m_displayedFrameIndex);
     m_pendingImage = source;
     updatePasteActions();
     const bool file = !path.isEmpty();
@@ -159,7 +162,7 @@ void MainWindow::startImageInsert(ImageInput source, QString path, std::optional
         updatePasteActions();
         if (context != m_imagePasteContext || generation != m_projectGeneration || sourceId != m_annotationSourceId
             || !canEditImage() || m_playback->isPlaying()
-            || editFrame != annotationEditFrame(m_displayedFrameIndex, true)) {
+            || editFrame != newDrawingFrame(m_displayedFrameIndex)) {
             statusBar()->showMessage(tr("Image paste canceled because the editing context changed."), 3000);
             return;
         }
@@ -197,7 +200,7 @@ void MainWindow::placeReferenceImage(annotation::AnnotationImage image, const QP
     item.points = {{float(center.x() - dx), float(center.y() - dy)},
                    {float(center.x() + dx), float(center.y() + dy)}};
     if (!checkImageBudget({item})) return;
-    const qint64 frame = annotationEditFrame(m_displayedFrameIndex, true);
+    const qint64 frame = newDrawingFrame(m_displayedFrameIndex);
     const quint64 id = m_annotations->addItem(frame, annotationMediaTimeUs(frame), item);
     if (!id) {
         statusBar()->showMessage(tr("This drawing could not be added (frame limit reached)."), 4000);

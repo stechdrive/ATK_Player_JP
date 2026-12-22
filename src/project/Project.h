@@ -22,6 +22,7 @@
 namespace atk::project {
 
 struct RelinkTarget;
+struct ReviewMergeChange;
 using ClipLeaders = QHash<QUuid, std::optional<int>>;
 
 enum class SourceAvailability { Unknown, Probing, Ready, Missing, Error };
@@ -40,6 +41,8 @@ ClipStatus clipStatusFromKey(const QString& key);
 /// deleted note's reused ID cannot retarget an undo.
 struct NoteAuthorTargets {
     QHash<QUuid, QHash<quint64, qint64>> notesByClip;
+    QHash<QUuid, QHash<quint64, QUuid>> drawingsByClip;
+    qsizetype drawingCount() const;
     qsizetype count() const;
 };
 
@@ -52,6 +55,9 @@ struct SourceEntry {
     QString displayName;
     QString storedPath;
     bool missing = false;
+    /// Merged without local media. Do not probe an untrusted remote reference
+    /// on future opens. Explicit relinking clears this flag.
+    bool reviewOffline = false;
     SourceAvailability availability = SourceAvailability::Unknown;
     QString availabilityError;
     quint64 probeToken = 0;
@@ -173,7 +179,10 @@ public:
     void replace(QString name, QString filePath, QVector<SourceEntry> entries,
                  const QUuid& currentSourceId, QString exportFolder = {},
                  std::optional<exporter::ExportBurnIns> exportBurnIns = {},
-                 QStringList categories = {});
+                 QStringList categories = {}, QSet<QString> lockedAuthors = {});
+    const QSet<QString>& lockedAuthors() const { return m_lockedAuthors; }
+    void setLockedAuthors(const QSet<QString>& names);
+    bool applyReviewMerge(const ReviewMergeChange& change, bool forward);
     /// Replaces only the media descriptor for an existing stable source.
     /// Bookmarks outside the replacement extent are discarded; the review
     /// range is clamped. A still-image source's hold carries over to the
@@ -188,7 +197,7 @@ public:
     /// false for an unknown id; no change is made then.
     bool setAnnotations(const QUuid& id, annotation::SourceAnnotations annotations);
     /// Exact stored names (including anonymous), independent of panel filters.
-    QMap<QString, NoteAuthorTargets> noteAuthors() const;
+    QMap<QString, NoteAuthorTargets> noteAuthors(bool includeDrawings = false) const;
     /// Apply only to the captured notes, in any clip order. Undo swaps the names.
     bool changeNoteAuthors(const NoteAuthorTargets& targets, const QString& from, const QString& to);
     /// Collect only referenced images. Paste and save enforce the same limits.
@@ -221,6 +230,7 @@ signals:
     void modifiedChanged(bool modified);
     void entriesChanged();
     void annotationsChanged(const QUuid& sourceId);
+    void authorLocksChanged();
     void footageMarkersChanged(const QUuid& sourceId);
     void clipStatusChanged(const QUuid& sourceId);
     void activeIndexChanged(int index);
@@ -241,6 +251,7 @@ private:
         QString category;
         int64_t sequenceReference = -1;
         std::optional<int> leaderFrames;
+        bool reviewOffline = false;
         friend bool operator==(const ReviewContent&, const ReviewContent&) = default;
     };
     QVector<ReviewContent> reviewContent() const;
@@ -261,6 +272,8 @@ private:
     QString m_savedExportFolder;
     std::optional<exporter::ExportBurnIns> m_savedExportBurnIns;
     QStringList m_savedCategories;
+    QSet<QString> m_lockedAuthors;
+    QSet<QString> m_savedLockedAuthors;
 };
 
 } // namespace atk::project

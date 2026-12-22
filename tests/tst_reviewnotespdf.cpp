@@ -77,6 +77,7 @@ private slots:
     void combinedJobPreservesSeparateClips_data();
     void combinedJobPreservesSeparateClips();
     void drawnTextIsListedWithoutDuplicatingPictures();
+    void authorRowsFilterPicturesAndTextTogether();
     void interruptedCombinedJobLeavesDestinationIntact();
     void jobSavesBesideAFileItCannotReplace();
     void jobSavesBesideAFileOpenInAViewer();
@@ -499,6 +500,88 @@ void TestReviewNotesPdf::drawnTextIsListedWithoutDuplicatingPictures()
         QFile pdf(options.outputPath);
         QVERIFY(pdf.open(QIODevice::ReadOnly));
         QCOMPARE(pdf.readAll().count("/Subtype /Image"), 1);
+    }
+}
+
+void TestReviewNotesPdf::authorRowsFilterPicturesAndTextTogether()
+{
+    auto spec = specForFixture();
+    annotation::FrameAnnotation mixed;
+    mixed.frame = 12;
+    auto first = stroke(1);
+    first.author = QStringLiteral("A");
+    auto second = stroke(2);
+    second.author = QStringLiteral("B");
+    second.color = Qt::blue;
+    for (auto& p : second.points) p.y += 0.35f;
+    auto text = stroke(3);
+    text.tool = annotation::AnnotationTool::Text;
+    text.points = {{0.25f, 0.4f}};
+    text.author = first.author;
+    text.text = QStringLiteral("Drawing-A");
+    mixed.items = {first, second, text};
+    mixed.notes = {{4, "Note-A", "A", 123}, {5, "Resolved-B", "B", 456, true}, {6, "Note-C", "C", 789}};
+    spec.annotations.setFrame(mixed);
+    annotation::FrameAnnotation comments;
+    comments.frame = 18;
+    comments.notes = {{7, "Comment-Only", "B", 111}, {8, "Anonymous-Only", {}, 222}};
+    spec.annotations.setFrame(comments);
+    using Job = exporter::ReviewNotesJob;
+    using Layout = exporter::ReviewerLayout;
+    exporter::ReviewNotesOptions options;
+    options.includeResolved = false;
+    auto rows = Job::reviewRows(spec.annotations, options);
+    QCOMPARE(rows.size(), 2);
+    QCOMPARE(rows[0].items, mixed.items);
+    QCOMPARE(rows[0].notes.size(), 2);
+    QCOMPARE(rows[1], comments);
+    options.reviewerLayout = Layout::SeparateImages;
+    rows = Job::reviewRows(spec.annotations, options);
+    QCOMPARE(rows.size(), 5);
+    QCOMPARE(rows[0].items.size(), 2);
+    QCOMPARE(rows[0].notes.size(), 1);
+    QCOMPARE(rows[0].notes.first().text, QStringLiteral("Note-A"));
+    QCOMPARE(rows[1].items.first(), second);
+    QVERIFY(rows[1].notes.isEmpty());
+    QVERIFY(rows[2].items.isEmpty());
+    QCOMPARE(rows[2].notes.first().text, QStringLiteral("Note-C"));
+    QCOMPARE(rows[3].notes.first().text, QStringLiteral("Anonymous-Only"));
+    QCOMPARE(rows[4].notes.first().text, QStringLiteral("Comment-Only"));
+    options.includeNoteText = false;
+    QCOMPARE(Job::reviewRows(spec.annotations, options).size(), 2);
+    QCOMPARE(Job::reviewers(spec.annotations, options), QSet<QString>({"A", "B"}));
+    options.authors = annotation::AuthorFilter::only("C");
+    QVERIFY(Job::reviewRows(spec.annotations, options).isEmpty());
+    options.includeNoteText = true;
+    QCOMPARE(Job::reviewRows(spec.annotations, options).size(), 1);
+    options.authors = annotation::AuthorFilter::only({});
+    rows = Job::reviewRows(spec.annotations, options);
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.first().frame, 18);
+    options.authors = {{"C", ""}, false};
+    options.includeDrawingText = true;
+    options.animationFrames = true;
+    options.includeFootage = true;
+    options.imagePriority = true;
+    options.combineClips = true;
+    QTemporaryDir dir;
+    const auto target = qEnvironmentVariable("ATK_PROOF_DIR", dir.path());
+    for (const auto layout : {Layout::Overlay, Layout::SeparateImages}) {
+        const bool separate = layout == Layout::SeparateImages;
+        options.reviewerLayout = layout;
+        options.outputPath = QDir(target).filePath(separate ? "rows.pdf" : "overlay.pdf");
+        exporter::ReviewNotesSource src{spec, {}, QStringLiteral("#001 C001_T1.mov")};
+        Job job({src}, {}, options);
+        QSignalSpy completed(&job, &Job::completed);
+        QSignalSpy failed(&job, &Job::failed);
+        job.start();
+        QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
+        QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
+        QFile pdf(options.outputPath);
+        QVERIFY(pdf.open(QIODevice::ReadOnly));
+        const auto data = pdf.readAll();
+        QCOMPARE(data.count("/Subtype /Image"), separate ? 3 : 2);
+        QVERIFY(data.contains("/ToUnicode"));
     }
 }
 

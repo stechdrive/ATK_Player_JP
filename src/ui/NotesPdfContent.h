@@ -1,5 +1,7 @@
 #pragma once
 
+#include "annotation/ReviewLayers.h"
+
 #include <QObject>
 
 class QCheckBox;
@@ -11,13 +13,15 @@ namespace atk::exporter { struct ReviewNotesOptions; }
 
 namespace atk::ui {
 class ApplicationSettings;
+class ReviewAuthorPicker;
 
 /// Shared content and numbering controls in both notes PDF dialogs.
 class NotesPdfContent final : public QObject {
     Q_OBJECT
 public:
     NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget* parent, const QString& prefix,
-                    int tracingPaperPercent);
+                    int tracingPaperPercent, const annotation::AuthorCounts& authors);
+    void setVisibleReviewers(const annotation::AuthorFilter& visible);
     void setDefaults(const ApplicationSettings& settings);
     void setCombined(bool combined);
     void setIncludeNoteText(bool include);
@@ -29,6 +33,8 @@ signals:
     void filterChanged();
 
 private:
+    ReviewAuthorPicker* m_authors;
+    QComboBox* m_reviewerLayout;
     QComboBox* m_paper;
     QComboBox* m_pageLayout;
     bool m_combined = false;

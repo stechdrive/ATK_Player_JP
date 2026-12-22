@@ -1,6 +1,6 @@
 #pragma once
 
-#include "annotation/AnnotationTypes.h"
+#include "annotation/ReviewLayers.h"
 #include "export/ExportSpec.h"
 #include "review/FootageOverlay.h"
 
@@ -27,6 +27,7 @@ struct ReviewNotesRow {
     QString animationLabel; // empty for the original FRAME / TIMECODE mode
     QSize nativeSize; // for layout before the decoder delivers the picture
     QStringList drawingText; // readable copies of text burned into the picture
+    QString reviewerLabel; // also identifies image-only rows
 };
 
 /// Everything the PDF shows, decided up front (immutable during writing).
@@ -71,6 +72,8 @@ public:
 };
 
 /// Options chosen in the export dialog.
+enum class ReviewerLayout { Overlay, SeparateImages, SeparateFiles };
+
 struct ReviewNotesOptions {
     QString outputPath;
     QPageSize pageSize = QPageSize(QPageSize::A4);
@@ -85,6 +88,8 @@ struct ReviewNotesOptions {
     bool includeFootage = false;
     int tracingPaperPercent = 0; // white wash under the drawings, as in the viewer
     bool imagePriority = false; // Landscape is available for either file grouping.
+    annotation::AuthorFilter authors;
+    ReviewerLayout reviewerLayout = ReviewerLayout::Overlay;
 };
 
 /// Snapshot of one clip. Keep each counter and frame rate with its own source.
@@ -114,6 +119,12 @@ public:
     /// affect membership since their frames already have drawings.
     static QVector<qint64> framesToInclude(const annotation::SourceAnnotations& annotations, bool includeResolved,
                                            bool includeNoteText = true);
+
+    /// Same selection for the dialog, output planning, captions and image.
+    /// Separate rows stay in source frame order, then reviewer name order.
+    static QVector<annotation::FrameAnnotation> reviewRows(const annotation::SourceAnnotations& annotations,
+                                                            const ReviewNotesOptions& options);
+    static QSet<QString> reviewers(const annotation::SourceAnnotations& annotations, const ReviewNotesOptions& options);
 
     void start();
     void cancel();

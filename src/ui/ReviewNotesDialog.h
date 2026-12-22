@@ -28,6 +28,7 @@ public:
     void setOpenWhenDone(bool open);
     bool openWhenDone() const;
     void setDefaults(const ApplicationSettings& settings);
+    void setVisibleReviewers(const annotation::AuthorFilter& visible);
     void setIncludeNoteText(bool include);
     bool includeNoteText() const;
 

@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QImage>
 #include <QRegion>
+#include <QSet>
 #include <QWidget>
 
 #include <memory>
@@ -130,6 +131,7 @@ public:
     /// What to draw over the current picture. Call whenever the displayed
     /// frame or its annotations change.
     void setAnnotationFrame(const annotation::FrameAnnotation& frame);
+    void setAnnotationAccess(const QSet<QString>& locked, bool canAdd);
     const annotation::FrameAnnotation& annotationFrame() const { return m_annotationFrame; }
     void setAnnotationsVisible(bool visible);
     bool annotationsVisible() const { return m_annotationsVisible; }
@@ -210,6 +212,7 @@ signals:
     void playPauseRequested();
     void videoFullScreenRequested();
     void annotationSelectionChanged();
+    void postingBlocked();
 
     /// A stroke, shape or text anchor was completed on `frameIndex` (the
     /// zero-based index of the frame displayed when the stroke started).
@@ -342,6 +345,8 @@ private:
     QString m_cornerLabel;
 
     annotation::FrameAnnotation m_annotationFrame;
+    QSet<QString> m_lockedAuthors;
+    bool m_canAddAnnotation = true;
     bool m_annotationsVisible = true;
     bool m_annotateMode = false;
     annotation::AnnotationToolSettings m_tool;

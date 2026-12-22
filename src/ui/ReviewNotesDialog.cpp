@@ -22,7 +22,7 @@ ReviewNotesDialog::ReviewNotesDialog(const annotation::SourceAnnotations& annota
     setObjectName(QStringLiteral("ReviewNotesDialog"));
     setWindowTitle(tr("Export Notes PDF"));
     setStyleSheet(exportui::styleSheet());
-    setMinimumWidth(540);
+    setMinimumWidth(660);
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
@@ -43,7 +43,9 @@ ReviewNotesDialog::ReviewNotesDialog(const annotation::SourceAnnotations& annota
     exportui::addRow(output, this, tr("Save to"), where);
 
     auto* content = exportui::addCard(body, this, tr("Content"));
-    m_content = new NotesPdfContent(output, content, this, QStringLiteral("ReviewNotes"), tracingPaperPercent);
+    annotation::AuthorCounts authors;
+    annotation::countAuthors(authors, m_annotations);
+    m_content = new NotesPdfContent(output, content, this, QStringLiteral("ReviewNotes"), tracingPaperPercent, authors);
     m_openWhenDone = new QCheckBox(tr("Open the PDF when it is done"), this);
     m_openWhenDone->setObjectName(QStringLiteral("ReviewNotesOpenWhenDone"));
     m_openWhenDone->setChecked(true);
@@ -73,6 +75,11 @@ exporter::ReviewNotesOptions ReviewNotesDialog::options() const
 
 void ReviewNotesDialog::setOpenWhenDone(bool open) { m_openWhenDone->setChecked(open); }
 bool ReviewNotesDialog::openWhenDone() const { return m_openWhenDone->isChecked(); }
+void ReviewNotesDialog::setVisibleReviewers(const annotation::AuthorFilter& visible)
+{
+    m_content->setVisibleReviewers(visible);
+}
+
 void ReviewNotesDialog::setDefaults(const ApplicationSettings& settings) { m_content->setDefaults(settings); }
 void ReviewNotesDialog::setIncludeNoteText(bool include) { m_content->setIncludeNoteText(include); }
 bool ReviewNotesDialog::includeNoteText() const { return m_content->includeNoteText(); }
@@ -85,12 +92,20 @@ void ReviewNotesDialog::browse()
 
 void ReviewNotesDialog::refreshSummary()
 {
-    const bool withText = includeNoteText();
-    const qsizetype frames =
-        exporter::ReviewNotesJob::framesToInclude(m_annotations, m_content->includeResolved(), withText).size();
-    m_summary->setText(frames == 0 ? (withText ? tr("No frames have drawings or notes yet.")
-                                               : tr("No frames have drawings yet."))
-                                   : tr("%n frame(s) will be listed.", nullptr, int(frames)));
+    const auto current = options();
+    const auto frames = exporter::ReviewNotesJob::reviewRows(m_annotations, current).size();
+    const bool split = current.reviewerLayout == exporter::ReviewerLayout::SeparateFiles;
+    m_openWhenDone->setText(split ? tr("Open the folder when it is done") : tr("Open the PDF when it is done"));
+    if (frames > 0 && split) {
+        const auto names = exporter::ReviewNotesJob::reviewers(m_annotations, current);
+        m_summary->setText(tr("%1 PDFs. Reviewer names will be appended to the filename.").arg(names.size()));
+    } else if (frames > 0 && current.reviewerLayout == exporter::ReviewerLayout::SeparateImages) {
+        m_summary->setText(tr("%1 images in one PDF, grouped by frame and reviewer.").arg(frames));
+    } else {
+        m_summary->setText(frames == 0 ? (current.includeNoteText ? tr("No frames have drawings or notes yet.")
+                                                   : tr("No frames have drawings yet."))
+                                       : tr("%n frame(s) will be listed.", nullptr, int(frames)));
+    }
     m_export->setEnabled(frames > 0 && !destination().isEmpty());
 }
 

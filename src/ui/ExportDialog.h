@@ -1,6 +1,7 @@
 #pragma once
 
 #include "export/ExportSpec.h"
+#include "annotation/ReviewLayers.h"
 #include <QDialog>
 
 #include <optional>
@@ -12,6 +13,7 @@ class QPushButton;
 
 namespace atk::ui {
 class BurnInOptionsWidget;
+class ReviewAuthorPicker;
 
 class ExportDialog final : public QDialog {
     Q_OBJECT
@@ -19,7 +21,10 @@ public:
     explicit ExportDialog(exporter::ExportSpec spec, QWidget* parent = nullptr);
     /// Stills use the format chosen in Save As. Sequences choose it here.
     /// On cancel the caller's snapshot is left untouched.
-    static bool chooseImageOptions(QWidget* parent, const QString& title, exporter::ExportSpec& spec);
+    static bool chooseImageOptions(QWidget* parent, const QString& title, exporter::ExportSpec& spec,
+                                   const annotation::AuthorFilter& visible = {});
+    void setVisibleReviewers(const annotation::AuthorFilter& visible);
+    annotation::AuthorFilter reviewers() const;
     const exporter::ExportSpec& spec() const { return m_spec; }
     QString destination() const;
     exporter::ExportBurnIns burnIns() const;
@@ -57,6 +62,7 @@ private:
     QLineEdit* m_destination = nullptr;
     QPushButton* m_export = nullptr;
     BurnInOptionsWidget* m_burnIns = nullptr;
+    ReviewAuthorPicker* m_authors = nullptr;
     QCheckBox* m_rememberBurnIns = nullptr;
     QLabel* m_savedBurnInsNote = nullptr;
     QPushButton* m_defaultBurnIns = nullptr;

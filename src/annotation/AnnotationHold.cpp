@@ -38,10 +38,18 @@ QVector<HoldSpan> holdSpans(const SourceAnnotations& annotations, int64_t lastFr
 {
     QVector<HoldSpan> spans;
     if (lastFrame < 0) return spans;
+    QMap<QString, qsizetype> lastSpan;
     for (const FrameAnnotation& frame : annotations.frames()) {
         if (!frame.hasDrawings() || frame.frame < 0 || frame.frame > lastFrame) continue;
-        if (!spans.isEmpty()) spans.last().last = std::max(spans.last().first, frame.frame - 1);
-        spans.append({frame.frame, lastFrame});
+        for (const auto& item : frame.items) {
+            const auto previous = lastSpan.value(item.author, -1);
+            if (previous >= 0) {
+                if (spans[previous].first == frame.frame) continue;
+                spans[previous].last = frame.frame - 1;
+            }
+            lastSpan.insert(item.author, spans.size());
+            spans.append({frame.frame, lastFrame});
+        }
     }
     return spans;
 }

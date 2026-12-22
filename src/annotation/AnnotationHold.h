@@ -37,7 +37,7 @@ struct HoldSpan {
     friend bool operator==(const HoldSpan&, const HoldSpan&) = default;
 };
 
-/// Every drawn frame with the frames it holds over, up to `lastFrame`
+/// Each reviewer holds to their own next drawing, up to `lastFrame`
 /// (inclusive). A drawing directly followed by another drawing holds over
 /// nothing and has `first == last`.
 QVector<HoldSpan> holdSpans(const SourceAnnotations& annotations, int64_t lastFrame);

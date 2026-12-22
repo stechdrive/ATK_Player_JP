@@ -64,7 +64,8 @@ bool isValidItem(const AnnotationItem& item)
         || item.size > AnnotationLimits::kMaxSize)
         return false;
     if (!std::isfinite(item.opacity) || item.opacity < 0.0 || item.opacity > 1.0) return false;
-    if (item.text.size() > AnnotationLimits::kMaxTextLength) return false;
+    if (item.text.size() > AnnotationLimits::kMaxTextLength
+        || item.author.size() > AnnotationLimits::kMaxAuthorLength) return false;
     if (item.brushId.size() > 200 || (!item.brushId.isEmpty() && item.tool != AnnotationTool::Stamp)) return false;
     if (!std::isfinite(item.rotation) || item.rotation <= -180.0 || item.rotation > 180.0) return false;
     const bool image = item.tool == AnnotationTool::Image;
@@ -97,6 +98,11 @@ bool isValidItem(const AnnotationItem& item)
         if (!std::isfinite(p.tiltX) || !std::isfinite(p.tiltY)) return false;
     }
     return true;
+}
+
+QUuid reviewIdentity(const QUuid& clip, quint64 id, const QUuid& stored)
+{
+    return stored.isNull() ? QUuid::createUuidV5(clip, QByteArray::number(id)) : stored;
 }
 
 bool isValidNote(const FrameNote& note)

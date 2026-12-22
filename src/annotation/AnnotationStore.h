@@ -2,6 +2,7 @@
 
 #include "annotation/AnnotationEraser.h"
 #include "annotation/AnnotationTypes.h"
+#include "annotation/ReviewLayers.h"
 
 #include <QObject>
 #include <QUndoStack>
@@ -42,6 +43,9 @@ public:
     enum class BindMode { Load, SwitchClip, RefreshProjectEdit };
     void setAnnotations(SourceAnnotations annotations, BindMode mode = BindMode::Load);
     const SourceAnnotations& annotations() const { return m_annotations; }
+    void setLayers(const ReviewLayers& layers) { m_layers = layers; }
+    void setClipId(const QUuid& id) { m_clipId = id; }
+    void setPostingAuthor(const QString& author) { m_author = author.trimmed().left(AnnotationLimits::kMaxAuthorLength); }
 
     FrameAnnotation frame(int64_t frame) const { return m_annotations.frame(frame); }
     bool hasAnnotations(int64_t frame) const { return m_annotations.hasFrame(frame); }
@@ -70,7 +74,7 @@ public:
     /// the pieces outside the discs; whole-stroke mode removes what it touches.
     /// All changes form one edit. Returns true if anything changed.
     bool eraseDiscs(int64_t frame, const QVector<QPointF>& centers, qreal radius,
-                    const QSizeF& imageSize, EraserMode mode);
+                    const QSizeF& imageSize, EraserMode mode, const QSet<quint64>& targets = {});
 
     /// Groups the edits made until endEditGroup() into a single undo step, so
     /// one eraser swipe is undone with one Undo. Groups do not nest beyond a
@@ -167,7 +171,12 @@ private:
     /// more drawings and `noteCount` more notes without passing a limit.
     bool canAccept(const FrameAnnotation& target, qsizetype itemCount, qsizetype noteCount) const;
 
+    void prepareNew(AnnotationItem& item);
+    void prepareNew(FrameNote& note);
     SourceAnnotations m_annotations;
+    ReviewLayers m_layers;
+    QUuid m_clipId;
+    std::optional<QString> m_author;
     class AnnotationCommand;
     QUndoStack m_history;
     quint64 m_nextId = 1;

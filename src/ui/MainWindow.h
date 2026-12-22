@@ -2,6 +2,7 @@
 
 #include "annotation/AnnotationGhosting.h"
 #include "annotation/AnnotationHold.h"
+#include "annotation/ReviewLayers.h"
 #include "annotation/AnnotationToolSettings.h"
 #include "core/commands/CommandDefinitions.h"
 #include "core/commands/CommandId.h"
@@ -19,9 +20,7 @@
 #include <QPointer>
 #include <QStringList>
 #include <QUuid>
-
 #include <QHash>
-#include <QUuid>
 
 #include <memory>
 #include <optional>
@@ -118,6 +117,8 @@ public:
     playback::PlaybackController* playbackController() const { return m_playback.get(); }
     project::Project* project() const { return m_project.get(); }
     bool openProjectFile(const QString& path);
+    bool mergeReviewFiles(const QStringList& paths);
+    annotation::AuthorFilter visibleReviewers() const { return m_layers.visible(); }
     /// Reopens the last project when that preference is on; true if it did.
     bool reopenLastProjectIfEnabled();
 
@@ -273,6 +274,7 @@ private:
     void changeSourceFrameRate(int playlistIndex);
     void newProject();
     void openProjectDialog();
+    void mergeReviewDialog();
     std::optional<project::ProjectDocument> readProjectDocument(const QString& path, QString& error,
                                                                 bool* missingFile = nullptr);
     bool openProjectImpl(const QString& path, bool* missingProjectFile);
@@ -356,7 +358,15 @@ private:
     // viewer only displays the displayed frame's and reports new strokes.
     void setAnnotateMode(bool enabled);
     void bindAnnotationsToActiveSource();
-    void changeNoteAuthors(const QString& initialName, const annotation::FrameNote* single = nullptr);
+    void changeNoteAuthors(const QString& initialName, const annotation::FrameNote* single = nullptr,
+                           const annotation::AnnotationItem* drawing = nullptr);
+    void connectReviewLayers();
+    void refreshAnnotationView();
+    void refreshLayerAccess();
+    void refreshReviewSources();
+    void inspectOfflineClip(const QUuid& id);
+    void previewOfflineFrame(qint64 frame);
+    void removeShownContent(const annotation::FrameAnnotation& content);
     void refreshViewerAnnotations();
     void applyAnnotationTool(const annotation::AnnotationToolSettings& settings);
     /// View aids: tracing paper (percent, 0 = off) and ghosting. Each updates
@@ -367,11 +377,8 @@ private:
     /// Updates the viewer, the timeline, the menu checks and the settings.
     void applyHoldMode(annotation::HoldMode mode, bool announce = true);
     void refreshHoldSpans();
-    /// The frame an edit on the frame on screen belongs to. While a held
-    /// drawing is on screen, edits to it go to the frame it was drawn on, and
-    /// so does a new drawing in Add to Current mode; in Add New mode a new
-    /// drawing goes on the frame on screen.
-    qint64 annotationEditFrame(qint64 frameIndex, bool newDrawing) const;
+    /// In Add to Current mode only the posting author's own hold is extended.
+    qint64 newDrawingFrame(qint64 frameIndex) const;
     /// The speed button's label follows the speed and the media's rate.
     void refreshPlaybackSpeed();
     void zoomViewerToPercent(qreal percent);
@@ -485,9 +492,13 @@ private:
     annotation::HoldMode m_holdMode = annotation::HoldMode::Off;
     /// The mode Hold Drawings turns on with: the last one chosen.
     annotation::HoldMode m_holdOnMode = annotation::HoldMode::AddToCurrent;
-    /// While the frame on screen shows a held drawing, the frame it was drawn
-    /// on; -1 otherwise.
-    qint64 m_heldSourceFrame = -1;
+    annotation::ReviewLayers m_layers;
+    annotation::AnnotationView m_annotationView;
+    annotation::DisplayAnnotations m_shown;
+    QHash<QUuid, annotation::AuthorCounts> m_authorCounts;
+    QUuid m_reviewOfflineId;
+    QVector<QPair<QUuid, QString>> m_offlineClips;
+    bool m_applyingReviewMerge = false;
     NotesPanel* m_notesPanel = nullptr;
     QDockWidget* m_notesDock = nullptr;
 

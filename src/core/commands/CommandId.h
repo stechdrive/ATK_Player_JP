@@ -17,6 +17,7 @@ enum class CommandId {
     NewProject,
     AddMediaToPlaylist,
     OpenProject,
+    MergeReviews,
     SaveProject,
     SaveProjectAs,
     ExportReview,

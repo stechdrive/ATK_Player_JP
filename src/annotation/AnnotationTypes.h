@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QPointF>
 #include <QString>
+#include <QUuid>
 #include <QVector>
 
 #include <QtGlobal>
@@ -84,6 +85,9 @@ struct AnnotationItem {
     /// Image only: the unrotated corners can extend past the frame, while
     /// the centre stays on the picture. Transforms never resample these pixels.
     AnnotationImage image;
+    QString author;
+    /// Stable across edits, saves and merges. Numeric ids remain local to one clip.
+    QUuid reviewId;
 
     friend bool operator==(const AnnotationItem&, const AnnotationItem&) = default;
 };
@@ -123,9 +127,14 @@ struct FrameNote {
     QString author;
     qint64 createdMsUtc = 0; // milliseconds since the epoch, UTC
     bool resolved = false;
+    QUuid reviewId;
 
     friend bool operator==(const FrameNote&, const FrameNote&) = default;
 };
+
+/// Projects before v9 kept the source UUID and shared local counter on Save As.
+/// Use both to give their entries a repeatable identity, never the counter alone.
+QUuid reviewIdentity(const QUuid& clip, quint64 id, const QUuid& stored);
 
 /// True for a storable note: non-blank text and fields within limits.
 bool isValidNote(const FrameNote& note);

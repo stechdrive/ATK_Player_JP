@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 
+#include "annotation/AnnotationRenderer.h"
 #include "export/ExportRenderer.h"
 #include "export/ReviewNotesLayout.h"
 #include "platform/PlatformInfo.h"
@@ -391,7 +392,7 @@ QString animationLabel(const review::FootageOverlay& counter, qint64 frame, medi
 // cross threads. The next frame is requested only after the last is embedded.
 class RowRenderer final : public QObject {
 public:
-    QImage render(int sourceIndex, const ReviewNotesSource& source, qint64 frame,
+    QImage render(int sourceIndex, const ReviewNotesSource& source, const annotation::FrameAnnotation& overlay,
                   const ReviewNotesOptions& options, const std::atomic<bool>& cancel, QString* error)
     {
         if (sourceIndex != m_current) {
@@ -400,20 +401,29 @@ public:
             spec.kind = ExportKind::CurrentFrame; // no even-size video padding
             spec.comparison = false;
             spec.burnIns = {};
-            spec.burnIns.annotations = true;
+            spec.annotations.clear(); // draw only this row's overlay after decoding
             spec.burnIns.tracingPaperPercent = options.tracingPaperPercent;
             spec.firstFrame = spec.lastFrame = -1;
             spec.sourceA.rangeStartFrame = 0;
             if (!m_renderer->open(spec, error)) return {};
             m_current = sourceIndex;
+            m_frame = -1;
         }
-        RenderedExportFrame out;
-        if (!m_renderer->render(frame, out, error, [&cancel] { return cancel.load(); })) return {};
-        if (out.sourceAFrameIndex != frame) {
-            *error = QCoreApplication::translate("ReviewNotesPdf", "The requested review frame could not be decoded.");
-            return {};
+        const qint64 frame = overlay.frame;
+        // All reviewers at the same source frame share one unmarked decode.
+        // QImage detaches on paint so no ink can leak between reviewers.
+        if (m_frame != frame || m_picture.isNull()) {
+            RenderedExportFrame out;
+            if (!m_renderer->render(frame, out, error, [&cancel] { return cancel.load(); })) return {};
+            if (out.sourceAFrameIndex != frame) {
+                *error = QCoreApplication::translate("ReviewNotesPdf", "The requested review frame could not be decoded.");
+                return {};
+            }
+            m_picture = std::move(out.image).convertToFormat(QImage::Format_RGB32);
+            m_frame = frame;
         }
-        QImage image = std::move(out.image).convertToFormat(QImage::Format_RGB32);
+        QImage image = m_picture;
+        if (!overlay.items.isEmpty()) annotation::AnnotationRenderer::renderOnto(image, overlay);
         if (options.includeFootage && !image.isNull()) {
             auto counter = source.counter;
             counter.visible = true;
@@ -431,6 +441,8 @@ public:
 
 private:
     int m_current = -1;
+    qint64 m_frame = -1;
+    QImage m_picture;
     std::unique_ptr<ExportRenderer> m_renderer;
 };
 
@@ -471,6 +483,7 @@ struct ReviewNotesJob::State {
     RowRenderer* renderer = nullptr;
     PdfStream pdf;
     QVector<int> sourceForRow;
+    QVector<annotation::FrameAnnotation> overlays;
     int row = 0;
 };
 
@@ -509,6 +522,50 @@ QVector<qint64> ReviewNotesJob::framesToInclude(const annotation::SourceAnnotati
     return frames;
 }
 
+QVector<annotation::FrameAnnotation> ReviewNotesJob::reviewRows(const annotation::SourceAnnotations& annotations,
+                                                                 const ReviewNotesOptions& options)
+{
+    QVector<annotation::FrameAnnotation> rows;
+    for (const auto& frame : annotations.frames()) {
+        auto visible = frame;
+        if (!options.authors.all())
+            visible.items.removeIf([&](const auto& item) { return !options.authors.accepts(item.author); });
+        if (!options.includeNoteText) visible.notes.clear();
+        else visible.notes.removeIf([&](const auto& note) {
+            return !options.authors.accepts(note.author) || (!options.includeResolved && note.resolved);
+        });
+        if (visible.isEmpty()) continue;
+        if (options.reviewerLayout == ReviewerLayout::Overlay) {
+            rows.append(std::move(visible));
+            continue;
+        }
+        QMap<QString, annotation::FrameAnnotation> separate;
+        for (const auto& item : std::as_const(visible.items)) separate[item.author].items.append(item);
+        for (const auto& note : std::as_const(visible.notes)) separate[note.author].notes.append(note);
+        for (auto& part : separate) {
+            part.frame = frame.frame;
+            part.mediaTimeUs = frame.mediaTimeUs;
+            rows.append(std::move(part));
+        }
+    }
+    return rows;
+}
+
+QSet<QString> ReviewNotesJob::reviewers(const annotation::SourceAnnotations& annotations,
+                                        const ReviewNotesOptions& options)
+{
+    QSet<QString> result;
+    for (const auto& frame : annotations.frames()) {
+        for (const auto& item : frame.items)
+            if (options.authors.accepts(item.author)) result.insert(item.author);
+        if (options.includeNoteText)
+            for (const auto& note : frame.notes)
+                if (options.authors.accepts(note.author) && (options.includeResolved || !note.resolved))
+                    result.insert(note.author);
+    }
+    return result;
+}
+
 void ReviewNotesJob::start()
 {
     if (m_state) return;
@@ -524,8 +581,9 @@ void ReviewNotesJob::start()
     for (int i = 0; i < m_sources.size(); ++i) {
         const auto& source = m_sources.at(i);
         const auto& spec = source.spec;
-        const auto frames = framesToInclude(spec.annotations, m_options.includeResolved, m_options.includeNoteText);
-        for (const auto frame : frames) {
+        auto rows = reviewRows(spec.annotations, m_options);
+        for (auto& annotated : rows) {
+            const auto frame = annotated.frame;
             ReviewNotesRow row;
             row.frame = frame;
             row.nativeSize = spec.sourceA.metadata.resolution;
@@ -534,19 +592,29 @@ void ReviewNotesJob::start()
                 row.animationLabel = animationLabel(source.counter, frame, spec.sourceA.metadata.frameRate);
             if (!m_options.animationFrames || m_options.includeSourceTimecode)
                 row.timecode = timeline::timecode::fromFrame(frame, spec.sourceA.metadata.frameRate);
-            const auto& annotated = *spec.annotations.find(frame);
-            if (m_options.includeNoteText) {
-                for (const auto& note : annotated.notes)
-                    if (m_options.includeResolved || !note.resolved) row.notes.append(note);
+            row.notes = std::move(annotated.notes);
+            const bool separate = m_options.reviewerLayout != ReviewerLayout::Overlay;
+            const auto displayName = [](const QString& author) {
+                return author.isEmpty() ? QCoreApplication::translate("ReviewNotesPdf", "Anonymous") : author;
+            };
+            QStringList drawingAuthors;
+            for (const auto& item : std::as_const(annotated.items)) {
+                const auto name = displayName(item.author);
+                if (!drawingAuthors.contains(name)) drawingAuthors.append(name);
+                if (m_options.includeDrawingText && item.tool == annotation::AnnotationTool::Text
+                    && item.opacity > 0 && item.color.alpha() > 0 && !item.text.trimmed().isEmpty())
+                    row.drawingText.append(separate || item.author.isEmpty() ? item.text
+                        : QStringLiteral("%1 / %2").arg(name, item.text));
             }
-            if (m_options.includeDrawingText) {
-                for (const auto& item : annotated.items)
-                    if (item.tool == annotation::AnnotationTool::Text && item.opacity > 0
-                        && item.color.alpha() > 0 && !item.text.trimmed().isEmpty())
-                        row.drawingText.append(item.text);
+            if (separate) {
+                row.reviewerLabel = drawingAuthors.isEmpty() ? displayName(row.notes.first().author) : drawingAuthors.first();
+            } else if (drawingAuthors.size() > 1 || (!annotated.items.isEmpty() && !annotated.items.first().author.isEmpty())) {
+                row.reviewerLabel = QCoreApplication::translate("ReviewNotesPdf", "Drawings by %1")
+                                        .arg(drawingAuthors.join(QStringLiteral(", ")));
             }
             m_header.rows.append(std::move(row));
             m_state->sourceForRow.append(i);
+            m_state->overlays.append(std::move(annotated));
         }
     }
     QMetaObject::invokeMethod(this, [this, run = m_run] {
@@ -592,11 +660,11 @@ void ReviewNotesJob::nextRow()
     }
 
     const int index = m_state->sourceForRow.at(row);
-    const qint64 frame = m_header.rows.at(row).frame;
-    QMetaObject::invokeMethod(worker, [this, worker, run, index, frame] {
+    const auto overlay = m_state->overlays.at(row);
+    QMetaObject::invokeMethod(worker, [this, worker, run, index, overlay] {
         const auto& source = m_sources.at(index);
         QString why;
-        auto image = m_cancel ? QImage() : worker->render(index, source, frame, m_options, m_cancel, &why);
+        auto image = m_cancel ? QImage() : worker->render(index, source, overlay, m_options, m_cancel, &why);
         if (image.isNull() && why.isEmpty()) why = QCoreApplication::translate("ReviewNotesPdf", "The requested review frame could not be decoded.");
         if (!why.isEmpty() && !source.clipLabel.isEmpty()) why.prepend(source.clipLabel + QStringLiteral(": "));
         QMetaObject::invokeMethod(this, [this, run, image = std::move(image), why] {
