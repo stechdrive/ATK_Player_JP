@@ -62,7 +62,7 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 
 - Qt の DLL 6本とプラグイン12本は、公式キットと同一で署名とビルド時の部品表を照合済み。Microsoft のランタイム5本も再頒布用ファイルと一致し、署名が有効。プレイヤー本体、ローカルビルドの FFmpeg、zlib は未署名。
 - FFmpeg の5本の構成・ライセンスとハッシュを確認した。対応するパッチ適用済みソース11,051ファイルと vcpkg ポート18ファイルはビルド入力とバイト単位で一致。ライセンス・通知文書8点と対応資料26点を照合した。プレイヤー本体のソースと WiX をポータブル用資料に含めない。
-- アプリ本体と DLL 計30本のインポートを確認した。ZIP 展開後の設定・映像・音声の検証は [日本語版の検証記録](JA_REVIEW.md) を参照。
+- アプリ本体と DLL 計30本のインポートを確認した。
 - 更新時には [Qt キット](../packaging/windows/prepare-qt.ps1)、[vcpkg の基準コミット](../vcpkg.json)、[ソースの版・ハッシュ](../packaging/windows/dependency-sources.json)、[対応資料の準備](../packaging/windows/prepare-dependency-materials.py)、[実行ファイルの配置](../packaging/windows/make-portable.ps1) と各通知を同時に見直す。
 
 ### 新しいビルドを作る

@@ -54,7 +54,7 @@ Windows での再生処理を見直し、ハードウェアデコードを選べ
 
 - [日本語操作マニュアル（HTML）](docs/USER_GUIDE_JA.html) はダウンロードしてブラウザーでも読めます。
 - [Windows でのビルド手順](docs/BUILDING.md) ・ [JP 版のビルドとポータブル版の作成](docs/JP_DISTRIBUTION.md)
-- [改修内容と検証結果](docs/JA_REVIEW.md) ・ [作成したポータブル版の使い方](packaging/windows/portable-ja.txt)
+- [作成したポータブル版の使い方](packaging/windows/portable-ja.txt)
 
 ## 原作とライセンス
 
