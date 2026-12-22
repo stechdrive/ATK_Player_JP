@@ -237,7 +237,7 @@ def application_sources() -> dict[str, bytes]:
     tracked = subprocess.check_output(["git", "-C", str(REPO), "ls-files", "-z"]).decode().split("\0")
     # A local checkout can contain private files. Do not glob untracked paths.
     additions = {
-        "docs/JA_REVIEW.md", "docs/JP_DISTRIBUTION.md", "docs/USER_GUIDE_JA.html",
+        "docs/JP_DISTRIBUTION.md", "docs/USER_GUIDE_JA.html",
         "src/ui/UserGuideWindow.cpp", "src/ui/UserGuideWindow.h",
         "packaging/windows/prepare-qt.ps1", "packaging/windows/make-portable.ps1",
         "packaging/windows/portable-ja.txt", "packaging/windows/tests/test_user_guide.py",
