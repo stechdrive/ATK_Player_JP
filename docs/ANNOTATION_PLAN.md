@@ -136,6 +136,11 @@ OS-specific code. `ROADMAP.md` still lists "Drawn annotations over frames" under
   offsets, then copies the verified bytes via `QSaveFile`. Shutdown cancels
   the job and joins the worker before releasing the file.
 - **Layout** uses PDF points and measures text on the PDF device at 144 dpi.
+  `ReviewNotesLayout` plans the whole document before decoding. Compact
+  portrait uses the existing row pagination. Landscape tries two consecutive
+  rows at matching widths (150 to 140 mm), measuring the wrapped comments
+  and captions at each step. A single row gets up to 180 mm. The selected
+  page layout is stored separately for continuous and per-clip documents.
   Captions use either FRAME / TIMECODE or the clip's footage counter with
   optional source TC. Text notes and drawn labels remain selectable when
   included. Images retain their pixel dimensions. Ordinary rows stay together.

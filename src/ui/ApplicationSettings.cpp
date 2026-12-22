@@ -54,6 +54,8 @@ constexpr auto kOpenExportsWhenDone = "export/openWhenDone";
 // off just to suppress duplicate text. Start the split options independently.
 constexpr auto kReviewNotesIncludeText = "export/notesPdfIncludeComments";
 constexpr auto kReviewNotesIncludeDrawingText = "export/notesPdfIncludeDrawingText";
+constexpr auto kClipImagePriority = "export/notesPdfClipImagePriority";
+constexpr auto kPlaylistImagePriority = "export/notesPdfPlaylistImagePriority";
 constexpr auto kReviewNotesAnimationFrames = "export/notesPdfAnimationFrames";
 constexpr auto kReviewNotesSourceTimecode = "export/notesPdfSourceTimecode";
 constexpr auto kGhostEnabled = "draw/ghostEnabled";
@@ -450,6 +452,16 @@ bool ApplicationSettings::reviewNotesIncludeText() const { return readBool(kRevi
 bool ApplicationSettings::reviewNotesIncludeDrawingText() const { return readBool(kReviewNotesIncludeDrawingText, false); }
 bool ApplicationSettings::reviewNotesAnimationFrames() const { return readBool(kReviewNotesAnimationFrames, false); }
 bool ApplicationSettings::reviewNotesSourceTimecode() const { return readBool(kReviewNotesSourceTimecode, true); }
+
+bool ApplicationSettings::reviewNotesImagePriority(bool combined) const
+{
+    return readBool(combined ? kPlaylistImagePriority : kClipImagePriority, combined);
+}
+
+void ApplicationSettings::setReviewNotesImagePriority(bool combined, bool imagePriority)
+{
+    m_settings->setValue(QString::fromLatin1(combined ? kPlaylistImagePriority : kClipImagePriority), imagePriority);
+}
 
 void ApplicationSettings::setReviewNotesFrameLabels(bool animation, bool sourceTimecode)
 {

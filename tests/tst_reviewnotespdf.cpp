@@ -1,11 +1,14 @@
 #include "annotation/AnnotationTypes.h"
+#include "export/ReviewNotesLayout.h"
 #include "export/ReviewNotesPdf.h"
 #include "media/MediaDecoder.h"
 #include "platform/PlatformInfo.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QPdfWriter>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -65,10 +68,13 @@ private slots:
     void framesToIncludeFollowsDrawingsAndNotes();
     void writerProducesAPagePerOverflow();
     void imagesOnlyPdfDropsTheTextAndWidensThePictures();
+    void landscapeFitsMeasuredPairsBeforeMovingAFrame();
+    void landscapeKeepsEveryLineAndOneOriginalPerFrame();
     void jobRendersAnnotatedFramesIntoAPdf();
     void jobCancelLeavesNoFile();
     void verifyCatchesBrokenFiles();
     void writerEmbedsNativePicturesAndSelectableText();
+    void combinedJobPreservesSeparateClips_data();
     void combinedJobPreservesSeparateClips();
     void drawnTextIsListedWithoutDuplicatingPictures();
     void interruptedCombinedJobLeavesDestinationIntact();
@@ -131,6 +137,127 @@ void TestReviewNotesPdf::imagesOnlyPdfDropsTheTextAndWidensThePictures()
     QVERIFY(exporter::ReviewNotesPdfWriter::verify(imagesOnly, &error));
     QVERIFY2(pdfPageCount(imagesOnly) > pdfPageCount(withText),
              qPrintable(QStringLiteral("%1 vs %2").arg(pdfPageCount(imagesOnly)).arg(pdfPageCount(withText))));
+}
+
+void TestReviewNotesPdf::landscapeFitsMeasuredPairsBeforeMovingAFrame()
+{
+    using namespace exporter::noteslayout;
+    QBuffer buffer;
+    QPdfWriter device(&buffer);
+    device.setResolution(kResolution);
+    const auto mm = [](qreal pt) { return pt * 25.4 / 72; };
+    const QSizeF a4(842, 595);
+    exporter::ReviewNotesDocument doc;
+    doc.imagePriority = true;
+    for (int i = 0; i < 5; ++i) {
+        exporter::ReviewNotesRow row;
+        row.nativeSize = QSize(1920, 1080);
+        row.clipLabel = QStringLiteral("#%1 shot.mov").arg(i + 1);
+        row.animationLabel = QStringLiteral("001 / 00+01");
+        row.timecode = QStringLiteral("00:00:00:08");
+        row.notes = {note(1, QStringLiteral("Hold"))};
+        doc.rows.append(row);
+    }
+    doc.rows[1].notes.append(note(2, QStringLiteral("Eye line").repeated(6)));
+    doc.rows[2].notes[0].text = QStringLiteral("Hold\n").repeated(11) + QStringLiteral("Cut");
+    doc.rows[4].notes[0].text = QStringLiteral("Line\n").repeated(17) + QStringLiteral("Last");
+    const auto parts = plan(doc, a4, &device);
+    QCOMPARE(parts.size(), 5);
+    for (int i = 0; i < 5; ++i) {
+        QCOMPARE(parts[i].row, i);
+        QCOMPARE(parts[i].page, i / 2);
+        QVERIFY(parts[i].textOrigin.x() > parts[i].image.right());
+        QVERIFY(parts[i].height <= a4.height() - 2 * kLandscapeInset);
+    }
+    QCOMPARE(mm(parts[0].image.width()), 150.0);
+    QCOMPARE(parts[0].image.size(), parts[1].image.size());
+    // Keep both reviews on page two by making room for twelve lines, not by
+    // changing the font or reducing the image embedded in the PDF.
+    QVERIFY(mm(parts[2].image.width()) >= 139.99);
+    QVERIFY(parts[2].image.width() < parts[0].image.width());
+    QCOMPARE(parts[2].image.size(), parts[3].image.size());
+    QVERIFY(parts[2].height + kLandscapeGap + parts[3].height <= a4.height() - 2 * kLandscapeInset);
+    QCOMPARE(mm(parts[4].image.width()), 180.0);
+
+    doc.includeNoteText = false;
+    const auto images = plan(doc, a4, &device);
+    QCOMPARE(images.size(), 5);
+    QCOMPARE(mm(images[2].image.width()), 150.0);
+    QCOMPARE(images[2].ruleY, 0.0);
+    doc.imagePriority = false;
+    doc.includeNoteText = true;
+    const auto compact = plan(doc, QSizeF(595, 842), &device);
+    QCOMPARE(compact[0].image.width(), (595 - 2 * kMargin) * 0.45);
+}
+
+void TestReviewNotesPdf::landscapeKeepsEveryLineAndOneOriginalPerFrame()
+{
+    using namespace exporter::noteslayout;
+    QBuffer buffer;
+    QPdfWriter device(&buffer);
+    device.setResolution(kResolution);
+    exporter::ReviewNotesDocument doc;
+    doc.imagePriority = true;
+    doc.pageSize = QPageSize(QPageSize::Letter);
+    for (const auto size : {QSize(1280, 720), QSize(720, 1280), QSize(1440, 1080)}) {
+        exporter::ReviewNotesRow row;
+        row.image = QImage(size, QImage::Format_RGB32);
+        row.image.fill(Qt::darkGray);
+        row.clipLabel = QStringLiteral("#%1 scene").arg(doc.rows.size());
+        row.animationLabel = QStringLiteral("C001 024 / 01+00\nC002 003 / 00+03");
+        row.timecode = QStringLiteral("00:00:01:07");
+        row.notes = {note(1, QStringLiteral("Check"))};
+        doc.rows.append(row);
+    }
+    auto& first = doc.rows[0];
+    first.notes[0].author = QStringLiteral("Long reviewer name");
+    first.notes[0].text = QStringLiteral("Z").repeated(1800) + QStringLiteral("\nHold\n").repeated(35)
+        + QStringLiteral("Final");
+    first.drawingText = {QStringLiteral("Arrow")};
+    const QSizeF letter(792, 612);
+    const auto parts = plan(doc, letter, &device);
+    QVERIFY(parts.size() > doc.rows.size());
+    QString text;
+    int pictures = 0;
+    for (const auto& part : parts) {
+        QVERIFY(part.height <= letter.height() - 2 * kLandscapeInset);
+        QCOMPARE(part.lines.first().main.text, doc.rows[part.row].clipLabel);
+        if (!part.image.isEmpty()) {
+            QCOMPARE(part.row, pictures++);
+            const auto size = doc.rows[part.row].image.size();
+            QCOMPARE(part.image.width() / part.image.height(), double(size.width()) / size.height());
+        } else {
+            QCOMPARE(part.row, 0);
+        }
+        if (part.row == 0)
+            for (const auto& line : part.lines) text += line.main.text;
+    }
+    QCOMPARE(pictures, 3);
+    QVERIFY(text.contains(first.notes[0].author));
+    QCOMPARE(text.count(QLatin1Char('Z')), 1800);
+    QCOMPARE(text.count(QStringLiteral("Hold")), 35);
+    QVERIFY(text.contains(QStringLiteral("Final")));
+    QVERIFY(text.contains(QStringLiteral("Arrow")));
+
+    QTemporaryDir dir;
+    const auto path = dir.filePath(QStringLiteral("landscape.pdf"));
+    int pages = 0;
+    QString error;
+    QVERIFY2(exporter::ReviewNotesPdfWriter::write(doc, path, &error, &pages), qPrintable(error));
+    QCOMPARE(pages, parts.last().page + 1);
+    QCOMPARE(pdfPageCount(path), pages);
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto bytes = file.readAll();
+    const auto box = bytes.indexOf("/MediaBox");
+    QVERIFY(box >= 0);
+    const auto bounds = bytes.mid(box, bytes.indexOf(']', box) - box).simplified().split(' ');
+    QCOMPARE(bounds.size(), 5);
+    QCOMPARE(bounds[3].toDouble(), 792.0);
+    QCOMPARE(bounds[4].toDouble(), 612.0);
+    QCOMPARE(bytes.count("/Subtype /Image"), 3);
+    QVERIFY2(exporter::ReviewNotesPdfWriter::verifyBytes(bytes, &error, {{1280, 720}, {720, 1280}, {1440, 1080}}),
+             qPrintable(error));
 }
 
 void TestReviewNotesPdf::writerProducesAPagePerOverflow()
@@ -298,8 +425,18 @@ void TestReviewNotesPdf::writerEmbedsNativePicturesAndSelectableText()
     QCOMPARE(file.readAll().count("/Subtype /Image"), 3);
 }
 
+void TestReviewNotesPdf::combinedJobPreservesSeparateClips_data()
+{
+    QTest::addColumn<bool>("landscape");
+    QTest::addColumn<int>("pages");
+    QTest::newRow("compact") << false << 1;
+    QTest::newRow("large images") << true << 2;
+}
+
 void TestReviewNotesPdf::combinedJobPreservesSeparateClips()
 {
+    QFETCH(bool, landscape);
+    QFETCH(int, pages);
     auto spec = specForFixture();
     QVERIFY(!spec.sourceA.path.isEmpty());
     annotation::FrameAnnotation frame;
@@ -315,6 +452,7 @@ void TestReviewNotesPdf::combinedJobPreservesSeparateClips()
     QTemporaryDir dir;
     exporter::ReviewNotesOptions options;
     options.combineClips = options.animationFrames = options.includeFootage = true;
+    options.imagePriority = landscape;
     options.outputPath = dir.filePath(QStringLiteral("combined.pdf"));
     exporter::ReviewNotesJob job(sources, {}, options);
     QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
@@ -322,7 +460,8 @@ void TestReviewNotesPdf::combinedJobPreservesSeparateClips()
     job.start();
     QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
     QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
-    QCOMPARE(completed.first().at(1).toInt(), 1);
+    QCOMPARE(completed.first().at(1).toInt(), pages);
+    QCOMPARE(pdfPageCount(options.outputPath), pages);
     QFile file(options.outputPath);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto bytes = file.readAll();

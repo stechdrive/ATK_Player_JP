@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 #include "export/ExportRenderer.h"
+#include "export/ReviewNotesLayout.h"
 #include "platform/PlatformInfo.h"
 #include "timeline/Timecode.h"
 
@@ -10,12 +11,12 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetricsF>
+#include <QPageLayout>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QTemporaryFile>
-#include <QTextLayout>
 #include <QThread>
 
 #include <algorithm>
@@ -23,150 +24,7 @@
 #include <utility>
 
 namespace atk::exporter {
-namespace {
-
-// Layout in PDF points (1/72 inch); the writer maps them to its resolution.
-constexpr qreal kMargin = 34.0;
-constexpr qreal kRowGap = 12.0;
-constexpr qreal kHeaderHeight = 92.0;
-constexpr qreal kFooterHeight = 26.0;
-constexpr int kResolution = 144; // PDF device resolution (dpi)
-const QColor kInk(40, 44, 52);
-const QColor kMuted(91, 104, 119);
-const QColor kAccent(13, 112, 105);
-const QColor kBar(56, 60, 68);
-
-/// A font whose size is `points` in the page's point coordinates. Fonts are
-/// resolved against the PDF device (kResolution dpi) and the painter is scaled
-/// from points to device pixels, so the nominal size compensates for both.
-QFont fontPt(qreal points)
-{
-    // Common outline fonts first, so text embeds as a plain TrueType subset.
-    QFont font;
-    // Some fonts share CJK ideographs and Kangxi radicals in their glyph
-    // map (e.g. 白 and ⽩). Prefer a face with distinct copyable characters.
-    font.setFamilies({QStringLiteral("MS PGothic"), QStringLiteral("MS Gothic"), QStringLiteral("Arial"),
-                      QStringLiteral("Helvetica"), QStringLiteral("Liberation Sans"), QStringLiteral("DejaVu Sans")});
-    font.setStyleHint(QFont::SansSerif, QFont::PreferOutline);
-    font.setPointSizeF(points * 72.0 / kResolution);
-    // Synthetic bold draws a glyph twice in some Qt backends and can
-    // duplicate both Japanese and ASCII characters on the clipboard.
-    font.setWeight(QFont::Normal);
-    return font;
-}
-
-QString noteText(const annotation::FrameNote& note)
-{
-    const QString author = note.author.trimmed();
-    return author.isEmpty() ? note.text.trimmed() : author + QStringLiteral(": ") + note.text.trimmed();
-}
-
-struct TextLine {
-    QString text;
-    QFont font;
-    QColor color;
-    qreal height = 0;
-    qreal ascent = 0;
-};
-
-// Measure the very lines we will print, including explicit newlines in notes
-// and the two simultaneous counts of a dissolve. No page-sized text bitmap.
-void appendText(QVector<TextLine>& lines, const QString& text, const QFont& font, const QColor& color,
-                qreal width, QPaintDevice* device, qreal gap = 0)
-{
-    QTextOption option;
-    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-    for (const QString& paragraph : text.split(QLatin1Char('\n'))) {
-        QTextLayout layout(paragraph, font, device);
-        layout.setTextOption(option);
-        layout.beginLayout();
-        for (;;) {
-            QTextLine line = layout.createLine();
-            if (!line.isValid()) break;
-            line.setLineWidth(width);
-            lines.append({paragraph.mid(line.textStart(), line.textLength()), font, color,
-                          line.height() + 1.5, line.ascent()});
-        }
-        layout.endLayout();
-    }
-    if (!lines.isEmpty()) lines.last().height += gap;
-}
-
-struct RowPart {
-    int row = 0;
-    QRectF image;
-    QPointF textOrigin;
-    QVector<TextLine> lines;
-    qreal height = 0;
-};
-
-void layoutRow(QVector<RowPart>& parts, const ReviewNotesRow& row, int index, qreal width,
-               qreal height, QPaintDevice* device, bool withText)
-{
-    const qreal imageWidth = withText ? width * 0.45 : width;
-    const qreal textWidth = withText ? width - imageWidth - 14 : width;
-    const auto size = row.image.isNull() ? row.nativeSize : row.image.size();
-    QVector<TextLine> caption;
-    if (!row.clipLabel.isEmpty()) {
-        const auto font = fontPt(11);
-        const auto label = QFontMetricsF(font, device).elidedText(row.clipLabel.simplified(), Qt::ElideMiddle,
-                                                                  textWidth * 4);
-        appendText(caption, label, font, kAccent, textWidth, device, 3);
-    }
-    if (row.animationLabel.isEmpty()) {
-        appendText(caption, QStringLiteral("FRAME  %1     TIMECODE  %2").arg(row.frame + 1).arg(row.timecode),
-                   fontPt(11), kInk, textWidth, device, 5);
-    } else {
-        appendText(caption, row.animationLabel, fontPt(13), kInk, textWidth, device, 3);
-        if (!row.timecode.isEmpty())
-            appendText(caption, QCoreApplication::translate("ReviewNotesPdf", "Source TC  %1").arg(row.timecode), fontPt(9), kMuted, textWidth, device, 4);
-    }
-    QVector<TextLine> notes;
-    if (withText) {
-        if (row.notes.isEmpty() && row.drawingText.isEmpty())
-            appendText(notes, QCoreApplication::translate("ReviewNotesPdf", "(drawing only)"), fontPt(9), kMuted, textWidth, device);
-        if (!row.notes.isEmpty() && std::all_of(row.notes.cbegin(), row.notes.cend(),
-                                                [](const auto& n) { return n.resolved; }))
-            appendText(caption, QStringLiteral("RESOLVED"), fontPt(8), kMuted, textWidth, device, 3);
-        for (const auto& note : row.notes)
-            appendText(notes, noteText(note), fontPt(10), note.resolved ? kMuted : kInk, textWidth, device, 7);
-        for (const auto& text : row.drawingText)
-            appendText(notes, QCoreApplication::translate("ReviewNotesPdf", "Drawing: %1").arg(text),
-                       fontPt(10), kInk, textWidth, device, 7);
-    }
-    qreal captionHeight = 0;
-    for (const auto& line : caption) captionHeight += line.height;
-    qsizetype next = 0;
-    do {
-        RowPart part;
-        part.row = index;
-        part.lines = caption;
-        part.textOrigin = QPointF(withText ? imageWidth + 14 : 0, 0);
-        part.height = captionHeight;
-        // Only unusually long notes continue. Keep their identification on
-        // the following page, without embedding a second copy of the image.
-        if (next == 0) {
-            const qreal top = withText ? 0 : captionHeight;
-            // Leave room for two landscape pictures on a continuous
-            // images-only sheet. Portraits still get the full page height.
-            const bool pair = !withText && !row.clipLabel.isEmpty() && size.width() > size.height();
-            const qreal slotHeight = pair ? (height - kRowGap) / 2 : height;
-            const qreal imageHeight = withText ? std::min(imageWidth, height) : std::max(1.0, slotHeight - top);
-            const auto fitted = QSizeF(size.isEmpty() ? QSize(16, 9) : size)
-                                    .scaled(imageWidth, imageHeight, Qt::KeepAspectRatio);
-            part.image = QRectF(QPointF((imageWidth - fitted.width()) / 2, top), fitted);
-        }
-        const auto first = next;
-        while (next < notes.size() && (next == first || part.height + notes[next].height <= height)) {
-            part.height += notes[next].height;
-            part.lines.append(notes[next++]);
-        }
-        part.height = std::max(part.height, part.image.bottom());
-        parts.append(std::move(part));
-    } while (next < notes.size());
-}
-
-} // namespace
+using namespace noteslayout;
 
 QVector<int> ReviewNotesPdfWriter::paginate(const QVector<qreal>& rowHeights, qreal firstPageSpace, qreal pageSpace)
 {
@@ -205,6 +63,7 @@ public:
         }
         m_writer = std::make_unique<QPdfWriter>(&m_file);
         m_writer->setPageSize(m_doc.pageSize);
+        if (m_doc.imagePriority) m_writer->setPageOrientation(QPageLayout::Landscape);
         m_writer->setPageMargins(QMarginsF(0, 0, 0, 0));
         m_writer->setResolution(kResolution);
         m_writer->setTitle(QCoreApplication::translate("ReviewNotesPdf", "Review Notes - %1").arg(m_doc.clipName));
@@ -213,15 +72,9 @@ public:
             if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be started.");
             return false;
         }
-        m_page = m_doc.pageSize.size(QPageSize::Point);
+        m_page = m_writer->pageLayout().fullRectPoints().size();
         m_width = m_page.width() - 2 * kMargin;
-        const qreal bodyHeight = m_page.height() - 2 * kMargin - kFooterHeight;
-        for (int i = 0; i < m_doc.rows.size(); ++i)
-            layoutRow(m_parts, m_doc.rows[i], i, m_width, bodyHeight - kHeaderHeight,
-                      m_writer.get(), m_doc.includeNoteText);
-        QVector<qreal> heights;
-        for (const auto& part : std::as_const(m_parts)) heights.append(part.height);
-        m_pages = ReviewNotesPdfWriter::paginate(heights, bodyHeight - kHeaderHeight, bodyHeight);
+        m_parts = plan(m_doc, m_page, m_writer.get());
         startPage();
         return true;
     }
@@ -229,7 +82,7 @@ public:
     bool append(int row, const QImage& image, QString* error)
     {
         while (m_next < m_parts.size() && m_parts[m_next].row == row) {
-            if (m_pages[m_next] != m_pageIndex) {
+            if (m_parts[m_next].page != m_pageIndex) {
                 finishPage();
                 if (!m_writer->newPage()) {
                     if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be finished.");
@@ -240,6 +93,11 @@ public:
             }
             const auto& part = m_parts[m_next++];
             const QPointF origin(kMargin, m_y);
+            if (m_doc.imagePriority && m_y > kLandscapeInset)
+                drawRule(m_y - kLandscapeGap / 2);
+            if (part.ruleY > 0)
+                drawRule(m_y + part.ruleY, part.textOrigin.x(),
+                         part.image.isEmpty() ? part.textOrigin.x() : 0);
             if (!part.image.isEmpty()) {
                 if (image.isNull() || (m_doc.rows[row].nativeSize.isValid()
                                        && image.size() != m_doc.rows[row].nativeSize)) {
@@ -251,17 +109,22 @@ public:
             }
             QPointF pos = origin + part.textOrigin;
             for (const auto& line : part.lines) {
-                m_painter.setFont(line.font);
-                m_painter.setPen(line.color);
-                m_painter.drawText(pos + QPointF(0, line.ascent), line.text);
+                const auto drawRun = [&](const TextRun& run) {
+                    m_painter.setFont(run.font);
+                    m_painter.setPen(run.color);
+                    m_painter.drawText(pos + QPointF(run.x, line.ascent), run.text);
+                };
+                if (line.alongside && line.alongside->x < line.main.x) drawRun(*line.alongside);
+                drawRun(line.main);
+                if (line.alongside && line.alongside->x >= line.main.x) drawRun(*line.alongside);
                 pos.ry() += line.height;
             }
-            m_y += part.height + kRowGap;
+            m_y += part.height + (m_doc.imagePriority ? kLandscapeGap : kRowGap);
         }
         return true;
     }
 
-    int pageCount() const { return m_pages.isEmpty() ? 1 : m_pages.constLast() + 1; }
+    int pageCount() const { return m_parts.isEmpty() ? 1 : m_parts.constLast().page + 1; }
     QString fileName() const { return m_file.fileName(); }
     QSet<QSize> imageSizes() const { return m_imageSizes; }
 
@@ -284,6 +147,38 @@ private:
         return QFontMetricsF(m_painter.font(), m_writer.get()).elidedText(text, Qt::ElideMiddle, width);
     }
 
+    void drawRule(qreal y, qreal left = 0, qreal right = 0)
+    {
+        m_painter.setPen(QPen(QColor(200, 204, 210), 0.6));
+        m_painter.drawLine(QPointF(kMargin + left, y), QPointF(m_page.width() - kMargin - right, y));
+    }
+
+    void landscapeHeader()
+    {
+        auto& p = m_painter;
+        p.setFont(fontPt(13));
+        p.setPen(kInk);
+        QString title = QStringLiteral("REVIEW NOTES");
+        if (m_next < m_parts.size() && m_parts[m_next].image.isEmpty())
+            title += QCoreApplication::translate("ReviewNotesPdf", " (continued)");
+        p.drawText(QPointF(kMargin, 33), title);
+        const auto left = QFontMetricsF(p.font(), m_writer.get()).horizontalAdvance(title) + 16;
+
+        p.setFont(fontPt(9));
+        p.setPen(kMuted);
+        const auto date = fit(m_doc.generatedText, m_width * 0.32);
+        const auto dateWidth = QFontMetricsF(p.font(), m_writer.get()).horizontalAdvance(date);
+        QStringList location{m_doc.projectName, m_doc.clipName};
+        location.removeAll(QString());
+        p.setFont(fontPt(10));
+        p.drawText(QPointF(kMargin + left, 33),
+                   fit(location.join(QStringLiteral("   /   ")), m_width - left - dateWidth - 16));
+        p.setFont(fontPt(9));
+        p.drawText(QPointF(kMargin + m_width - dateWidth, 33), date);
+        drawRule(kLandscapeInset - 10);
+        m_y = kLandscapeInset;
+    }
+
     void startPage()
     {
         auto& p = m_painter;
@@ -291,8 +186,11 @@ private:
         p.scale(kResolution / 72.0, kResolution / 72.0);
         p.setRenderHint(QPainter::Antialiasing);
         p.setRenderHint(QPainter::LosslessImageRendering);
-        m_y = kMargin;
-        if (m_pageIndex == 0) {
+        if (m_doc.imagePriority)
+            landscapeHeader();
+        else
+            m_y = kMargin;
+        if (!m_doc.imagePriority && m_pageIndex == 0) {
             p.setPen(kInk);
             p.setFont(fontPt(24));
             const QString title = QStringLiteral("REVIEW NOTES");
@@ -317,11 +215,11 @@ private:
                            fit(QCoreApplication::translate("ReviewNotesPdf", "Notes by %1").arg(m_doc.reviewers), m_width * 0.36));
             }
             m_y += kHeaderHeight;
-            if (m_doc.rows.isEmpty()) {
-                p.setFont(fontPt(11));
-                p.setPen(kMuted);
-                p.drawText(QPointF(kMargin, m_y + 20), QCoreApplication::translate("ReviewNotesPdf", "There are no notes or drawings on this clip."));
-            }
+        }
+        if (m_doc.rows.isEmpty()) {
+            p.setFont(fontPt(11));
+            p.setPen(kMuted);
+            p.drawText(QPointF(kMargin, m_y + 20), QCoreApplication::translate("ReviewNotesPdf", "There are no notes or drawings on this clip."));
         }
     }
 
@@ -329,15 +227,18 @@ private:
     void finishPage()
     {
         auto& p = m_painter;
-        const qreal fy = m_page.height() - kMargin - kFooterHeight + 8;
-        p.setPen(QPen(QColor(200, 204, 210), 0.6));
-        p.drawLine(QPointF(kMargin, fy), QPointF(m_page.width() - kMargin, fy));
+        const qreal fy = m_doc.imagePriority ? m_page.height() - kLandscapeInset + 10
+                                             : m_page.height() - kMargin - kFooterHeight + 8;
+        drawRule(fy);
         p.setFont(fontPt(8));
         p.setPen(kMuted);
         const QRectF band(kMargin, fy + 3, m_width, 14);
         p.drawText(band, Qt::AlignLeft | Qt::AlignVCenter, fit(m_doc.footerLeft, m_width * 0.38));
         p.drawText(band, Qt::AlignCenter, QStringLiteral("Page %1 of %2").arg(m_pageIndex + 1).arg(pageCount()));
-        p.drawText(band, Qt::AlignRight | Qt::AlignVCenter, fit(m_doc.projectName, m_width * 0.38));
+        const auto right = m_doc.imagePriority && m_doc.includeNoteText && !m_doc.reviewers.isEmpty()
+            ? QCoreApplication::translate("ReviewNotesPdf", "Notes by %1").arg(m_doc.reviewers)
+            : m_doc.projectName;
+        p.drawText(band, Qt::AlignRight | Qt::AlignVCenter, fit(right, m_width * 0.38));
     }
 
     const ReviewNotesDocument& m_doc;
@@ -348,7 +249,6 @@ private:
     qreal m_width = 0;
     qreal m_y = 0;
     QVector<RowPart> m_parts;
-    QVector<int> m_pages;
     QSet<QSize> m_imageSizes;
     int m_pageIndex = 0;
     int m_next = 0;
@@ -618,6 +518,7 @@ void ReviewNotesJob::start()
     m_header.includeNoteText = m_options.includeNoteText || m_options.includeDrawingText;
     if (!m_options.includeNoteText) m_header.reviewers.clear();
     m_header.pageSize = m_options.pageSize;
+    m_header.imagePriority = m_options.imagePriority;
     m_header.rows.clear();
     m_state = std::make_unique<State>(m_header);
     for (int i = 0; i < m_sources.size(); ++i) {

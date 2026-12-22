@@ -7,14 +7,37 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QHBoxLayout>
+#include <QLabel>
+#include <QLocale>
 #include <QVBoxLayout>
 #include <cstdlib>
 
 namespace atk::ui {
 
-NotesPdfContent::NotesPdfContent(QVBoxLayout* card, QWidget* parent, const QString& prefix, int tracingPaperPercent)
+NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget* parent, const QString& prefix,
+                                 int tracingPaperPercent)
     : QObject(parent)
 {
+    m_paper = new QComboBox(parent);
+    m_paper->setObjectName(prefix + QStringLiteral("Paper"));
+    m_paper->addItem(tr("A4"), int(QPageSize::A4));
+    m_paper->addItem(tr("US Letter"), int(QPageSize::Letter));
+    const auto territory = QLocale().territory();
+    if (territory == QLocale::UnitedStates || territory == QLocale::Canada || territory == QLocale::Mexico)
+        m_paper->setCurrentIndex(1);
+    auto* paperRow = exportui::addRow(output, parent, tr("Paper"), m_paper);
+    paperRow->setStretchFactor(m_paper, 0);
+    auto* layoutLabel = new QLabel(tr("Page layout"), parent);
+    layoutLabel->setObjectName(QStringLiteral("ExportFieldLabel"));
+    m_pageLayout = new QComboBox(parent);
+    m_pageLayout->setObjectName(prefix + QStringLiteral("PageLayout"));
+    m_pageLayout->addItem(tr("Compact (portrait)"));
+    m_pageLayout->addItem(tr("Large images (landscape, auto-fit)"));
+    m_pageLayout->setToolTip(tr("Landscape fits one or two images per page according to the notes. Original image pixels are preserved."));
+    layoutLabel->setBuddy(m_pageLayout);
+    paperRow->addWidget(layoutLabel);
+    paperRow->addWidget(m_pageLayout, 1);
+
     auto* notes = new QHBoxLayout;
     m_text = new QCheckBox(tr("Include text notes"), parent);
     m_text->setObjectName(prefix + QStringLiteral("IncludeText"));
@@ -70,11 +93,24 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* card, QWidget* parent, const QStri
 
 void NotesPdfContent::setDefaults(const ApplicationSettings& settings)
 {
+    m_clipImagePriority = settings.reviewNotesImagePriority(false);
+    m_playlistImagePriority = settings.reviewNotesImagePriority(true);
+    m_pageLayout->setCurrentIndex(m_combined ? m_playlistImagePriority : m_clipImagePriority);
     m_frames->setCurrentIndex(settings.reviewNotesAnimationFrames() ? 1 : 0);
     m_sourceTc->setChecked(settings.reviewNotesSourceTimecode());
     m_counter->setChecked(settings.footageOverlay().visible);
     setIncludeNoteText(settings.reviewNotesIncludeText());
     m_drawingText->setChecked(settings.reviewNotesIncludeDrawingText());
+}
+
+void NotesPdfContent::setCombined(bool combined)
+{
+    if (m_combined == combined) return;
+    // Keep both edits in the open dialog. Only the exported mode is persisted.
+    auto& previous = m_combined ? m_playlistImagePriority : m_clipImagePriority;
+    previous = m_pageLayout->currentIndex() == 1;
+    m_combined = combined;
+    m_pageLayout->setCurrentIndex(m_combined ? m_playlistImagePriority : m_clipImagePriority);
 }
 
 void NotesPdfContent::setIncludeNoteText(bool include) { m_text->setChecked(include); }
@@ -83,6 +119,8 @@ bool NotesPdfContent::includeResolved() const { return m_resolved->isChecked(); 
 
 void NotesPdfContent::applyTo(exporter::ReviewNotesOptions& options) const
 {
+    options.pageSize = QPageSize(QPageSize::PageSizeId(m_paper->currentData().toInt()));
+    options.imagePriority = m_pageLayout->currentIndex() == 1;
     options.includeNoteText = includeNoteText();
     options.includeDrawingText = m_drawingText->isChecked();
     options.includeResolved = includeResolved();

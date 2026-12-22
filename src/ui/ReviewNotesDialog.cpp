@@ -4,14 +4,12 @@
 #include "ui/NotesPdfContent.h"
 
 #include <QCheckBox>
-#include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
-#include <QLocale>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -43,18 +41,9 @@ ReviewNotesDialog::ReviewNotesDialog(const annotation::SourceAnnotations& annota
     whereRow->addWidget(m_destination, 1);
     whereRow->addWidget(browseButton);
     exportui::addRow(output, this, tr("Save to"), where);
-    m_paper = new QComboBox(this);
-    m_paper->setObjectName(QStringLiteral("ReviewNotesPaper"));
-    m_paper->addItem(tr("A4"), int(QPageSize::A4));
-    m_paper->addItem(tr("US Letter"), int(QPageSize::Letter));
-    // Letter where it is the local standard, A4 elsewhere.
-    const QLocale::Territory territory = QLocale().territory();
-    if (territory == QLocale::UnitedStates || territory == QLocale::Canada || territory == QLocale::Mexico)
-        m_paper->setCurrentIndex(1);
-    exportui::addRow(output, this, tr("Paper"), m_paper, 0);
 
     auto* content = exportui::addCard(body, this, tr("Content"));
-    m_content = new NotesPdfContent(content, this, QStringLiteral("ReviewNotes"), tracingPaperPercent);
+    m_content = new NotesPdfContent(output, content, this, QStringLiteral("ReviewNotes"), tracingPaperPercent);
     m_openWhenDone = new QCheckBox(tr("Open the PDF when it is done"), this);
     m_openWhenDone->setObjectName(QStringLiteral("ReviewNotesOpenWhenDone"));
     m_openWhenDone->setChecked(true);
@@ -78,7 +67,6 @@ exporter::ReviewNotesOptions ReviewNotesDialog::options() const
 {
     exporter::ReviewNotesOptions options;
     options.outputPath = destination();
-    options.pageSize = QPageSize(QPageSize::PageSizeId(m_paper->currentData().toInt()));
     m_content->applyTo(options);
     return options;
 }

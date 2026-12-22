@@ -66,7 +66,6 @@ private:
     QPushButton* m_leader = nullptr;
     project::ClipLeaders m_leaders;
     QLineEdit* m_folder = nullptr;
-    QComboBox* m_paper = nullptr;
     NotesPdfContent* m_content = nullptr;
     QCheckBox* m_openWhenDone = nullptr;
     QLabel* m_summary = nullptr;

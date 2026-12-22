@@ -107,6 +107,7 @@ public:
     /// Independent F6 comments and optional copies of D text.
     bool reviewNotesIncludeText() const;
     bool reviewNotesIncludeDrawingText() const;
+    bool reviewNotesImagePriority(bool combined) const;
     bool reviewNotesAnimationFrames() const;
     bool reviewNotesSourceTimecode() const;
     /// Ghosting (onion skin) of nearby frames' drawings.
@@ -145,6 +146,7 @@ public:
     void setTracingPaperLevel(int percent);
     void setOpenExportsWhenDone(bool open);
     void setReviewNotesText(bool comments, bool drawingText);
+    void setReviewNotesImagePriority(bool combined, bool imagePriority);
     void setReviewNotesFrameLabels(bool animation, bool sourceTimecode);
     void setGhostSettings(const annotation::GhostSettings& settings);
     void setHoldDrawings(annotation::HoldMode mode);

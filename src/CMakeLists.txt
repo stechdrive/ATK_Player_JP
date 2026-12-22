@@ -82,6 +82,7 @@ set(ATK_CORE_SOURCES
     export/ExportBurnInRenderer.cpp
     export/ExportRenderer.cpp
     export/ExportJob.cpp
+    export/ReviewNotesLayout.cpp
     export/ReviewNotesPdf.cpp
     export/FFmpegExporter.cpp
 
@@ -168,6 +169,7 @@ set(ATK_CORE_HEADERS
     export/ExportBurnInRenderer.h
     export/ExportRenderer.h
     export/ExportJob.h
+    export/ReviewNotesLayout.h
     export/ReviewNotesPdf.h
     export/FFmpegExporter.h
 

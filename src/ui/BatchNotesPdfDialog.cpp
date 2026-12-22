@@ -13,7 +13,6 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QLocale>
 #include <QPushButton>
 #include <QScreen>
 #include <QVBoxLayout>
@@ -47,7 +46,7 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     m_layout->setObjectName(QStringLiteral("BatchNotesLayout"));
     m_layout->addItem(tr("One PDF per clip"));
     m_layout->addItem(tr("One continuous PDF in playlist order"));
-    exportui::addRow(clipsCard, this, tr("Layout"), m_layout);
+    exportui::addRow(clipsCard, this, tr("File grouping"), m_layout);
     m_list = new QListWidget(this);
     m_list->setObjectName(QStringLiteral("BatchNotesClips"));
     m_list->setMinimumHeight(90);
@@ -84,17 +83,8 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     whereRow->addWidget(m_folder, 1);
     whereRow->addWidget(browseButton);
     exportui::addRow(output, this, tr("Folder"), where);
-    m_paper = new QComboBox(this);
-    m_paper->setObjectName(QStringLiteral("BatchNotesPaper"));
-    m_paper->addItem(tr("A4"), int(QPageSize::A4));
-    m_paper->addItem(tr("US Letter"), int(QPageSize::Letter));
-    // Letter where it is the local standard, A4 elsewhere (as Export Notes PDF).
-    const QLocale::Territory territory = QLocale().territory();
-    if (territory == QLocale::UnitedStates || territory == QLocale::Canada || territory == QLocale::Mexico)
-        m_paper->setCurrentIndex(1);
-    exportui::addRow(output, this, tr("Paper"), m_paper, 0);
 
-    m_content = new NotesPdfContent(output, this, QStringLiteral("BatchNotes"), tracingPaperPercent);
+    m_content = new NotesPdfContent(output, output, this, QStringLiteral("BatchNotes"), tracingPaperPercent);
     m_openWhenDone = new QCheckBox(tr("Open the folder when it is done"), this);
     m_openWhenDone->setObjectName(QStringLiteral("BatchNotesOpenWhenDone"));
     m_openWhenDone->setChecked(true);
@@ -102,7 +92,10 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     m_export->setObjectName(QStringLiteral("BatchNotesExport"));
 
     connect(browseButton, &QPushButton::clicked, this, &BatchNotesPdfDialog::browse);
-    connect(m_layout, &QComboBox::currentIndexChanged, this, &BatchNotesPdfDialog::refresh);
+    connect(m_layout, &QComboBox::currentIndexChanged, this, [this](int index) {
+        m_content->setCombined(index == 1);
+        refresh();
+    });
     connect(m_leader, &QPushButton::clicked, this, &BatchNotesPdfDialog::editLeaders);
     connect(m_list, &QListWidget::itemSelectionChanged, this, [this] {
         m_leader->setEnabled(!m_list->selectedItems().isEmpty());
@@ -196,7 +189,6 @@ exporter::ReviewNotesOptions BatchNotesPdfDialog::options() const
 {
     exporter::ReviewNotesOptions options;
     options.combineClips = m_layout->currentIndex() == 1;
-    options.pageSize = QPageSize(QPageSize::PageSizeId(m_paper->currentData().toInt()));
     m_content->applyTo(options);
     return options;
 }

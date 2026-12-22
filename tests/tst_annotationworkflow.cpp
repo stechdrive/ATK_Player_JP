@@ -874,6 +874,8 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
             summary = dialog->findChild<QLabel*>(QStringLiteral("ReviewNotesSummary"))->text();
             openOffered = dialog->openWhenDone();
             tracingOffered = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesTracingPaper")) != nullptr;
+            auto* page = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesPageLayout"));
+            if (page && !dialog->options().imagePriority) page->setCurrentIndex(1);
             auto* counter = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesFootage"));
             auto* labels = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesFrameLabels"));
             auto* tc = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesSourceTC"));
@@ -910,6 +912,7 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     const atk::ui::ApplicationSettings saved(ini);
     QVERIFY(saved.reviewNotesIncludeText());
     QVERIFY(saved.reviewNotesIncludeDrawingText());
+    QVERIFY(saved.reviewNotesImagePriority(false));
     QVERIFY(!QSettings(ini, QSettings::IniFormat).value(QStringLiteral("export/notesPdfIncludeText"), true).toBool());
     QVERIFY(openOffered);   // on by default
     // The progress window has closed itself.
@@ -921,7 +924,13 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     QCOMPARE(summary, QStringLiteral("1 frame(s) will be listed."));
     QFile file(pdf);
     QVERIFY(file.open(QIODevice::ReadOnly));
-    QVERIFY(file.read(4) == "%PDF");
+    const auto data = file.readAll();
+    QVERIFY(data.startsWith("%PDF"));
+    const auto box = data.indexOf("/MediaBox");
+    QVERIFY(box >= 0);
+    const auto bounds = data.mid(box, data.indexOf(']', box) - box).simplified().split(' ');
+    QCOMPARE(bounds.size(), 5);
+    QVERIFY(bounds[3].toDouble() > bounds[4].toDouble());
     QVERIFY(!QFile::exists(pdf + QStringLiteral(".partial")));
 }
 
@@ -952,6 +961,8 @@ void TestAnnotationWorkflow::notesPdfCommentsAndDrawingTextAreIndependent()
     const QVector<QUuid> ids{clips[0].id, clips[1].id, clips[2].id};
     atk::ui::ReviewNotesDialog single(all, dir.filePath(QStringLiteral("test.pdf")));
     auto* count = single.findChild<QLabel*>(QStringLiteral("ReviewNotesSummary"));
+    single.setDefaults(settings);
+    QVERIFY(!single.options().imagePriority);
     auto* done = single.findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeResolved"));
     QVERIFY(count && done);
     for (bool comments : {true, false}) {
@@ -981,6 +992,7 @@ void TestAnnotationWorkflow::notesPdfCommentsAndDrawingTextAreIndependent()
         auto* none = batch.findChild<QPushButton*>(QStringLiteral("BatchNotesSelectNone"));
         QVERIFY(comments && copies && resolved && list && layout && none);
         layout->setCurrentIndex(mode);
+        QCOMPARE(batch.options().imagePriority, mode == 1);
         QVERIFY(!comments->isChecked() && copies->isChecked() && copies->isEnabled() && !resolved->isEnabled());
         QCOMPARE(batch.chosenClips(), QVector<QUuid>{ids[2]});
         comments->setChecked(true);
@@ -1192,9 +1204,18 @@ void TestAnnotationWorkflow::playlistPdfCombinesRowsAndStagesClipStarts()
             auto* edit = dialog->findChild<QPushButton*>(QStringLiteral("BatchNotesLeader"));
             auto* resolved = dialog->findChild<QCheckBox*>(QStringLiteral("BatchNotesIncludeResolved"));
             auto* counter = dialog->findChild<QCheckBox*>(QStringLiteral("BatchNotesFootage"));
-            if (!layout || !list || !edit || !resolved || !counter) { dialog->reject(); return; }
+            auto* page = dialog->findChild<QComboBox*>(QStringLiteral("BatchNotesPageLayout"));
+            if (!layout || !list || !edit || !resolved || !counter || !page) { dialog->reject(); return; }
             const auto defaults = dialog->options();
+            page->setCurrentIndex(1);
             layout->setCurrentIndex(1);
+            const bool listDefault = dialog->options().imagePriority;
+            page->setCurrentIndex(0);
+            layout->setCurrentIndex(0);
+            const bool clipEdit = dialog->options().imagePriority;
+            layout->setCurrentIndex(1);
+            const bool listEdit = !dialog->options().imagePriority;
+            if (accept) page->setCurrentIndex(1);
             counter->setChecked(true);
             list->item(0)->setSelected(true);
             list->item(2)->setSelected(true);
@@ -1208,7 +1229,8 @@ void TestAnnotationWorkflow::playlistPdfCombinesRowsAndStagesClipStarts()
             edit->click();
             resolved->setChecked(false);
             const auto changes = dialog->changedLeaders();
-            checked = !defaults.combineClips && defaults.animationFrames && !defaults.includeSourceTimecode
+            checked = !defaults.imagePriority && listDefault && clipEdit && listEdit
+                && !defaults.combineClips && defaults.animationFrames && !defaults.includeSourceTimecode
                 && !defaults.includeFootage && dialog->options().includeFootage && dialog->options().combineClips
                 && dialog->chosenClips() == QVector<QUuid>{entries[0].id, entries[2].id}
                 && changes.size() == 2 && changes.value(entries[0].id) == 8 && changes.value(entries[2].id) == 8
@@ -1220,6 +1242,9 @@ void TestAnnotationWorkflow::playlistPdfCombinesRowsAndStagesClipStarts()
         });
         batch->trigger();
         QVERIFY(checked);
+        const atk::ui::ApplicationSettings after(ini);
+        QVERIFY(!after.reviewNotesImagePriority(false));
+        QVERIFY(after.reviewNotesImagePriority(true));
         if (!accept) {
             QVERIFY(!window.project()->needsSavePrompt());
             QVERIFY(!window.notesPdfBatchInProgress());

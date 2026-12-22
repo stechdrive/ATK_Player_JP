@@ -3635,6 +3635,7 @@ void MainWindow::exportReviewNotes()
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
 
     // Header text, decided now on the UI thread.
+    m_settings->setReviewNotesImagePriority(options.combineClips, options.imagePriority);
     m_settings->setReviewNotesText(options.includeNoteText, options.includeDrawingText);
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     const int index = m_project->indexForId(spec.sourceA.id);
@@ -3792,6 +3793,7 @@ void MainWindow::exportReviewNotesBatch()
         else return;
     }
     const auto options = dialog.options();
+    m_settings->setReviewNotesImagePriority(options.combineClips, options.imagePriority);
     m_settings->setReviewNotesText(options.includeNoteText, options.includeDrawingText);
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     setClipLeaders(dialog.changedLeaders());

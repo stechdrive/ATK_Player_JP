@@ -1102,6 +1102,10 @@
             <translation>描き込み　%1</translation>
         </message>
         <message>
+            <source> (continued)</source>
+            <translation>（続き）</translation>
+        </message>
+        <message>
             <source>Source TC  %1</source>
             <translation>素材TC  %1</translation>
         </message>
@@ -1813,8 +1817,8 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
             <translation>一覧PDF（プレイリスト順に詰めて配置）</translation>
         </message>
         <message>
-            <source>Layout</source>
-            <translation>レイアウト</translation>
+            <source>File grouping</source>
+            <translation>出力形式</translation>
         </message>
         <message>
             <source>First frame for selected rows…</source>
@@ -1861,18 +1865,6 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         <message>
             <source>Folder</source>
             <translation>フォルダー</translation>
-        </message>
-        <message>
-            <source>A4</source>
-            <translation>A4</translation>
-        </message>
-        <message>
-            <source>US Letter</source>
-            <translation>USレター</translation>
-        </message>
-        <message>
-            <source>Paper</source>
-            <translation>用紙サイズ</translation>
         </message>
         <message>
             <source>Open the folder when it is done</source>
@@ -4744,18 +4736,6 @@ The clips and the review's project file stay where they are; you can open the pr
             <translation>保存先</translation>
         </message>
         <message>
-            <source>A4</source>
-            <translation>A4</translation>
-        </message>
-        <message>
-            <source>US Letter</source>
-            <translation>USレター</translation>
-        </message>
-        <message>
-            <source>Paper</source>
-            <translation>用紙サイズ</translation>
-        </message>
-        <message>
             <source>Content</source>
             <translation>内容</translation>
         </message>
@@ -5636,6 +5616,34 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
     </context>
     <context>
         <name>atk::ui::NotesPdfContent</name>
+        <message>
+            <source>A4</source>
+            <translation>A4</translation>
+        </message>
+        <message>
+            <source>US Letter</source>
+            <translation>USレター</translation>
+        </message>
+        <message>
+            <source>Paper</source>
+            <translation>用紙サイズ</translation>
+        </message>
+        <message>
+            <source>Page layout</source>
+            <translation>ページ配置</translation>
+        </message>
+        <message>
+            <source>Compact (portrait)</source>
+            <translation>コンパクト（縦向き）</translation>
+        </message>
+        <message>
+            <source>Large images (landscape, auto-fit)</source>
+            <translation>画像優先（横向き・自動調整）</translation>
+        </message>
+        <message>
+            <source>Landscape fits one or two images per page according to the notes. Original image pixels are preserved.</source>
+            <translation>コメントの量に合わせ、用紙を横向きにして1ページに1〜2件を配置します。画像は元の解像度で埋め込みます。</translation>
+        </message>
         <message>
             <source>Include text notes</source>
             <translation>テキストメモを含める</translation>

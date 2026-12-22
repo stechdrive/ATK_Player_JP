@@ -5,7 +5,6 @@
 #include <QDialog>
 
 class QCheckBox;
-class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -38,7 +37,6 @@ private:
 
     annotation::SourceAnnotations m_annotations;
     QLineEdit* m_destination = nullptr;
-    QComboBox* m_paper = nullptr;
     NotesPdfContent* m_content = nullptr;
     QCheckBox* m_openWhenDone = nullptr;
     QLabel* m_summary = nullptr;

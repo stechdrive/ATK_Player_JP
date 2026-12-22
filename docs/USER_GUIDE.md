@@ -348,6 +348,15 @@ The **Export** button in the review header holds:
 
 The **File** menu has all of these plus **Export Image Sequence…**.
 
+Both PDF dialogs offer **Page layout** for A4 and US Letter. **Compact
+(portrait)** is the initial choice for single and per-clip PDFs, which share
+one setting. Continuous PDFs start with **Large images (landscape, auto-fit)**
+and remember their own choice. For 16:9 pictures on landscape A4, two rows
+normally fit at 150 mm wide. The app rewraps the comments and tries widths
+down to 140 mm before moving a row to the next page. One review can use up
+to 180 mm. Extra-long notes continue with the frame caption on the next
+page. Both layouts preserve the original image dimensions.
+
 For timing sheets, right-click one or more playlist clips and choose **First
 animation frame**. An **8-frame leader** makes source frame 9 animation
 frame 001. Choose **No leader** for a clip that starts on 001, enter a custom

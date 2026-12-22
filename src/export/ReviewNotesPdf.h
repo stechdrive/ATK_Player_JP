@@ -37,10 +37,11 @@ struct ReviewNotesDocument {
     QString generatedText;  // e.g. "from Oct 10th, 2026, 09:12"
     QString footerLeft;     // e.g. "ATK Player 0.4.0"
     QPageSize pageSize = QPageSize(QPageSize::A4);
-    /// Layout flag. Either F6 comments or copies of D text need the text
-    /// column. With both off the captioned picture uses the full width.
+    /// Either F6 comments or copies of D text need the text column. Compact
+    /// sheets use the full width for captioned pictures when both are off.
     bool includeNoteText = true;
     QVector<ReviewNotesRow> rows;
+    bool imagePriority = false; // Landscape, one or two reviews per page.
 };
 
 /// Lays out and writes a SyncSketch-style review notes PDF: a header block,
@@ -83,6 +84,7 @@ struct ReviewNotesOptions {
     bool includeSourceTimecode = true;
     bool includeFootage = false;
     int tracingPaperPercent = 0; // white wash under the drawings, as in the viewer
+    bool imagePriority = false; // Landscape is available for either file grouping.
 };
 
 /// Snapshot of one clip. Keep each counter and frame rate with its own source.

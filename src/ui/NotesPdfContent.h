@@ -16,8 +16,10 @@ class ApplicationSettings;
 class NotesPdfContent final : public QObject {
     Q_OBJECT
 public:
-    NotesPdfContent(QVBoxLayout* card, QWidget* parent, const QString& prefix, int tracingPaperPercent);
+    NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget* parent, const QString& prefix,
+                    int tracingPaperPercent);
     void setDefaults(const ApplicationSettings& settings);
+    void setCombined(bool combined);
     void setIncludeNoteText(bool include);
     bool includeNoteText() const;
     bool includeResolved() const;
@@ -27,6 +29,11 @@ signals:
     void filterChanged();
 
 private:
+    QComboBox* m_paper;
+    QComboBox* m_pageLayout;
+    bool m_combined = false;
+    bool m_clipImagePriority = false;
+    bool m_playlistImagePriority = true;
     QCheckBox* m_text;
     QCheckBox* m_drawingText;
     QCheckBox* m_resolved;
