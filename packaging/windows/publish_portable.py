@@ -145,7 +145,7 @@ def release_notes(tag, checksum, release_date=None):
 
 **[ZIP をダウンロード]({URL}/releases/download/{tag}/{ZIP})**
 
-ATK Player JP は非公式の日本語版です。ZIP を右クリックして **［すべて展開］** を選び、展開先の **`ATKPlayer.exe`** を起動してください。インストールは不要です。操作マニュアルは **F1** で開けます。
+ZIP を右クリックして **［すべて展開］** を選び、展開先の **`ATKPlayer.exe`** を起動してください。インストールは不要です。操作マニュアルは **F1** で開けます。
 
 ### 「Windows によって PC が保護されました」と表示されたら
 

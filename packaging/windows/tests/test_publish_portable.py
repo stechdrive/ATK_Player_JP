@@ -71,7 +71,8 @@ class ArchiveTests(unittest.TestCase):
 
     def test_notes_link_to_this_exact_version(self):
         notes = p.release_notes(TAG, HASHES[p.ZIP])
-        self.assertIn(f"{p.URL}/releases/download/{TAG}/{p.ZIP}", notes)
+        download = f"**[ZIP をダウンロード]({p.URL}/releases/download/{TAG}/{p.ZIP})**"
+        self.assertIn(f"{download}\n\nZIP を右クリックして", notes)
         self.assertNotIn("releases/latest", notes)
         for keyword in ("すべて展開", "ATKPlayer.exe", "F1", "SmartScreen", "詳細情報", "［実行］"):
             self.assertIn(keyword, notes)
@@ -81,9 +82,9 @@ class ArchiveTests(unittest.TestCase):
             notes = p.release_notes(tag, HASHES[p.ZIP], date(2026, 12, 21))
             self.assertIn(f"バージョン {tag}", notes)
             self.assertIn("リリース日 2026年12月21日（日本時間）", notes)
-            for term in ("未署名", "非公式", "ライセンス", "SmartScreen"):
+            for term in ("未署名", "ライセンス", "SmartScreen"):
                 self.assertIn(term, notes)
-            for term in ("範囲指定", "ブラシの太さ", "尺マーカー", "EDL", "変更内容"):
+            for term in ("非公式", "範囲指定", "ブラシの太さ", "尺マーカー", "EDL", "変更内容"):
                 self.assertNotIn(term, notes)
 
     def test_notes_keep_checksum_folded_and_startup_instructions_short(self):
