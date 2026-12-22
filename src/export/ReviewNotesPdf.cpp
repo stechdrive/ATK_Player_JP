@@ -614,7 +614,9 @@ void ReviewNotesJob::start()
     if (m_state) return;
     m_cancel = false;
     ++m_run;
-    m_header.includeNoteText = m_options.includeNoteText;
+    // Either source of text needs the text column. Only F6 changes the frame filter.
+    m_header.includeNoteText = m_options.includeNoteText || m_options.includeDrawingText;
+    if (!m_options.includeNoteText) m_header.reviewers.clear();
     m_header.pageSize = m_options.pageSize;
     m_header.rows.clear();
     m_state = std::make_unique<State>(m_header);
@@ -631,10 +633,12 @@ void ReviewNotesJob::start()
                 row.animationLabel = animationLabel(source.counter, frame, spec.sourceA.metadata.frameRate);
             if (!m_options.animationFrames || m_options.includeSourceTimecode)
                 row.timecode = timeline::timecode::fromFrame(frame, spec.sourceA.metadata.frameRate);
+            const auto& annotated = *spec.annotations.find(frame);
             if (m_options.includeNoteText) {
-                const auto& annotated = *spec.annotations.find(frame);
                 for (const auto& note : annotated.notes)
                     if (m_options.includeResolved || !note.resolved) row.notes.append(note);
+            }
+            if (m_options.includeDrawingText) {
                 for (const auto& item : annotated.items)
                     if (item.tool == annotation::AnnotationTool::Text && item.opacity > 0
                         && item.color.alpha() > 0 && !item.text.trimmed().isEmpty())

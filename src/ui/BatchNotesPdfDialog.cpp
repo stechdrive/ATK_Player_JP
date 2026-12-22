@@ -21,6 +21,10 @@
 
 namespace atk::ui {
 
+// A filtered row must be unchecked for export. Restore its previous choice
+// when comments or resolved notes make it eligible again.
+constexpr int kWasCheckedBeforeFilter = Qt::UserRole + 1;
+
 BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QString& folder,
                                          int tracingPaperPercent, QWidget* parent)
     : QDialog(parent), m_clips(std::move(clips))
@@ -112,7 +116,11 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     });
     connect(selectNone, &QPushButton::clicked, this, [this] {
         m_refreshing = true;
-        for (int i = 0; i < m_list->count(); ++i) m_list->item(i)->setCheckState(Qt::Unchecked);
+        for (int i = 0; i < m_list->count(); ++i) {
+            auto* item = m_list->item(i);
+            item->setData(kWasCheckedBeforeFilter, false);
+            item->setCheckState(Qt::Unchecked);
+        }
         m_refreshing = false;
         refresh();
     });
@@ -226,10 +234,15 @@ void BatchNotesPdfDialog::refresh()
         item->setText(text);
         item->setToolTip(text);
         Qt::ItemFlags flags = item->flags();
+        if (!usable && flags.testFlag(Qt::ItemIsEnabled)) {
+            item->setData(kWasCheckedBeforeFilter, item->checkState() == Qt::Checked);
+            item->setCheckState(Qt::Unchecked);
+        } else if (usable && !flags.testFlag(Qt::ItemIsEnabled)) {
+            item->setCheckState(item->data(kWasCheckedBeforeFilter).toBool() ? Qt::Checked : Qt::Unchecked);
+        }
         flags.setFlag(Qt::ItemIsEnabled, usable);
         flags.setFlag(Qt::ItemIsUserCheckable, usable);
         item->setFlags(flags);
-        if (!usable) item->setCheckState(Qt::Unchecked);
     }
     m_refreshing = false;
 

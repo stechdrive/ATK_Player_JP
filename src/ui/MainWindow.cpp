@@ -3626,7 +3626,6 @@ void MainWindow::exportReviewNotes()
     dialog.setDefaults(*m_settings);
     if (dialog.exec() != QDialog::Accepted) return;
     m_settings->setOpenExportsWhenDone(dialog.openWhenDone());
-    m_settings->setReviewNotesIncludeText(dialog.includeNoteText());
     const bool openWhenDone = dialog.openWhenDone();
     const exporter::ReviewNotesOptions options = dialog.options();
     if (options.outputPath.isEmpty()) return;
@@ -3636,6 +3635,7 @@ void MainWindow::exportReviewNotes()
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) return;
 
     // Header text, decided now on the UI thread.
+    m_settings->setReviewNotesText(options.includeNoteText, options.includeDrawingText);
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     const int index = m_project->indexForId(spec.sourceA.id);
     if (index < 0) return;
@@ -3761,7 +3761,6 @@ void MainWindow::exportReviewNotesBatch()
     dialog.setDefaults(*m_settings);
     if (dialog.exec() != QDialog::Accepted) return;
     m_settings->setOpenExportsWhenDone(dialog.openFolderWhenDone());
-    m_settings->setReviewNotesIncludeText(dialog.includeNoteText());
     const QVector<QUuid> chosen = dialog.chosenClips();
     const QString target = dialog.folder();
     if (chosen.isEmpty() || target.isEmpty()) return;
@@ -3793,6 +3792,7 @@ void MainWindow::exportReviewNotesBatch()
         else return;
     }
     const auto options = dialog.options();
+    m_settings->setReviewNotesText(options.includeNoteText, options.includeDrawingText);
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     setClipLeaders(dialog.changedLeaders());
     exportNotesPdfs(chosen, target, options, replace, dialog.openFolderWhenDone());

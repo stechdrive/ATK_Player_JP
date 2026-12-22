@@ -121,6 +121,7 @@ private slots:
     void notesPanelWritesNotesWhileDrawing();
     void changeNoteAuthorsAcrossClips();
     void notesPanelExportsAReviewNotesPdf();
+    void notesPdfCommentsAndDrawingTextAreIndependent();
     void notesPdfsForPlaylistExportOnePerClip();
     void playlistPdfCombinesRowsAndStagesClipStarts();
     void notesComposerBelongsToTheFrame();
@@ -839,7 +840,10 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
 {
     QTemporaryDir directory;
     const QString projectPath = writeProject(directory);
-    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    const auto ini = directory.filePath(QStringLiteral("settings.ini"));
+    // Turning off the old combined switch must not suppress F6 after upgrading.
+    QSettings(ini, QSettings::IniFormat).setValue(QStringLiteral("export/notesPdfIncludeText"), false);
+    atk::ui::MainWindow window(ini);
     window.resize(1400, 800);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
@@ -881,15 +885,17 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
                 tc->setChecked(false);
                 counterOffered = counterOffered && !dialog->options().includeFootage && !dialog->options().includeSourceTimecode;
             }
-            // "Include text notes" (on by default) switches to an images-only PDF.
             auto* includeText = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeText"));
+            auto* copies = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeDrawingText"));
             auto* includeResolved = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeResolved"));
-            textSwitchWorks = includeText && includeResolved && includeText->isChecked();
+            textSwitchWorks = includeText && includeResolved && copies && includeText->isChecked() && !copies->isChecked();
             if (textSwitchWorks) {
                 includeText->setChecked(false);
-                textSwitchWorks = !includeResolved->isEnabled();
+                copies->setChecked(true);
+                textSwitchWorks = !includeResolved->isEnabled() && copies->isEnabled()
+                    && !dialog->options().includeNoteText && dialog->options().includeDrawingText;
                 includeText->setChecked(true);
-                textSwitchWorks = textSwitchWorks && includeResolved->isEnabled();
+                textSwitchWorks = textSwitchWorks && includeResolved->isEnabled() && dialog->options().includeDrawingText;
             }
             dialog->findChild<QLineEdit*>(QStringLiteral("ReviewNotesDestination"))->setText(pdf);
             dialog->findChild<QPushButton*>(QStringLiteral("ReviewNotesExport"))->click();
@@ -901,6 +907,10 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     driver.stop();
     QVERIFY(sawDialog);
     QVERIFY(textSwitchWorks);
+    const atk::ui::ApplicationSettings saved(ini);
+    QVERIFY(saved.reviewNotesIncludeText());
+    QVERIFY(saved.reviewNotesIncludeDrawingText());
+    QVERIFY(!QSettings(ini, QSettings::IniFormat).value(QStringLiteral("export/notesPdfIncludeText"), true).toBool());
     QVERIFY(openOffered);   // on by default
     // The progress window has closed itself.
     QTRY_VERIFY(std::none_of(window.findChildren<atk::ui::ExportProgressDialog*>().cbegin(),
@@ -913,6 +923,85 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     QVERIFY(file.open(QIODevice::ReadOnly));
     QVERIFY(file.read(4) == "%PDF");
     QVERIFY(!QFile::exists(pdf + QStringLiteral(".partial")));
+}
+
+void TestAnnotationWorkflow::notesPdfCommentsAndDrawingTextAreIndependent()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    atk::ui::ApplicationSettings settings(dir.filePath(QStringLiteral("notes.ini")));
+    QVector<atk::ui::BatchNotesClip> clips(3);
+    atk::annotation::SourceAnnotations all;
+    for (int i = 0; i < clips.size(); ++i) {
+        clips[i].id = QUuid::createUuid();
+        clips[i].name = QStringLiteral("Clip %1").arg(i + 1);
+        atk::annotation::FrameAnnotation row;
+        row.frame = i;
+        row.notes = {{quint64(i + 1), QStringLiteral("F6"), QStringLiteral("A"), 123, i != 0}};
+        if (i == 2) {
+            atk::annotation::AnnotationItem text;
+            text.id = 4;
+            text.tool = atk::annotation::AnnotationTool::Text;
+            text.text = QStringLiteral("D");
+            text.points = {{0.1f, 0.2f}};
+            row.items = {text};
+        }
+        clips[i].annotations.setFrame(row);
+        all.setFrame(row);
+    }
+    const QVector<QUuid> ids{clips[0].id, clips[1].id, clips[2].id};
+    atk::ui::ReviewNotesDialog single(all, dir.filePath(QStringLiteral("test.pdf")));
+    auto* count = single.findChild<QLabel*>(QStringLiteral("ReviewNotesSummary"));
+    auto* done = single.findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeResolved"));
+    QVERIFY(count && done);
+    for (bool comments : {true, false}) {
+        for (bool copies : {false, true}) {
+            settings.setReviewNotesText(comments, copies);
+            single.setDefaults(settings);
+            QCOMPARE(single.options().includeNoteText, comments);
+            QCOMPARE(single.options().includeDrawingText, copies);
+            QCOMPARE(done->isEnabled(), comments);
+            done->setChecked(false);
+            QCOMPARE(count->text(), comments ? QStringLiteral("2 frame(s) will be listed.")
+                                             : QStringLiteral("1 frame(s) will be listed."));
+            done->setChecked(true);
+            QCOMPARE(count->text(), comments ? QStringLiteral("3 frame(s) will be listed.")
+                                             : QStringLiteral("1 frame(s) will be listed."));
+        }
+    }
+
+    for (int mode : {0, 1}) {
+        atk::ui::BatchNotesPdfDialog batch(clips, dir.path());
+        batch.setDefaults(settings); // F6 off, D copies on
+        auto* comments = batch.findChild<QCheckBox*>(QStringLiteral("BatchNotesIncludeText"));
+        auto* copies = batch.findChild<QCheckBox*>(QStringLiteral("BatchNotesIncludeDrawingText"));
+        auto* resolved = batch.findChild<QCheckBox*>(QStringLiteral("BatchNotesIncludeResolved"));
+        auto* list = batch.findChild<QListWidget*>(QStringLiteral("BatchNotesClips"));
+        auto* layout = batch.findChild<QComboBox*>(QStringLiteral("BatchNotesLayout"));
+        auto* none = batch.findChild<QPushButton*>(QStringLiteral("BatchNotesSelectNone"));
+        QVERIFY(comments && copies && resolved && list && layout && none);
+        layout->setCurrentIndex(mode);
+        QVERIFY(!comments->isChecked() && copies->isChecked() && copies->isEnabled() && !resolved->isEnabled());
+        QCOMPARE(batch.chosenClips(), QVector<QUuid>{ids[2]});
+        comments->setChecked(true);
+        copies->setChecked(false);
+        QVERIFY(batch.options().includeNoteText && !batch.options().includeDrawingText);
+        QCOMPARE(batch.chosenClips(), ids);
+        resolved->setChecked(false);
+        QCOMPARE(batch.chosenClips(), (QVector<QUuid>{ids[0], ids[2]}));
+        copies->setChecked(true);
+        QCOMPARE(batch.chosenClips(), (QVector<QUuid>{ids[0], ids[2]}));
+        resolved->setChecked(true);
+        QCOMPARE(batch.chosenClips(), ids);
+        list->item(0)->setCheckState(Qt::Unchecked);
+        comments->setChecked(false);
+        comments->setChecked(true);
+        QCOMPARE(batch.chosenClips(), (QVector<QUuid>{ids[1], ids[2]}));
+        comments->setChecked(false);
+        none->click();
+        comments->setChecked(true);
+        QVERIFY(batch.chosenClips().isEmpty());
+    }
 }
 
 void TestAnnotationWorkflow::notesPdfsForPlaylistExportOnePerClip()

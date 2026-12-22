@@ -37,8 +37,8 @@ struct ReviewNotesDocument {
     QString generatedText;  // e.g. "from Oct 10th, 2026, 09:12"
     QString footerLeft;     // e.g. "ATK Player 0.4.0"
     QPageSize pageSize = QPageSize(QPageSize::A4);
-    /// Off: images only. Each row is the picture at full width, captioned
-    /// with its frame and timecode, with no note text.
+    /// Layout flag. Either F6 comments or copies of D text need the text
+    /// column. With both off the captioned picture uses the full width.
     bool includeNoteText = true;
     QVector<ReviewNotesRow> rows;
 };
@@ -74,8 +74,10 @@ struct ReviewNotesOptions {
     QString outputPath;
     QPageSize pageSize = QPageSize(QPageSize::A4);
     bool includeResolved = true;
-    /// Off: an images-only PDF (frames with drawings; no note text).
+    /// F6 comments determine whether comment-only frames are included.
     bool includeNoteText = true;
+    /// Optional caption copies of D text. The drawings always stay in the image.
+    bool includeDrawingText = false;
     bool combineClips = false;
     bool animationFrames = false;
     bool includeSourceTimecode = true;
@@ -106,8 +108,8 @@ public:
     ~ReviewNotesJob() override;
 
     /// Frames that will become rows, in order: frames with drawings or with
-    /// notes that pass the resolved filter. Without note text, only frames
-    /// with drawings: a notes-only frame would have nothing to show.
+    /// F6 comments that pass the resolved filter. Copies of D text never
+    /// affect membership since their frames already have drawings.
     static QVector<qint64> framesToInclude(const annotation::SourceAnnotations& annotations, bool includeResolved,
                                            bool includeNoteText = true);
 

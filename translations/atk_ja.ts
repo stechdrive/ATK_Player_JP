@@ -5641,8 +5641,16 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>テキストメモを含める</translation>
         </message>
         <message>
-            <source>Include comments and selectable copies of drawn text. When off, only frames with drawings are included.</source>
-            <translation>メモと描き込みの文字を、コピーできるテキストとして併記します。オフにすると、描き込みのあるコマだけを書き出します。</translation>
+            <source>Include F6 comments, including frames with comments only.</source>
+            <translation>F6のコメントを掲載します。コメントだけのコマも対象になります。</translation>
+        </message>
+        <message>
+            <source>Also list text from the image in the text column</source>
+            <translation>画像上の文字をテキスト欄にも掲載する</translation>
+        </message>
+        <message>
+            <source>Text drawn with D stays on the image even when this is off.</source>
+            <translation>オフでも、Dで描いた文字は画像の中に残ります。</translation>
         </message>
         <message>
             <source>Include resolved notes</source>

@@ -333,8 +333,11 @@ and A/B comparison work as described in the README.
 
 The **Export** button in the review header holds:
 
-- **Export Notes PDF…** lists reviewed frames in order. Switch **Include text
-  notes** off for captioned pictures with drawings only.
+- **Export Notes PDF…** lists reviewed frames in order. **Include text notes**
+  includes F6 comments and comment-only frames by default. **Also list text
+  from the image in the text column** adds a selectable copy of D text and
+  starts off. Drawings stay in the picture. Turn both off for pictures with
+  frame captions only. Single and playlist exports share these preferences.
 - **Export Notes Video (MP4)…**: the clip with its drawings and notes burned in.
 - **Export Notes PDFs for Playlist…** saves one PDF per checked clip as
   `<clip>_review_notes.pdf`. Choose **One continuous PDF in playlist order**

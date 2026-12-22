@@ -50,7 +50,10 @@ constexpr auto kReviewerName = "review/reviewerName";
 constexpr auto kTracingPaper = "draw/tracingPaper";
 constexpr auto kTracingPaperLevel = "draw/tracingPaperLevel";
 constexpr auto kOpenExportsWhenDone = "export/openWhenDone";
-constexpr auto kReviewNotesIncludeText = "export/notesPdfIncludeText";
+// The legacy notesPdfIncludeText switch covered both and may have been turned
+// off just to suppress duplicate text. Start the split options independently.
+constexpr auto kReviewNotesIncludeText = "export/notesPdfIncludeComments";
+constexpr auto kReviewNotesIncludeDrawingText = "export/notesPdfIncludeDrawingText";
 constexpr auto kReviewNotesAnimationFrames = "export/notesPdfAnimationFrames";
 constexpr auto kReviewNotesSourceTimecode = "export/notesPdfSourceTimecode";
 constexpr auto kGhostEnabled = "draw/ghostEnabled";
@@ -444,6 +447,7 @@ void ApplicationSettings::setOpenExportsWhenDone(bool open)
 }
 
 bool ApplicationSettings::reviewNotesIncludeText() const { return readBool(kReviewNotesIncludeText, true); }
+bool ApplicationSettings::reviewNotesIncludeDrawingText() const { return readBool(kReviewNotesIncludeDrawingText, false); }
 bool ApplicationSettings::reviewNotesAnimationFrames() const { return readBool(kReviewNotesAnimationFrames, false); }
 bool ApplicationSettings::reviewNotesSourceTimecode() const { return readBool(kReviewNotesSourceTimecode, true); }
 
@@ -453,9 +457,10 @@ void ApplicationSettings::setReviewNotesFrameLabels(bool animation, bool sourceT
     m_settings->setValue(QString::fromLatin1(kReviewNotesSourceTimecode), sourceTimecode);
 }
 
-void ApplicationSettings::setReviewNotesIncludeText(bool include)
+void ApplicationSettings::setReviewNotesText(bool comments, bool drawingText)
 {
-    m_settings->setValue(QString::fromLatin1(kReviewNotesIncludeText), include);
+    m_settings->setValue(QString::fromLatin1(kReviewNotesIncludeText), comments);
+    m_settings->setValue(QString::fromLatin1(kReviewNotesIncludeDrawingText), drawingText);
 }
 
 void ApplicationSettings::setTracingPaper(int percent)

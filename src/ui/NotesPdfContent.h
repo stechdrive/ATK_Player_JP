@@ -28,6 +28,7 @@ signals:
 
 private:
     QCheckBox* m_text;
+    QCheckBox* m_drawingText;
     QCheckBox* m_resolved;
     QComboBox* m_frames;
     QCheckBox* m_sourceTc;

@@ -116,9 +116,13 @@ OS-specific code. `ROADMAP.md` still lists "Drawn annotations over frames" under
   the Notes panel's **Export PDF…** / **Export Video…** buttons.
 - **Dialog (`ReviewNotesDialog`):** destination (default `<clip>_review_notes.pdf` beside
   the project or clip), paper A4 or US Letter (Letter for US/Canada/Mexico locales),
-  include resolved notes, and a live count of frames to be listed.
-- **Rows:** every frame with drawings, or with notes that pass the resolved filter, in
-  frame order, over the whole clip (not the review range) of the annotated source.
+  independent F6 comments (default on) and copies of D text (default off),
+  a resolved filter for F6 and a live count of frames to be listed. Both
+  dialogs share these text settings and ignore the former combined switch.
+- **Rows:** every frame with drawings, plus frames with eligible F6 comments
+  when enabled, in frame order over the whole clip. D text stays on the image
+  regardless of the text column. Temporarily filtering out a clip preserves
+  its previous check state in the playlist export dialog.
 - **Playlist export** offers individual PDFs or one continuous document in
   playlist order. The combined layout labels each row with the clip's name
   and playlist position. The same source frame number on different clips

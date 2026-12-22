@@ -104,8 +104,9 @@ public:
     int tracingPaperLevel() const;
     /// Open a finished PDF or video export in the system viewer (default on).
     bool openExportsWhenDone() const;
-    /// Notes PDF: include the note text (off = images only).
+    /// Independent F6 comments and optional copies of D text.
     bool reviewNotesIncludeText() const;
+    bool reviewNotesIncludeDrawingText() const;
     bool reviewNotesAnimationFrames() const;
     bool reviewNotesSourceTimecode() const;
     /// Ghosting (onion skin) of nearby frames' drawings.
@@ -143,7 +144,7 @@ public:
     void setTracingPaper(int percent);
     void setTracingPaperLevel(int percent);
     void setOpenExportsWhenDone(bool open);
-    void setReviewNotesIncludeText(bool include);
+    void setReviewNotesText(bool comments, bool drawingText);
     void setReviewNotesFrameLabels(bool animation, bool sourceTimecode);
     void setGhostSettings(const annotation::GhostSettings& settings);
     void setHoldDrawings(annotation::HoldMode mode);

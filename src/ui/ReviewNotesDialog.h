@@ -15,9 +15,8 @@ namespace atk::ui {
 class ApplicationSettings;
 class NotesPdfContent;
 
-/// Options for "Export Notes PDF": where to save, paper size, whether the note
-/// text is included at all (off gives an images-only PDF) and, if so, whether
-/// resolved notes are. Shows how many frames will be listed.
+/// Destination, paper size and shared review content options. Counts drawings
+/// and eligible F6 comments independently of the optional copies of D text.
 class ReviewNotesDialog final : public QDialog {
     Q_OBJECT
 
@@ -29,7 +28,6 @@ public:
     QString destination() const;
     void setOpenWhenDone(bool open);
     bool openWhenDone() const;
-    /// Off: an images-only PDF, no note text.
     void setDefaults(const ApplicationSettings& settings);
     void setIncludeNoteText(bool include);
     bool includeNoteText() const;

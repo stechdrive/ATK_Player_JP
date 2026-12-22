@@ -18,7 +18,7 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* card, QWidget* parent, const QStri
     auto* notes = new QHBoxLayout;
     m_text = new QCheckBox(tr("Include text notes"), parent);
     m_text->setObjectName(prefix + QStringLiteral("IncludeText"));
-    m_text->setToolTip(tr("Include comments and selectable copies of drawn text. When off, only frames with drawings are included."));
+    m_text->setToolTip(tr("Include F6 comments, including frames with comments only."));
     m_text->setChecked(true);
     m_resolved = new QCheckBox(tr("Include resolved notes"), parent);
     m_resolved->setObjectName(prefix + QStringLiteral("IncludeResolved"));
@@ -28,6 +28,10 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* card, QWidget* parent, const QStri
     notes->addWidget(m_resolved);
     notes->addStretch();
     card->addLayout(notes);
+    m_drawingText = new QCheckBox(tr("Also list text from the image in the text column"), parent);
+    m_drawingText->setObjectName(prefix + QStringLiteral("IncludeDrawingText"));
+    m_drawingText->setToolTip(tr("Text drawn with D stays on the image even when this is off."));
+    card->addWidget(m_drawingText);
 
     m_frames = new QComboBox(parent);
     m_frames->setObjectName(prefix + QStringLiteral("FrameLabels"));
@@ -70,6 +74,7 @@ void NotesPdfContent::setDefaults(const ApplicationSettings& settings)
     m_sourceTc->setChecked(settings.reviewNotesSourceTimecode());
     m_counter->setChecked(settings.footageOverlay().visible);
     setIncludeNoteText(settings.reviewNotesIncludeText());
+    m_drawingText->setChecked(settings.reviewNotesIncludeDrawingText());
 }
 
 void NotesPdfContent::setIncludeNoteText(bool include) { m_text->setChecked(include); }
@@ -79,6 +84,7 @@ bool NotesPdfContent::includeResolved() const { return m_resolved->isChecked(); 
 void NotesPdfContent::applyTo(exporter::ReviewNotesOptions& options) const
 {
     options.includeNoteText = includeNoteText();
+    options.includeDrawingText = m_drawingText->isChecked();
     options.includeResolved = includeResolved();
     options.tracingPaperPercent = m_tracingPaper->currentData().toInt();
     options.animationFrames = m_frames->currentIndex() == 1;

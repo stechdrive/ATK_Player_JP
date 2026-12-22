@@ -343,17 +343,20 @@ void TestReviewNotesPdf::drawnTextIsListedWithoutDuplicatingPictures()
     frame.items = {text};
     spec.annotations.setFrame(frame);
     QTemporaryDir dir;
-    for (bool withText : {true, false}) {
+    for (int mask = 0; mask < 4; ++mask) {
         exporter::ReviewNotesOptions options;
+        QVERIFY(options.includeNoteText);
+        QVERIFY(!options.includeDrawingText);
         options.outputPath = dir.filePath(QStringLiteral("drawing.pdf"));
-        options.includeNoteText = withText;
+        options.includeNoteText = (mask & 1) != 0;
+        options.includeDrawingText = (mask & 2) != 0;
         exporter::ReviewNotesJob job(spec, {}, options);
         QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
         QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
         job.start();
         QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !failed.isEmpty(), 30000);
         QVERIFY2(failed.isEmpty(), failed.isEmpty() ? "" : qPrintable(failed.first().first().toString()));
-        QCOMPARE(completed.first().at(1).toInt() > 1, withText);
+        QCOMPARE(completed.first().at(1).toInt() > 1, options.includeDrawingText);
         QFile pdf(options.outputPath);
         QVERIFY(pdf.open(QIODevice::ReadOnly));
         QCOMPARE(pdf.readAll().count("/Subtype /Image"), 1);
