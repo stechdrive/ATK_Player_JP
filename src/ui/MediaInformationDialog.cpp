@@ -116,6 +116,7 @@ MediaInformationDialog::MediaInformationDialog(QWidget* parent)
     addField(QStringLiteral("FrameRate"), tr("Frame Rate:"));
     addField(QStringLiteral("PixelFormat"), tr("Pixel Format:"));
     addField(QStringLiteral("Decoder"), tr("Decoder:"));
+    addField(QStringLiteral("VideoColor"), tr("Colour conversion:"));
 
     addSection(tr("AUDIO"));
     addField(QStringLiteral("AudioCodec"), tr("Codec:"));
@@ -201,6 +202,8 @@ void MediaInformationDialog::setMediaInformation(const media::MediaMetadata& met
     setValue(QStringLiteral("FrameRate"), frameRateText(metadata.frameRate));
     setValue(QStringLiteral("PixelFormat"), metadata.pixelFormatName);
     setValue(QStringLiteral("Decoder"), kUnavailable);
+    m_color = {};
+    setValue(QStringLiteral("VideoColor"), kUnavailable);
     setValue(QStringLiteral("AudioCodec"), metadata.hasAudio
         ? codecText(metadata.audioCodecName, metadata.audioCodecLongName) : tr("None"));
     setValue(QStringLiteral("Channels"), metadata.hasAudio ? channelsText(metadata) : kUnavailable);
@@ -209,15 +212,36 @@ void MediaInformationDialog::setMediaInformation(const media::MediaMetadata& met
     adjustSize();
 }
 
-void MediaInformationDialog::setDecoder(const QString& hardware)
+QString MediaInformationDialog::videoColorText(media::VideoColor color)
+{
+    QString matrix;
+    switch (color.matrix) {
+    case media::VideoMatrix::Bt709: matrix = QStringLiteral("BT.709"); break;
+    case media::VideoMatrix::Bt601: matrix = QStringLiteral("BT.601"); break;
+    case media::VideoMatrix::Bt2020: matrix = QStringLiteral("BT.2020"); break;
+    case media::VideoMatrix::Fcc: matrix = QStringLiteral("FCC"); break;
+    case media::VideoMatrix::Smpte240M: matrix = QStringLiteral("SMPTE 240M"); break;
+    case media::VideoMatrix::None: return kUnavailable;
+    }
+    if (color.inferred) matrix = tr("%1 estimated").arg(matrix);
+    return matrix + QStringLiteral(" / ") + (color.fullRange ? tr("Full range") : tr("Limited range"));
+}
+
+void MediaInformationDialog::setDecoder(const QString& hardware, media::VideoColor color)
 {
     const QString label = hardware.isEmpty() ? QStringLiteral("CPU") : hardware.toUpper();
     if (m_values.value(QStringLiteral("Decoder"))->text() != label)
         setValue(QStringLiteral("Decoder"), label);
+    if (m_color != color) {
+        m_color = color;
+        setValue(QStringLiteral("VideoColor"), videoColorText(color));
+        adjustSize();
+    }
 }
 
 void MediaInformationDialog::clearMediaInformation()
 {
+    m_color = {};
     m_mediaName->setText(tr("No Media"));
     for (QLabel* value : std::as_const(m_values)) value->setText(kUnavailable);
     adjustSize();
@@ -228,11 +252,12 @@ QString MediaInformationDialog::copyText() const
     const auto value = [this](const char* key) { return m_values.value(QString::fromLatin1(key))->text(); };
     return tr("ATK Player JP Media Information\n\n"
               "Source: %1\nType: %2\nDuration: %3\nNormal Size: %4\nCurrent Size: %5\n\n"
-              "Video\nCodec: %6\nFrames: %7\nFrame Rate: %8\nPixel Format: %9\nDecoder: %13\n\n"
+              "Video\nCodec: %6\nFrames: %7\nFrame Rate: %8\nPixel Format: %9\nDecoder: %13\nColour conversion: %14\n\n"
               "Audio\nCodec: %10\nChannels: %11\nSample Rate: %12")
         .arg(value("Source"), value("Type"), value("Duration"), value("NormalSize"),
              value("CurrentSize"), value("VideoCodec"), value("Frames"), value("FrameRate"),
-             value("PixelFormat"), value("AudioCodec"), value("Channels"), value("SampleRate"), value("Decoder"));
+             value("PixelFormat"), value("AudioCodec"), value("Channels"), value("SampleRate"), value("Decoder"),
+             value("VideoColor"));
 }
 
 void MediaInformationDialog::copyInformation() const

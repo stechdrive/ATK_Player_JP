@@ -76,7 +76,10 @@ public:
     /// `error` receives a user-presentable message. `still` describes the hold
     /// when the path is a still image and is ignored otherwise.
     bool open(const QString& filePath, QString* error,
-              const ImageSourceOptions& still = {});
+              const ImageSourceOptions& still = {}, VideoColorMode colorMode = VideoColorMode::Auto);
+
+    /// Call on the decoder thread before requesting the current picture again.
+    void setVideoColorMode(VideoColorMode mode);
 
     /// Releases every FFmpeg resource. Safe to call when already closed.
     void close();
@@ -215,6 +218,7 @@ private:
     // --- FFmpeg objects, all RAII-owned -----------------------------------
     ffmpeg::FormatContextPtr m_format;
     bool m_preferHardware = false;
+    VideoColorMode m_videoColorMode = VideoColorMode::Auto;
     ffmpeg::CodecContextPtr m_videoCodec;
     ffmpeg::CodecContextPtr m_audioCodec;
     ffmpeg::SwsContextPtr m_scaler;

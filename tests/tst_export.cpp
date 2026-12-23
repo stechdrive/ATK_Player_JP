@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 #include <vector>
 extern "C" {
 #include <libavformat/avformat.h>
@@ -71,6 +72,7 @@ struct OutputStats {
     AVRational audioTimeBase{};
     qint64 audioDuration = -1;
     std::vector<qint64> pts;
+    media::VideoColor videoColor;
     QImage firstImage, lastImage;
 };
 
@@ -107,7 +109,10 @@ OutputStats inspectOutput(const QString& path, QString* error)
     if (!decoder.open(path, error)) return {};
     media::VideoFrame frame;
     while (decoder.nextVideoFrame(frame, error) == media::DecodeStatus::Ok) {
-        if (out.decodedFrames == 0) out.firstImage = frame.image;
+        if (out.decodedFrames == 0) {
+            out.firstImage = frame.image;
+            out.videoColor = frame.videoColor;
+        }
         out.lastImage = frame.image; out.pts.push_back(frame.ptsTicks); ++out.decodedFrames;
     }
     return out;
@@ -150,6 +155,7 @@ private slots:
     void exactCfrRanges_data(); void exactCfrRanges();
     void humanRangePreservesFirstAndLastImages();
     void fullLegacyClipHas48Frames();
+    void reviewVideoPreservesRgbColours();
     void fractionalRatePreservesExactCadence();
     void comparisonModesKeepSourceAFrameCount_data(); void comparisonModesKeepSourceAFrameCount();
     void offsetsDoNotChangeSourceAFrameCount();
@@ -294,6 +300,36 @@ void TestExport::fullLegacyClipHas48Frames()
     QVERIFY2(runExport(spec, &error), qPrintable(error));
     const OutputStats stats = inspectOutput(output, &error); QVERIFY2(error.isEmpty(), qPrintable(error));
     verifyTiming(stats, 48, 24, 1);
+    QCOMPARE(stats.videoColor.matrix, media::VideoMatrix::Bt709);
+    QVERIFY(!stats.videoColor.inferred && !stats.videoColor.fullRange);
+}
+
+void TestExport::reviewVideoPreservesRgbColours()
+{
+    if (!exporter::FFmpegExporter::isSupported()) QSKIP("No permitted H.264 encoder available");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString input = directory.filePath(QStringLiteral("patches.png"));
+    QImage patches(960, 540, QImage::Format_RGB32);
+    const QColor green(38, 202, 91), blue(61, 113, 222);
+    patches.fill(green);
+    for (int y = 270; y < patches.height(); ++y)
+        std::fill_n(reinterpret_cast<QRgb*>(patches.scanLine(y)), patches.width(), blue.rgb());
+    QVERIFY(patches.save(input));
+    auto spec = specFor(input, directory.filePath(QStringLiteral("review.mp4")), 0, 0);
+    QString error;
+    QVERIFY2(runExport(spec, &error), qPrintable(error));
+    const OutputStats stats = inspectOutput(spec.outputPath, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QCOMPARE(stats.firstImage.size(), patches.size());
+    QCOMPARE(stats.videoColor.matrix, media::VideoMatrix::Bt709);
+    QVERIFY(!stats.videoColor.inferred && !stats.videoColor.fullRange);
+    for (int y : {120, 420}) {
+        const auto actual = stats.firstImage.pixelColor(480, y);
+        const auto expected = patches.pixelColor(480, y);
+        QVERIFY2(qAbs(actual.red() - expected.red()) <= 5 && qAbs(actual.green() - expected.green()) <= 5
+                 && qAbs(actual.blue() - expected.blue()) <= 5, qPrintable(actual.name()));
+    }
 }
 
 void TestExport::fractionalRatePreservesExactCadence()
@@ -369,6 +405,14 @@ void TestExport::singleFramePngUsesExactFrameAndContentDimensions()
     media::MediaDecoder decoder; QVERIFY(decoder.open(exportFixture(), &error));
     media::VideoFrame expected; QVERIFY(decoder.frameAtIndex(50, expected, &error));
     QCOMPARE(png, expected.image);
+
+    spec.sourceA.videoColorMode = media::VideoColorMode::Bt601;
+    spec.outputPath = directory.filePath(QStringLiteral("alternate.png"));
+    QVERIFY2(runExport(spec, &error), qPrintable(error));
+    decoder.setVideoColorMode(spec.sourceA.videoColorMode);
+    QVERIFY(decoder.frameAtIndex(50, expected, &error));
+    QVERIFY(png != expected.image);
+    QCOMPARE(QImage(spec.outputPath), expected.image);
 }
 
 void TestExport::annotatedFrameSupportsAdjustableJpeg()

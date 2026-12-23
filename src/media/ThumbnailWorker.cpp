@@ -25,18 +25,20 @@ int64_t ThumbnailWorker::representativeFrame(int64_t frameCount)
     return std::clamp<int64_t>(frameCount / 10, 0, std::min<int64_t>(frameCount - 1, 240));
 }
 
-QString ThumbnailWorker::cacheFilePath(const QString& cacheDirectory, const QString& path, const QSize& maxSize)
+QString ThumbnailWorker::cacheFilePath(const QString& cacheDirectory, const QString& path, const QSize& maxSize,
+                                       VideoColorMode colorMode)
 {
     if (cacheDirectory.isEmpty()) return {};
     const QFileInfo info(path);
     if (!info.isFile()) return {};
-    const QByteArray key = QStringLiteral("%1|%2|%3|%4x%5|v%6")
+    const QByteArray key = QStringLiteral("%1|%2|%3|%4x%5|v%6|matrix%7")
                                .arg(info.absoluteFilePath())
                                .arg(info.size())
                                .arg(info.lastModified().toMSecsSinceEpoch())
                                .arg(maxSize.width())
                                .arg(maxSize.height())
                                .arg(kCacheVersion)
+                               .arg(static_cast<int>(colorMode))
                                .toUtf8();
     const QString name = QString::fromLatin1(QCryptographicHash::hash(key, QCryptographicHash::Sha1).toHex());
     return QDir(cacheDirectory).filePath(name + QStringLiteral(".png"));
@@ -44,10 +46,10 @@ QString ThumbnailWorker::cacheFilePath(const QString& cacheDirectory, const QStr
 
 void ThumbnailWorker::render(const QUuid& sourceId, const QString& path, quint64 token,
                              const ImageSourceOptions& still, const QSize& maxSize,
-                             const QString& cacheDirectory)
+                             const QString& cacheDirectory, VideoColorMode colorMode)
 {
     // A sequence pattern isn't a file and cannot be a cache key.
-    const QString cached = still.isSequence() ? QString() : cacheFilePath(cacheDirectory, path, maxSize);
+    const QString cached = still.isSequence() ? QString() : cacheFilePath(cacheDirectory, path, maxSize, colorMode);
     if (!cached.isEmpty()) {
         QImage image(cached);
         if (!image.isNull()) {
@@ -62,7 +64,7 @@ void ThumbnailWorker::render(const QUuid& sourceId, const QString& path, quint64
     }
     MediaDecoder decoder;
     QString error;
-    if (!decoder.open(path, &error, still)) {
+    if (!decoder.open(path, &error, still, colorMode)) {
         emit thumbnailReady(sourceId, token, {}, error, false);
         return;
     }

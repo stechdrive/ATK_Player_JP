@@ -50,6 +50,7 @@ void ComparisonCompositeWidget::invalidateComposite()
     // Keep the transform available for zoom and hit testing immediately.
     // Compose once at paint time, after the A and B updates have coalesced.
     m_composite = {};
+    m_picturePainter = {};
     syncTransform(m_transform.sourceSize().isEmpty());
     update();
 }
@@ -75,15 +76,8 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
         m_composite = compositeImages(m_frameA.image, m_frameB.image, m_mode, amount);
         if (m_composite.isNull()) return;
     }
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, m_transform.zoomRatio() <= 1.0);
     const QRectF image = m_transform.imageRect();
-    if (m_flipHorizontal) {
-        painter.save();
-        painter.translate(image.left() + image.right(), 0.0);
-        painter.scale(-1.0, 1.0);
-    }
-    painter.drawImage(image, m_composite);
-    if (m_flipHorizontal) painter.restore();
+    m_picturePainter.draw(painter, image, m_composite, m_transform.zoomRatio(), m_flipHorizontal);
     if (m_mode == playback::CompareLayout::Wipe) {
         // The split sits at the same composite column the compositor used,
         // which is mirrored on screen when the picture is.

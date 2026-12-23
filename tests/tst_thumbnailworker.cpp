@@ -62,6 +62,15 @@ void TestThumbnailWorker::rendersScaledAndCachesOnDisk()
 
     // A different size is a different picture.
     QVERIFY(ThumbnailWorker::cacheFilePath(cache.path(), path, QSize(160, 90)) != cached);
+
+    const auto mode = atk::media::VideoColorMode::Bt601;
+    const QString alternate = ThumbnailWorker::cacheFilePath(cache.path(), path, QSize(320, 180), mode);
+    QVERIFY(alternate != cached);
+    worker.render(id, path, 9, {}, QSize(320, 180), cache.path(), mode);
+    QCOMPARE(ready.count(), 3);
+    QVERIFY(!ready.at(2).at(4).toBool());
+    QVERIFY(QFileInfo::exists(alternate));
+    QVERIFY(ready.at(2).at(2).value<QImage>() != image);
 }
 
 void TestThumbnailWorker::changedFileGetsAFreshThumbnail()

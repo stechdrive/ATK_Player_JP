@@ -36,6 +36,7 @@ DecoderWorker::DecoderWorker(std::shared_ptr<audio::AudioRingBuffer> audioBuffer
     // openMedia() receives the hold through queued connections from both the
     // playback controller and the comparison lane.
     qRegisterMetaType<ImageSourceOptions>("atk::media::ImageSourceOptions");
+    qRegisterMetaType<VideoColorMode>("atk::media::VideoColorMode");
 }
 
 DecoderWorker::~DecoderWorker()
@@ -74,7 +75,8 @@ void DecoderWorker::shutdown()
 // ---------------------------------------------------------------------------
 
 void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
-                              const ImageSourceOptions& still, bool preferHardware)
+                              const ImageSourceOptions& still, bool preferHardware,
+                              VideoColorMode colorMode)
 {
     if (m_shuttingDown) {
         return;
@@ -99,7 +101,7 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
 
     QString error;
     m_decoder->setHardwareDecodingEnabled(preferHardware);
-    if (!m_decoder->open(filePath, &error, still)) {
+    if (!m_decoder->open(filePath, &error, still, colorMode)) {
         m_decoder->close();
         emit mediaOpenFailed(error, sourceGeneration);
         return;
@@ -139,6 +141,11 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
 
     // Show something immediately rather than waiting for the user to press play.
     requestFrame(0, m_generations->currentRequest());
+}
+
+void DecoderWorker::setVideoColorMode(VideoColorMode mode)
+{
+    if (!m_shuttingDown) m_decoder->setVideoColorMode(mode);
 }
 
 void DecoderWorker::closeMedia()

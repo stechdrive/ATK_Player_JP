@@ -20,6 +20,7 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QLabel>
+#include <QMenu>
 #include <QJsonObject>
 #include <QMimeData>
 #include <QUrl>
@@ -103,6 +104,7 @@ private slots:
     void footageMarkerUsesClickedPaneWithoutMovingWipe();
     void unequalRateLaneTracksAuthoritativeSeek();
     void identicalSourceExactSeeksAndDifferenceAreFrameAccurate();
+    void videoColorOverrideOnlyAffectsSelectedPane();
     void comparisonEndDoesNotAdvancePlaylist();
     void compareAudioModesAreTransientAndMapped();
     void externalAudioValidationAndSilentMode();
@@ -417,6 +419,48 @@ void TestComparison::unequalRateLaneTracksAuthoritativeSeek()
     QTRY_VERIFY_WITH_TIMEOUT(window.compareVideoLane()->presentedPtsUs() >= 950'000, 5000);
     QVERIFY(window.compareVideoLane()->presentedPtsUs() <= 1'050'000);
     QVERIFY(window.compareVideoLane()->cacheBytes() <= window.compareVideoLane()->cacheBudgetBytes());
+}
+
+void TestComparison::videoColorOverrideOnlyAffectsSelectedPane()
+{
+    using atk::media::VideoMatrix;
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(window.openProjectFile(writeIdenticalProject(directory)));
+    auto* player = window.playbackController();
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    const bool modified = window.project()->isModified();
+    command(window, "view.toggleComparison")->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(window.compareVideoLane() && window.compareVideoLane()->isReady(), 10000);
+    auto* lane = window.compareVideoLane();
+    player->seekFrame(8);
+    QTRY_COMPARE_WITH_TIMEOUT(lane->presentedFrameIndex(), 8, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().frameIndex, 8, 5000);
+    const QImage original = player->currentVideoFrame().image;
+    QCOMPARE(lane->presentedFrame().image, original);
+    QTest::mouseClick(window.viewerB(), Qt::LeftButton);
+    QCOMPARE(window.compareSession()->activePane(), ComparePane::B);
+    auto* menu = window.findChild<QMenu*>(QStringLiteral("VideoColorMenu"));
+    QVERIFY(menu);
+    auto* viewMenu = qobject_cast<QMenu*>(menu->parent());
+    QVERIFY(viewMenu);
+    viewMenu->aboutToShow();
+    QVERIFY(menu->isEnabled() && menu->title().contains(QStringLiteral("(B)")));
+    command(window, "VideoColor601")->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(lane->presentedFrame().videoColor.matrix, VideoMatrix::Bt601, 5000);
+    QCOMPARE(lane->presentedFrameIndex(), 8);
+    QVERIFY(lane->presentedFrame().image != original);
+    QCOMPARE(player->currentVideoFrame().image, original);
+    QCOMPARE(player->currentVideoFrame().videoColor.matrix, VideoMatrix::Bt709);
+    player->seekFrame(7);
+    QTRY_COMPARE_WITH_TIMEOUT(lane->presentedFrameIndex(), 7, 5000);
+    QCOMPARE(lane->presentedFrame().videoColor.matrix, VideoMatrix::Bt601);
+    command(window, "VideoColorAuto")->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(lane->presentedFrame().videoColor.matrix, VideoMatrix::Bt709, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().frameIndex, 7, 5000);
+    QCOMPARE(lane->presentedFrame().image, player->currentVideoFrame().image);
+    QCOMPARE(window.project()->isModified(), modified);
 }
 
 void TestComparison::identicalSourceExactSeeksAndDifferenceAreFrameAccurate()

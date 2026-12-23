@@ -724,6 +724,7 @@ void MainWindow::buildMenus()
             }
             first = false;
         }
+        if (category == commands::CommandCategory::View) buildVideoColorMenu(menu);
     }
 
     // Reflect state that the window owns rather than the action.
@@ -918,7 +919,7 @@ void MainWindow::connectSignals()
             this, [this](const media::VideoFrame& frame) {
                 m_viewer->setFrame(frame);
                 if (m_mediaInformationDialog)
-                    m_mediaInformationDialog->setDecoder(frame.hardwareDecoder);
+                    m_mediaInformationDialog->setDecoder(frame.hardwareDecoder, frame.videoColor);
                 if (frame.frameIndex != m_displayedFrameIndex
                     || frame.image.height() != m_displayedImageHeight) {
                     ++m_imagePasteContext;
@@ -1771,6 +1772,63 @@ void MainWindow::activateBookmark(quint64 id)
     }
 }
 
+void MainWindow::buildVideoColorMenu(QMenu* viewMenu)
+{
+    using media::VideoColorMode;
+    auto* menu = viewMenu->addMenu(tr("Video colour conversion"));
+    menu->setObjectName(QStringLiteral("VideoColorMenu"));
+    auto* group = new QActionGroup(menu);
+    const auto add = [this, menu, group](const QString& text, const QString& id, VideoColorMode mode) {
+        auto* action = menu->addAction(text);
+        action->setObjectName(id);
+        action->setCheckable(true);
+        action->setData(QVariant::fromValue(mode));
+        action->setStatusTip(tr("Applies to this clip until the playlist is closed. Does not change the media file."));
+        group->addAction(action);
+        return action;
+    };
+    auto* automatic = add(tr("Automatic"), QStringLiteral("VideoColorAuto"), VideoColorMode::Auto);
+    add(QStringLiteral("BT.709"), QStringLiteral("VideoColor709"), VideoColorMode::Bt709);
+    add(QStringLiteral("BT.601"), QStringLiteral("VideoColor601"), VideoColorMode::Bt601);
+
+    const auto clipIndex = [this] {
+        if (!m_reviewOfflineId.isNull()) return -1;
+        if (m_compareLane && activeViewer() == m_viewerB)
+            return m_compareLane->isReady() ? m_project->indexForId(m_compareLane->sourceId()) : -1;
+        return m_playback->hasMedia() ? m_project->activeIndex() : -1;
+    };
+    connect(viewMenu, &QMenu::aboutToShow, menu, [this, menu, group, automatic, clipIndex] {
+        const int index = clipIndex();
+        const bool paneB = m_compareLane && activeViewer() == m_viewerB;
+        const auto& frame = paneB ? m_compareLane->presentedFrame() : m_playback->currentVideoFrame();
+        const auto source = index >= 0 ? m_project->entries().at(index).source : nullptr;
+        menu->setTitle(isComparisonActive()
+            ? tr("Video colour conversion (%1)").arg(paneB ? QStringLiteral("B") : QStringLiteral("A"))
+            : tr("Video colour conversion"));
+        menu->setEnabled(source && frame.isValid() && frame.videoColor.matrix != media::VideoMatrix::None);
+        if (!menu->isEnabled()) return;
+        menu->setProperty("sourceId", m_project->entries().at(index).id);
+        const auto mode = source->videoColorMode();
+        automatic->setText(mode == VideoColorMode::Auto
+            ? tr("Automatic (%1)").arg(MediaInformationDialog::videoColorText(frame.videoColor))
+            : tr("Automatic"));
+        for (auto* action : group->actions()) action->setChecked(action->data().value<VideoColorMode>() == mode);
+    });
+    connect(group, &QActionGroup::triggered, menu, [this, menu, clipIndex](QAction* action) {
+        const int index = clipIndex();
+        if (index < 0) return;
+        const auto& entry = m_project->entries().at(index);
+        // Playback can advance to another clip while the menu is open.
+        if (entry.id != menu->property("sourceId").toUuid() || !entry.source) return;
+        const auto mode = action->data().value<VideoColorMode>();
+        if (entry.source->videoColorMode() == mode) return;
+        entry.source->setVideoColorMode(mode);
+        requestThumbnail(entry.id);
+        if (m_compareLane && activeViewer() == m_viewerB) m_compareLane->setVideoColorMode(mode);
+        else m_playback->setVideoColorMode(mode);
+    });
+}
+
 void MainWindow::openPreferences()
 {
     PreferencesDialog dialog(*m_settings, *m_commands, this);
@@ -1804,7 +1862,7 @@ void MainWindow::refreshMediaInformation()
         m_mediaInformationDialog->setMediaInformation(
             m_playback->metadata(), m_timeline->frameCount());
         const auto& frame = m_playback->currentVideoFrame();
-        if (frame.isValid()) m_mediaInformationDialog->setDecoder(frame.hardwareDecoder);
+        if (frame.isValid()) m_mediaInformationDialog->setDecoder(frame.hardwareDecoder, frame.videoColor);
     } else {
         m_mediaInformationDialog->clearMediaInformation();
     }
@@ -2878,9 +2936,10 @@ void MainWindow::requestThumbnail(const QUuid& sourceId)
     const QString cacheDirectory = thumbnailCacheDirectory();
     const QString path = source->filePath();
     const media::ImageSourceOptions still = source->imageOptions();
+    const auto colorMode = source->videoColorMode();
     const quint64 token = m_nextThumbnailToken++;
-    QMetaObject::invokeMethod(m_thumbnailWorker, [worker = m_thumbnailWorker, sourceId, path, token, still, cacheDirectory] {
-        worker->render(sourceId, path, token, still, QSize(320, 180), cacheDirectory);
+    QMetaObject::invokeMethod(m_thumbnailWorker, [worker = m_thumbnailWorker, sourceId, path, token, still, cacheDirectory, colorMode] {
+        worker->render(sourceId, path, token, still, QSize(320, 180), cacheDirectory, colorMode);
     }, Qt::QueuedConnection);
 }
 
@@ -3030,7 +3089,7 @@ void MainWindow::activatePlaylistIndex(int index, bool continuePlayback)
     m_project->setActiveIndex(index);
     m_playAfterSourceOpen = continuePlayback;
     m_restoringSourceState = true;
-    m_playback->openMedia(source->filePath(), source->imageOptions());
+    m_playback->openMedia(source->filePath(), source->imageOptions(), source->videoColorMode());
 }
 
 void MainWindow::removeSelectedClips()
@@ -3361,7 +3420,10 @@ exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath) const
         result.id = entry.id;
         result.path = entry.source ? entry.source->filePath() : entry.storedPath;
         result.metadata = entry.source ? entry.source->metadata() : media::MediaMetadata{};
-        if (entry.source) result.still = entry.source->imageOptions();
+        if (entry.source) {
+            result.still = entry.source->imageOptions();
+            result.videoColorMode = entry.source->videoColorMode();
+        }
         result.rangeStartFrame = start;
         result.rangeEndFrame = end;
         return result;
@@ -3775,7 +3837,10 @@ exporter::ExportSpec MainWindow::notesPdfSpec(const project::SourceEntry& entry)
     spec.sourceA.id = entry.id;
     spec.sourceA.path = entry.source ? entry.source->filePath() : entry.storedPath;
     spec.sourceA.metadata = entry.source ? entry.source->metadata() : media::MediaMetadata{};
-    if (entry.source) spec.sourceA.still = entry.source->imageOptions();
+    if (entry.source) {
+        spec.sourceA.still = entry.source->imageOptions();
+        spec.sourceA.videoColorMode = entry.source->videoColorMode();
+    }
     spec.sourceA.rangeStartFrame = 0;
     spec.sourceA.rangeEndFrame = std::max<qint64>(0, spec.sourceA.metadata.effectiveFrameCount() - 1);
     spec.annotations = entry.id == m_annotationSourceId ? m_annotations->annotations() : entry.annotations;

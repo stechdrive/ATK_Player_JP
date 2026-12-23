@@ -132,6 +132,7 @@ void ViewerWidget::clear()
     commitTextEdit();
     setSelectionId(0);
     m_frame = media::VideoFrame{};
+    m_picturePainter = {};
     m_state = State::Empty;
     cancelStroke();
     update();
@@ -143,6 +144,7 @@ void ViewerWidget::setLoading()
     // Dropping the frame here is what stops a failed open from leaving the
     // previous clip's picture on screen under a new file's name.
     m_frame = media::VideoFrame{};
+    m_picturePainter = {};
     m_errorMessage.clear();
     m_state = State::Loading;
     update();
@@ -152,6 +154,7 @@ void ViewerWidget::setError(const QString& message)
 {
     m_pan.suppressClick();
     m_frame = media::VideoFrame{};
+    m_picturePainter = {};
     m_errorMessage = message;
     m_state = State::Error;
     update();
@@ -311,29 +314,26 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
     // area being repainted (a few pixels around the pen while drawing).
     painter.setClipRegion(event->region());
     const QColor background = m_videoOnlyPresentation ? QColor(Qt::black) : theme::viewerBackground();
-    painter.fillRect(event->rect(), background);
+    const QRectF target = m_transform.imageRect();
+    if (m_state == State::Loaded && m_frame.isValid() && !m_frame.image.hasAlphaChannel()
+        && m_transform.zoomRatio() < 1.0 && target.width() > 2 && target.height() > 2) {
+        // Avoid clearing several megapixels that the opaque picture will
+        // overwrite. Leave a margin for rounding on fractional-DPI displays.
+        const QRect interior = target.toAlignedRect().adjusted(1, 1, -1, -1);
+        for (const QRect& exposed : event->region().subtracted(interior))
+            painter.fillRect(exposed, background);
+    } else {
+        painter.fillRect(event->rect(), background);
+    }
 
     m_footageBounds = {};
     switch (m_state) {
     case State::Loaded: {
         if (!m_frame.isValid()) break;
-        const QRectF target = m_transform.imageRect();
         if (m_annotateMode || m_tracingPaperPercent > 0) {
             paintCachedPicture(painter, target, background);
         } else {
-            // Smooth minification keeps fitted playback clean; above 100%,
-            // nearest-like sampling exposes source pixels for frame inspection.
-            painter.setRenderHint(QPainter::SmoothPixmapTransform,
-                                  m_transform.zoomRatio() <= 1.0);
-            if (m_flipHorizontal) {
-                // Mirror about the picture's own centre line, so the image
-                // occupies exactly the rect zoom and pan computed.
-                painter.save();
-                painter.translate(target.left() + target.right(), 0.0);
-                painter.scale(-1.0, 1.0);
-            }
-            painter.drawImage(target, m_frame.image);
-            if (m_flipHorizontal) painter.restore();
+            m_picturePainter.draw(painter, target, m_frame.image, m_transform.zoomRatio(), m_flipHorizontal);
         }
         // Keep the unmirrored counter above tracing paper, outside both
         // caches. Ink, reference images and editing controls go on top.
@@ -1739,14 +1739,7 @@ void ViewerWidget::paintCachedPicture(QPainter& painter, const QRectF& target, c
         m_pictureCache.setDevicePixelRatio(dpr);
         m_pictureCache.fill(background);
         QPainter cache(&m_pictureCache);
-        cache.setRenderHint(QPainter::SmoothPixmapTransform, smooth);
-        if (m_flipHorizontal) {
-            cache.save();
-            cache.translate(target.left() + target.right(), 0.0);
-            cache.scale(-1.0, 1.0);
-        }
-        cache.drawImage(target, m_frame.image);
-        if (m_flipHorizontal) cache.restore();
+        m_picturePainter.draw(cache, target, m_frame.image, m_transform.zoomRatio(), m_flipHorizontal);
         // Tracing paper sits over the picture and under the drawings.
         if (m_tracingPaperPercent > 0)
             cache.fillRect(target, QColor(255, 255, 255, m_tracingPaperPercent * 255 / 100));

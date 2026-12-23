@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/MediaMetadata.h"
+#include "media/VideoColor.h"
 
 #include <QDialog>
 #include <QHash>
@@ -19,7 +20,8 @@ public:
 
     void setMediaInformation(const media::MediaMetadata& metadata,
                              qint64 authoritativeFrameCount);
-    void setDecoder(const QString& hardware);
+    void setDecoder(const QString& hardware, media::VideoColor color = {});
+    static QString videoColorText(media::VideoColor color);
     void clearMediaInformation();
     QString copyText() const;
 
@@ -33,6 +35,7 @@ private:
     QGridLayout* m_currentGrid = nullptr;
     QLabel* m_mediaName = nullptr;
     QHash<QString, QLabel*> m_values;
+    media::VideoColor m_color;
 };
 
 } // namespace atk::ui

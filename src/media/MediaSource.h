@@ -2,6 +2,7 @@
 
 #include "media/MediaMetadata.h"
 #include "media/ImageSource.h"
+#include "media/VideoColor.h"
 
 #include <QString>
 #include <QStringList>
@@ -54,6 +55,11 @@ public:
     /// True when filePath() is a numbered-sequence pattern ("shot.%04d.exr").
     bool isImageSequence() const { return m_imageOptions.isSequence(); }
 
+    /// Session-only inspection choice. Never force a different clip to
+    /// use the matrix selected for this one.
+    VideoColorMode videoColorMode() const { return m_videoColorMode; }
+    void setVideoColorMode(VideoColorMode mode) { m_videoColorMode = mode; }
+
     /// Whether the media is on disk; see imageSourceExists().
     bool exists() const { return imageSourceExists(m_filePath, m_imageOptions); }
 
@@ -66,6 +72,7 @@ private:
     QString m_filePath;
     MediaMetadata m_metadata;
     ImageSourceOptions m_imageOptions;
+    VideoColorMode m_videoColorMode = VideoColorMode::Auto;
     int64_t m_frameOffset = 0;
 };
 

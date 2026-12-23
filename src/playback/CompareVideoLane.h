@@ -20,6 +20,7 @@ public:
     void open(const QUuid& sourceId, const std::shared_ptr<media::MediaSource>& source,
               qint64 rangeStartFrame, qint64 rangeEndFrame);
     void close();
+    void setVideoColorMode(media::VideoColorMode mode);
     void synchronizeTo(qint64 targetUs);
     void synchronizeToSourceFrame(const media::VideoFrame& sourceAFrame,
                                   const media::MediaMetadata& sourceAMetadata,
@@ -37,7 +38,9 @@ public:
     qint64 cacheBudgetBytes() const { return m_cache.budgetBytes(); }
 signals:
     void requestOpen(const QString& path, quint64 sourceGeneration,
-                     const atk::media::ImageSourceOptions& still, bool preferHardware);
+                     const atk::media::ImageSourceOptions& still, bool preferHardware,
+                     atk::media::VideoColorMode colorMode);
+    void requestVideoColorMode(atk::media::VideoColorMode mode);
     void requestClose();
     void requestFrame(qint64 frameIndex, quint64 requestGeneration, bool keepHistory = false);
     void loadingChanged(bool loading);

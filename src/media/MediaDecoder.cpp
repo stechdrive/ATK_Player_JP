@@ -5,6 +5,7 @@
 #include "core/Logging.h"
 #include "platform/VideoDevice.h"
 #include "media/ffmpeg/FFmpegUtil.h"
+#include "media/ffmpeg/VideoColorConversion.h"
 
 #include <QFileInfo>
 #include <QPainter>
@@ -81,9 +82,10 @@ MediaDecoder::~MediaDecoder()
 // ---------------------------------------------------------------------------
 
 bool MediaDecoder::open(const QString& filePath, QString* error,
-                        const ImageSourceOptions& still)
+                        const ImageSourceOptions& still, VideoColorMode colorMode)
 {
     close();
+    m_videoColorMode = colorMode;
 
     // A sequence path is a pattern ("shot.%04d.exr"), not a file, so it is
     // checked frame by frame inside openImageSequence() instead.
@@ -786,6 +788,15 @@ bool MediaDecoder::imageFrame(int64_t index, VideoFrame& out, QString* error)
     return true;
 }
 
+void MediaDecoder::setVideoColorMode(VideoColorMode mode)
+{
+    if (m_videoColorMode == mode) return;
+    m_videoColorMode = mode;
+    // Audio look-ahead can already have converted pictures with the old
+    // matrix. The worker requests the current picture again after a change.
+    m_pendingVideo.clear();
+}
+
 void MediaDecoder::close()
 {
     // Reverse acquisition order. The RAII types do the actual freeing; this
@@ -1136,7 +1147,11 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
         width, height, kDisplayPixelFormat,
         SWS_BILINEAR, nullptr, nullptr, nullptr));
 
-    if (!m_scaler) {
+    const auto* stream = m_format->streams[m_metadata.videoStreamIndex]->codecpar;
+    out.videoColor = ffmpeg::resolveVideoColor(
+        m_videoColorMode, static_cast<AVPixelFormat>(pixels->format), width, height,
+        source->colorspace, source->color_range, stream->color_space, stream->color_range);
+    if (!m_scaler || !ffmpeg::configureVideoToRgb(m_scaler.get(), out.videoColor)) {
         if (error) {
             *error = QCoreApplication::translate("MediaDecoder", "Could not create the pixel format converter.");
         }

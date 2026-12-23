@@ -15,6 +15,7 @@ CompareVideoLane::CompareVideoLane(QObject* parent)
     m_worker->moveToThread(m_thread);
     connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(this, &CompareVideoLane::requestOpen, m_worker, &media::DecoderWorker::openMedia);
+    connect(this, &CompareVideoLane::requestVideoColorMode, m_worker, &media::DecoderWorker::setVideoColorMode);
     connect(this, &CompareVideoLane::requestClose, m_worker, &media::DecoderWorker::closeMedia);
     connect(this, &CompareVideoLane::requestFrame, m_worker, &media::DecoderWorker::requestFrame);
     connect(m_worker, &media::DecoderWorker::mediaOpened, this, &CompareVideoLane::onOpened);
@@ -45,7 +46,17 @@ void CompareVideoLane::open(const QUuid& id, const std::shared_ptr<media::MediaS
     const quint64 generation = m_generations->bumpSource();
     m_cache.setSourceGeneration(generation);
     emit loadingChanged(true);
-    emit requestOpen(source->filePath(), generation, source->imageOptions(), false);
+    emit requestOpen(source->filePath(), generation, source->imageOptions(), false, source->videoColorMode());
+}
+void CompareVideoLane::setVideoColorMode(media::VideoColorMode mode)
+{
+    if (!m_ready || m_metadata.isStillImage || m_metadata.isImageSequence) return;
+    const qint64 target = m_pendingFrame;
+    m_cache.clear();
+    m_requestInFlight = false;
+    m_pendingFrame = -1;
+    emit requestVideoColorMode(mode);
+    if (target >= 0) requestTargetFrame(target);
 }
 void CompareVideoLane::close()
 {

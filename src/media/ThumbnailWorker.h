@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/ImageSource.h"
+#include "media/VideoColor.h"
 
 #include <QImage>
 #include <QObject>
@@ -26,7 +27,7 @@ class ThumbnailWorker : public QObject {
 public:
     /// Bump when the frame choice or scaling changes, so old cached pictures
     /// are not reused.
-    static constexpr int kCacheVersion = 1;
+    static constexpr int kCacheVersion = 2;
 
     explicit ThumbnailWorker(QObject* parent = nullptr);
 
@@ -36,12 +37,14 @@ public:
 
     /// The cache file for `path` at `maxSize`, or empty when the path cannot
     /// be keyed (missing file, image-sequence pattern).
-    static QString cacheFilePath(const QString& cacheDirectory, const QString& path, const QSize& maxSize);
+    static QString cacheFilePath(const QString& cacheDirectory, const QString& path, const QSize& maxSize,
+                                 VideoColorMode colorMode = VideoColorMode::Auto);
 
 public slots:
     void render(const QUuid& sourceId, const QString& path, quint64 token,
                 const atk::media::ImageSourceOptions& still, const QSize& maxSize,
-                const QString& cacheDirectory);
+                const QString& cacheDirectory,
+                atk::media::VideoColorMode colorMode = atk::media::VideoColorMode::Auto);
 
 signals:
     /// `image` is null when the clip could not be read; `error` then says why.

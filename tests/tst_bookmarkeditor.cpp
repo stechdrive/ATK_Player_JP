@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QTest>
 
 using atk::timeline::Bookmark;
@@ -52,13 +53,17 @@ void TestBookmarkEditor::iconResourceLoadsAndWindowUsesIt()
     QVERIFY(appIcon.availableSizes().contains(QSize(16, 16)));
     QVERIFY(appIcon.availableSizes().contains(QSize(256, 256)));
     QCOMPARE(appIcon.pixmap(QSize(256, 256)).size(), QSize(256, 256));
-    MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     QVERIFY(!window.windowIcon().isNull());
 }
 
 void TestBookmarkEditor::pointAndRangeCommandsUseActiveFrames()
 {
-    MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* timelineWidget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     auto* pointAction = window.findChild<QAction*>(QStringLiteral("playback.addBookmark"));
@@ -98,7 +103,9 @@ void TestBookmarkEditor::pointAndRangeCommandsUseActiveFrames()
 
 void TestBookmarkEditor::explicitRangeCreationValidatesAndCopiesReviewRange()
 {
-    MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* timelineWidget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     QVERIFY(timelineWidget && panel);
@@ -143,7 +150,9 @@ void TestBookmarkEditor::explicitRangeCreationValidatesAndCopiesReviewRange()
 
 void TestBookmarkEditor::bookmarkNavigationClearsStaleScrubPlayhead()
 {
-    MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* widget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     auto* playback = window.playbackController();
@@ -186,7 +195,9 @@ void TestBookmarkEditor::bookmarkNavigationClearsStaleScrubPlayhead()
 
 void TestBookmarkEditor::rangeActivationUpdatesSingleReviewRangeAndPreservesViewer()
 {
-    MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* timelineWidget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     auto* viewer = window.findChild<ViewerWidget*>();

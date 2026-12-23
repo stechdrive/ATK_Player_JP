@@ -48,6 +48,12 @@ bool FFmpegExporter::open(const ExportSpec& spec, bool includeAudio, QString* er
     const QSize size = spec.outputSize();
     m_videoCodec->width = size.width(); m_videoCodec->height = size.height();
     m_videoCodec->pix_fmt = AV_PIX_FMT_YUV420P;
+    // Review video starts from the RGB composite. Encode and label that
+    // composite consistently even when the two sources use different matrices.
+    m_videoCodec->colorspace = AVCOL_SPC_BT709;
+    m_videoCodec->color_primaries = AVCOL_PRI_BT709;
+    m_videoCodec->color_trc = AVCOL_TRC_BT709;
+    m_videoCodec->color_range = AVCOL_RANGE_MPEG;
     // Export is CFR at Source A's exact rational rate.  A frame-grid time base
     // makes every presentation (including the final one) exactly one tick and
     // preserves fractional rates such as 24000/1001 without floating point.
@@ -128,12 +134,18 @@ bool FFmpegExporter::encodeVideo(const QImage& source, qint64 outputFrameIndex, 
     QImage image = source.convertToFormat(QImage::Format_RGBA8888);
     auto frame = makeFrame(); frame->format = m_videoCodec->pix_fmt; frame->width = m_videoCodec->width;
     frame->height = m_videoCodec->height; frame->pts = outputFrameIndex; frame->duration = 1;
+    frame->colorspace = m_videoCodec->colorspace;
+    frame->color_primaries = m_videoCodec->color_primaries;
+    frame->color_trc = m_videoCodec->color_trc;
+    frame->color_range = m_videoCodec->color_range;
     if (av_frame_get_buffer(frame.get(), 32) < 0) return false;
     m_scaler.reset(sws_getCachedContext(m_scaler.release(), image.width(), image.height(), AV_PIX_FMT_RGBA,
         frame->width, frame->height, m_videoCodec->pix_fmt, SWS_BILINEAR, nullptr, nullptr, nullptr));
     const uint8_t* src[] = {image.constBits(), nullptr, nullptr, nullptr};
     const int strides[] = {static_cast<int>(image.bytesPerLine()), 0, 0, 0};
-    if (!m_scaler || sws_scale(m_scaler.get(), src, strides, 0, image.height(), frame->data, frame->linesize) <= 0) {
+    const int* bt709 = sws_getCoefficients(SWS_CS_ITU709);
+    if (!m_scaler || sws_setColorspaceDetails(m_scaler.get(), bt709, 1, bt709, 0, 0, 1 << 16, 1 << 16) < 0
+        || sws_scale(m_scaler.get(), src, strides, 0, image.height(), frame->data, frame->linesize) <= 0) {
         if (error) *error = QCoreApplication::translate("FFmpegExporter", "Unable to convert an export frame to yuv420p."); return false;
     }
     ++m_videoFramesSubmitted;

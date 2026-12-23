@@ -3035,6 +3035,26 @@ Kept once the project is saved.</source>
             <translation>最近使ったプロジェクト</translation>
         </message>
         <message>
+            <source>Video colour conversion</source>
+            <translation>動画の色変換</translation>
+        </message>
+        <message>
+            <source>Video colour conversion (%1)</source>
+            <translation>動画の色変換（%1）</translation>
+        </message>
+        <message>
+            <source>Automatic</source>
+            <translation>自動</translation>
+        </message>
+        <message>
+            <source>Automatic (%1)</source>
+            <translation>自動（%1）</translation>
+        </message>
+        <message>
+            <source>Applies to this clip until the playlist is closed. Does not change the media file.</source>
+            <translation>プレイリストを閉じるまで、このクリップだけに適用します。元のファイルは変更しません。</translation>
+        </message>
+        <message>
             <source>Show or hide the notes panel</source>
             <translation>メモパネルの表示を切り替えます。</translation>
         </message>
@@ -4100,6 +4120,22 @@ Remove the review from the library?</source>
             <translation>デコーダー</translation>
         </message>
         <message>
+            <source>Colour conversion:</source>
+            <translation>色変換</translation>
+        </message>
+        <message>
+            <source>%1 estimated</source>
+            <translation>%1 推定</translation>
+        </message>
+        <message>
+            <source>Full range</source>
+            <translation>フルレンジ</translation>
+        </message>
+        <message>
+            <source>Limited range</source>
+            <translation>ビデオレンジ</translation>
+        </message>
+        <message>
             <source>ATK Player JP Media Information
 
 Source: %1
@@ -4114,6 +4150,7 @@ Frames: %7
 Frame Rate: %8
 Pixel Format: %9
 Decoder: %13
+Colour conversion: %14
 
 Audio
 Codec: %10
@@ -4133,6 +4170,7 @@ Sample Rate: %12</source>
 フレームレート　%8
 ピクセルフォーマット　%9
 デコーダー　%13
+色変換　%14
 
 音声
 コーデック　%10

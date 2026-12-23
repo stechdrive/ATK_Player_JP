@@ -35,6 +35,7 @@ set(ATK_CORE_SOURCES
     media/PlaylistProbeWorker.cpp
     media/ThumbnailWorker.cpp
     media/ffmpeg/FFmpegUtil.cpp
+    media/ffmpeg/VideoColorConversion.cpp
 
     audio/AudioRingBuffer.cpp
     audio/AudioOutput.cpp
@@ -108,6 +109,7 @@ set(ATK_CORE_HEADERS
     media/MediaMetadata.h
     media/MediaSource.h
     media/ImageSource.h
+    media/VideoColor.h
     media/VideoFrame.h
     media/AudioBuffer.h
     media/MediaLibraryInfo.h
@@ -126,6 +128,7 @@ set(ATK_CORE_HEADERS
     media/PlaylistProbeWorker.h
     media/ThumbnailWorker.h
     media/ffmpeg/FFmpegUtil.h
+    media/ffmpeg/VideoColorConversion.h
     media/ffmpeg/FFmpegRaii.h
 
     audio/AudioRingBuffer.h

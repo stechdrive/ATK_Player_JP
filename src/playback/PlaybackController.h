@@ -90,7 +90,9 @@ public:
     /// `still` is the hold to use when `filePath` is a still image.
     void setHardwareDecodingEnabled(bool enabled) { m_preferHardware = enabled; }
     bool hardwareDecodingEnabled() const { return m_preferHardware; }
-    void openMedia(const QString& filePath, const media::ImageSourceOptions& still = {});
+    void openMedia(const QString& filePath, const media::ImageSourceOptions& still = {},
+                   media::VideoColorMode colorMode = media::VideoColorMode::Auto);
+    void setVideoColorMode(media::VideoColorMode mode);
 
     /// Unloads the current media and returns to the placeholder empty state.
     void closeMedia();
@@ -270,7 +272,9 @@ signals:
     // Requests to the decode thread. Connected to DecoderWorker slots as queued
     // connections, so nothing on the UI thread ever touches an FFmpeg context.
     void requestOpen(const QString& filePath, quint64 sourceGeneration,
-                     const atk::media::ImageSourceOptions& still, bool preferHardware);
+                     const atk::media::ImageSourceOptions& still, bool preferHardware,
+                     atk::media::VideoColorMode colorMode);
+    void requestVideoColorMode(atk::media::VideoColorMode mode);
     void requestClose();
     void requestFrame(qint64 frameIndex, quint64 requestGeneration, bool keepHistory = false);
     void requestStartPlayback(qint64 fromFrameIndex, quint64 requestGeneration);

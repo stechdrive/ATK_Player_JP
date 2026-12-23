@@ -2,6 +2,7 @@
 
 #include "media/VideoFrame.h"
 #include "playback/CompareSession.h"
+#include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
 #include "ui/FootageOverlay.h"
@@ -70,6 +71,7 @@ private:
     media::VideoFrame m_frameA;
     media::VideoFrame m_frameB;
     QImage m_composite;
+    ViewerImagePainter m_picturePainter;
     ViewerTransform m_transform;
     playback::CompareLayout m_mode = playback::CompareLayout::Wipe;
     int m_wipePosition = 50;

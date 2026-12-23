@@ -2,10 +2,12 @@
 #include "media/VideoFrame.h"
 #include "timeline/TimelineModel.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/ViewerImagePainter.h"
 #include "ui/ViewerTransform.h"
 #include "ui/ViewerWidget.h"
 
 #include <QApplication>
+#include <QPainter>
 #include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
@@ -72,6 +74,9 @@ private slots:
     void middleClickAndPanAreExclusive();
     void sourceReplacementResetsToFit();
     void resizeRules();
+    void reductionKeepsOnePixelLines();
+    void reductionWeightsColourByArea();
+    void actualSizeAndMagnificationKeepSourcePixels();
     void transformPersistsThroughFrameChange();
     void viewerNavigationDoesNotTouchTimeline();
     void timelineFRemainsIndependent();
@@ -314,6 +319,113 @@ void TestViewerTransform::resizeRules()
     const QPointF focusAfter = transform.viewerToImage({600, 400});
     closeTo(focusAfter.x(), focusBefore.x());
     closeTo(focusAfter.y(), focusBefore.y());
+}
+
+void TestViewerTransform::reductionKeepsOnePixelLines()
+{
+    ViewerWidget viewer;
+    atk::ui::ComparisonCompositeWidget comparison;
+    viewer.resize(384, 216);
+    comparison.resize(viewer.size());
+    const QSize pixels = viewer.size() * viewer.devicePixelRatioF();
+    const QPoint sample(pixels.width() / 4, pixels.height() / 2);
+    const QPoint mirrored(pixels.width() - 1 - sample.x(), sample.y());
+    VideoFrame f = frame(pixels.width() * 3, pixels.height() * 3);
+    // One black column in a group of three must give the same grey for
+    // every phase, even when the picture is replaced at the same frame index.
+    for (int phase = 0; phase < 3; ++phase) {
+        f.image.fill(Qt::white);
+        for (int y = 0; y < f.height; ++y)
+            f.image.setPixel(3 * sample.x() + phase, y, qRgb(0, 0, 0));
+        viewer.setFrame(f);
+        const auto plain = viewer.grab().toImage();
+        QCOMPARE(plain.size(), pixels);
+        closeTo(plain.pixelColor(sample).red(), 170, 2);
+        QCOMPARE(plain.pixelColor(mirrored), QColor(Qt::white));
+        viewer.setAnnotateMode(true);
+        QCOMPARE(viewer.grab().toImage().pixelColor(sample), plain.pixelColor(sample));
+        viewer.setFlipHorizontal(true);
+        QCOMPARE(viewer.grab().toImage().pixelColor(mirrored), plain.pixelColor(sample));
+        viewer.setFlipHorizontal(false);
+        viewer.setAnnotateMode(false);
+
+        comparison.setFrameA(f);
+        comparison.setFrameB(f);
+        closeTo(comparison.grab().toImage().pixelColor(sample).red(), 170, 2);
+    }
+
+    // Resizing and replacing the underlying image must both invalidate the
+    // reduction. The same frame now occupies a different number of pixels.
+    viewer.resize(viewer.size() * 2);
+    closeTo(viewer.grab().toImage().pixelColor(sample * 2 + QPoint(1, 0)).red(), 85, 3);
+    f.image.fill(Qt::red);
+    viewer.setFrame(f);
+    QCOMPARE(viewer.grab().toImage().pixelColor(sample * 2), QColor(Qt::red));
+}
+
+void TestViewerTransform::reductionWeightsColourByArea()
+{
+    atk::ui::ViewerImagePainter picture;
+    auto shrink = [&](const QImage& input, int side) {
+        QImage output(side, side, QImage::Format_RGB32);
+        output.fill(Qt::yellow);
+        QPainter painter(&output);
+        picture.draw(painter, output.rect(), input, qreal(side) / input.width(), false);
+        painter.end();
+        return output;
+    };
+    QImage input(5, 5, QImage::Format_RGB32);
+    input.fill(Qt::black);
+    input.setPixelColor(2, 2, Qt::red);
+    input.setPixelColor(1, 2, Qt::green);
+    input.setPixelColor(3, 3, Qt::blue);
+    input.setPixelColor(4, 4, Qt::white);
+    const QImage reduced = shrink(input, 3);
+    // The middle output pixel covers 1/5, 3/5, 1/5 along each axis.
+    const QColor middle = reduced.pixelColor(1, 1);
+    closeTo(middle.red(), 255 * 9.0 / 25, 1);
+    closeTo(middle.green(), 255 * 3.0 / 25, 1);
+    closeTo(middle.blue(), 255 * 1.0 / 25, 1);
+    const QColor corner = reduced.pixelColor(2, 2);
+    closeTo(corner.red(), 255 * 9.0 / 25, 1);
+    closeTo(corner.green(), 255 * 9.0 / 25, 1);
+    closeTo(corner.blue(), 255 * 13.0 / 25, 1);
+
+    // At exactly half size every 2x2 block contributes equally.
+    input.fill(Qt::black);
+    input.setPixelColor(0, 0, Qt::red);
+    input.setPixelColor(1, 0, Qt::green);
+    input.setPixelColor(0, 1, Qt::blue);
+    input.setPixelColor(1, 1, Qt::white);
+    const QImage half = shrink(input.copy(0, 0, 4, 4), 2);
+    QCOMPARE(half.pixelColor(0, 0), QColor(128, 128, 128));
+    QCOMPARE(half.pixelColor(1, 1), QColor(Qt::black));
+}
+
+void TestViewerTransform::actualSizeAndMagnificationKeepSourcePixels()
+{
+    ViewerWidget viewer;
+    viewer.resize(384, 216);
+    const QSize pixels = viewer.size() * viewer.devicePixelRatioF();
+    VideoFrame f = frame(pixels.width(), pixels.height());
+    for (int y = 0; y < f.height; ++y)
+        for (int x = 0; x < f.width; x += 2)
+            f.image.setPixel(x, y, qRgb(255, 255, 255));
+    viewer.setFrame(f);
+    viewer.zoomToPercent(50);
+    closeTo(viewer.grab().toImage().pixelColor(pixels.width() / 2, pixels.height() / 2).red(), 128, 2);
+    viewer.showActualSize();
+    const QImage actual = viewer.grab().toImage();
+    for (int x = 0; x < pixels.width(); ++x)
+        QCOMPARE(actual.pixelColor(x, pixels.height() / 2), f.image.pixelColor(x, f.height / 2));
+
+    // Non-integer zoom must expose distinct source pixels, without greys.
+    viewer.zoomToPercent(110);
+    const QImage zoomed = viewer.grab().toImage();
+    for (int x = 0; x < pixels.width(); ++x) {
+        const int red = zoomed.pixelColor(x, pixels.height() / 2).red();
+        QVERIFY(red == 0 || red == 255);
+    }
 }
 
 void TestViewerTransform::transformPersistsThroughFrameChange()

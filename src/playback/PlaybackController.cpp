@@ -135,6 +135,8 @@ PlaybackController::PlaybackController(timeline::TimelineModel* timeline, QObjec
     // Requests out. Queued because the worker lives on another thread.
     connect(this, &PlaybackController::requestOpen,
             m_worker, &media::DecoderWorker::openMedia);
+    connect(this, &PlaybackController::requestVideoColorMode,
+            m_worker, &media::DecoderWorker::setVideoColorMode);
     connect(this, &PlaybackController::requestClose,
             m_worker, &media::DecoderWorker::closeMedia);
     connect(this, &PlaybackController::requestFrame,
@@ -662,7 +664,7 @@ void PlaybackController::haltPlaybackMachinery()
 // ---------------------------------------------------------------------------
 
 void PlaybackController::openMedia(const QString& filePath,
-                                   const media::ImageSourceOptions& still)
+                                   const media::ImageSourceOptions& still, media::VideoColorMode colorMode)
 {
     emit authoritativeNavigationStarted();
     cancelNavigation();
@@ -702,7 +704,17 @@ void PlaybackController::openMedia(const QString& filePath,
     // analyse, so it does not even start.
     startWaveformAnalysis(filePath, !media::isStillImagePath(filePath), 0, sourceGeneration);
 
-    emit requestOpen(filePath, sourceGeneration, still, m_preferHardware);
+    emit requestOpen(filePath, sourceGeneration, still, m_preferHardware, colorMode);
+}
+
+void PlaybackController::setVideoColorMode(media::VideoColorMode mode)
+{
+    if (!m_hasMedia || m_metadata.isStillImage || m_metadata.isImageSequence) return;
+    // Reuse the exact-seek path so the old playback queue and any outstanding
+    // decodes are superseded, without reopening the clip or losing its range.
+    m_cache.clear();
+    emit requestVideoColorMode(mode);
+    seekFrame(m_pendingSeekFrame >= 0 ? m_pendingSeekFrame : m_timeline->currentFrame());
 }
 
 void PlaybackController::closeMedia()

@@ -103,6 +103,7 @@ private:
     void buildModels();
     void buildWidgets();
     void buildMenus();
+    void buildVideoColorMenu(QMenu* viewMenu);
     void connectSignals();
     void refreshUpdateNotice();
 

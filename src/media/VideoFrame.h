@@ -1,5 +1,7 @@
 #pragma once
 
+#include "media/VideoColor.h"
+
 #include <QImage>
 #include <QString>
 
@@ -48,6 +50,7 @@ struct VideoFrame {
     bool hasNextTimestamp = false;
     /// Actual device used for this picture, empty for software decoding.
     QString hardwareDecoder;
+    VideoColor videoColor;
 
     bool isValid() const { return frameIndex >= 0 && !image.isNull(); }
 

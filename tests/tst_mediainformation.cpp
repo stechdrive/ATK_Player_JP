@@ -7,7 +7,9 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QLabel>
+#include <QMenu>
 #include <QPushButton>
+#include <QTemporaryDir>
 #include <QTest>
 
 namespace {
@@ -30,6 +32,7 @@ class TestMediaInformation : public QObject {
 private slots:
     void formatsMetadataAndCopiesSafely();
     void commandOwnsOneRefreshingDialog();
+    void switchMatrixAtCurrentFrame();
     void stillImageIsLabelled();
 };
 
@@ -121,7 +124,9 @@ void TestMediaInformation::formatsMetadataAndCopiesSafely()
 
 void TestMediaInformation::commandOwnsOneRefreshingDialog()
 {
-    atk::ui::MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* action = window.findChild<QAction*>(QStringLiteral("view.mediaInformation"));
     QVERIFY(action);
     action->trigger();
@@ -162,9 +167,67 @@ void TestMediaInformation::commandOwnsOneRefreshingDialog()
     QCOMPARE(value(dialog, "Source")->text(), QStringLiteral("—"));
 }
 
+void TestMediaInformation::switchMatrixAtCurrentFrame()
+{
+    using atk::media::VideoMatrix;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    auto* menu = window.findChild<QMenu*>(QStringLiteral("VideoColorMenu"));
+    QVERIFY(menu);
+    auto* viewMenu = qobject_cast<QMenu*>(menu->parent());
+    QVERIFY(viewMenu);
+    viewMenu->aboutToShow();
+    QVERIFY(!menu->isEnabled());
+    auto* automatic = menu->findChild<QAction*>(QStringLiteral("VideoColorAuto"));
+    auto* bt601 = menu->findChild<QAction*>(QStringLiteral("VideoColor601"));
+    auto* bt709 = menu->findChild<QAction*>(QStringLiteral("VideoColor709"));
+    QVERIFY(automatic && bt601 && bt709);
+    auto* player = window.playbackController();
+    window.openMediaFile(fixture("atk_fixture_48f.mkv"));
+    QTRY_VERIFY_WITH_TIMEOUT(player->currentVideoFrame().isValid(), 10000);
+    player->seekFrame(8);
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().frameIndex, 8, 5000);
+    const QImage original = player->currentVideoFrame().image;
+    viewMenu->aboutToShow();
+    QVERIFY(menu->isEnabled() && automatic->isChecked());
+    QVERIFY(automatic->text().contains(QStringLiteral("BT.709 estimated")));
+    window.findChild<QAction*>(QStringLiteral("view.mediaInformation"))->trigger();
+    auto* dialog = window.findChild<atk::ui::MediaInformationDialog*>();
+    QVERIFY(dialog);
+    QVERIFY(dialog->copyText().contains(QStringLiteral("BT.709 estimated / Limited range")));
+
+    bt601->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().videoColor.matrix, VideoMatrix::Bt601, 5000);
+    QCOMPARE(player->currentVideoFrame().frameIndex, 8);
+    const QImage alternate = player->currentVideoFrame().image;
+    QVERIFY(alternate != original);
+    QCOMPARE(value(dialog, "VideoColor")->text(), QStringLiteral("BT.601 / Limited range"));
+    player->stepBackward();
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().frameIndex, 7, 5000);
+    QCOMPARE(player->currentVideoFrame().videoColor.matrix, VideoMatrix::Bt601);
+    player->stepForward();
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().frameIndex, 8, 5000);
+    QCOMPARE(player->currentVideoFrame().image, alternate);
+
+    viewMenu->aboutToShow();
+    QVERIFY(bt601->isChecked() && !automatic->isChecked());
+    bt709->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(player->currentVideoFrame().videoColor.matrix, VideoMatrix::Bt709, 5000);
+    QVERIFY(!player->currentVideoFrame().videoColor.inferred);
+    QCOMPARE(player->currentVideoFrame().image, original);
+    bt601->trigger();
+    automatic->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(player->currentVideoFrame().videoColor.inferred, 5000);
+    QCOMPARE(player->currentVideoFrame().frameIndex, 8);
+    QCOMPARE(player->currentVideoFrame().image, original);
+}
+
 void TestMediaInformation::stillImageIsLabelled()
 {
-    atk::ui::MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     window.findChild<QAction*>(QStringLiteral("view.mediaInformation"))->trigger();
     auto* dialog = window.findChild<atk::ui::MediaInformationDialog*>();
     QVERIFY(dialog);
@@ -179,6 +242,8 @@ void TestMediaInformation::stillImageIsLabelled()
     QCOMPARE(value(dialog, "Duration")->text(), QStringLiteral("00:00:01.000"));
     QCOMPARE(value(dialog, "NormalSize")->text(), QStringLiteral("320 × 180"));
     QCOMPARE(value(dialog, "VideoCodec")->text(), QStringLiteral("PNG"));
+    QCOMPARE(value(dialog, "VideoColor")->text(), QStringLiteral("—"));
+    QCOMPARE(window.playbackController()->currentVideoFrame().videoColor.matrix, atk::media::VideoMatrix::None);
     QCOMPARE(value(dialog, "AudioCodec")->text(), QStringLiteral("None"));
     QVERIFY(dialog->copyText().contains(QStringLiteral("Type: Still image")));
 }

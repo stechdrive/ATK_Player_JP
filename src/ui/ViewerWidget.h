@@ -5,6 +5,7 @@
 #include "annotation/AnnotationTransform.h"
 #include "annotation/AnnotationTypes.h"
 #include "media/VideoFrame.h"
+#include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
 #include "ui/FootageOverlay.h"
@@ -330,6 +331,7 @@ private:
     void updateWhileDrawing(const QRect& dirty);
 
     media::VideoFrame m_frame;
+    ViewerImagePainter m_picturePainter;
     State m_state = State::Empty;
     QString m_errorMessage;
     double m_sourceAspectRatio = 0.0;

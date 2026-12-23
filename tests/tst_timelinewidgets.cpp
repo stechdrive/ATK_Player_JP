@@ -16,6 +16,7 @@
 #include <QAbstractSpinBox>
 #include <QFontMetrics>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <cstdlib>
@@ -153,7 +154,9 @@ void TestTimelineWidgets::directFrameNumberInput()
     input.setFrameCount(0);
     QCOMPARE(input.maximumVisibleFrame(), 1);
 
-    MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* integratedTimeline = window.findChild<TimelineWidget*>(QStringLiteral("TimelineWidget"));
     auto* integratedField = window.findChild<QSpinBox*>(QStringLiteral("CurrentFrameNumber"));
     QVERIFY(integratedTimeline && integratedField);
@@ -286,7 +289,9 @@ void TestTimelineWidgets::numericFieldsTrackEveryReviewRangeInput()
         return field->width() >= QFontMetrics(field->font()).horizontalAdvance(
             QString::number(maximum)) + minimumTextPadding;
     };
-    atk::ui::MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* slider = window.findChild<TimelineRangeSlider*>(QStringLiteral("TimelineReviewRangeSlider"));
     auto* start = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
     auto* end = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
@@ -351,7 +356,9 @@ void TestTimelineWidgets::numericFieldsTrackEveryReviewRangeInput()
 
 void TestTimelineWidgets::sliderDoubleClickFitsWithoutMovingPlayhead()
 {
-    atk::ui::MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* slider = window.findChild<TimelineRangeSlider*>(QStringLiteral("TimelineReviewRangeSlider"));
     auto* start = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
     auto* end = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
@@ -385,7 +392,9 @@ void TestTimelineWidgets::sliderDoubleClickFitsWithoutMovingPlayhead()
 
 void TestTimelineWidgets::stoppedHandleResizeCentresButBodyPanDoesNot()
 {
-    atk::ui::MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* slider = window.findChild<TimelineRangeSlider*>(QStringLiteral("TimelineReviewRangeSlider"));
     auto* startField = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
     auto* endField = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
@@ -468,7 +477,9 @@ void TestTimelineWidgets::statusUsesOneBasedFramesAndZeroOriginTimecode()
 
 void TestTimelineWidgets::releasedScrubFollowsSubsequentAuthoritativeNavigation()
 {
-    atk::ui::MainWindow window;
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
     auto* widget = window.findChild<TimelineWidget*>(QStringLiteral("TimelineWidget"));
     auto* status = window.findChild<QLabel*>(QStringLiteral("StatusFrameValue"));
     QVERIFY(widget && status);

@@ -4,6 +4,8 @@
 #include "media/FrameAudioRange.h"
 #include "media/MediaMetadata.h"
 #include "media/VideoFrame.h"
+#include "media/ffmpeg/FFmpegRaii.h"
+#include "media/ffmpeg/VideoColorConversion.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -86,6 +88,8 @@ private slots:
     void repeatedOpenCloseIsClean();
 
     // --- Decoding ---------------------------------------------------------
+    void videoMatrixPrefersTagsAndRecognizesReviewSizes();
+    void videoMatrixAndRangeAreIndependent();
     void decodesFirstFrame();
     void decodesSequentialFramesInPresentationOrder();
     void decodesEveryExpectedFrame();
@@ -336,6 +340,85 @@ void TestMediaDecoder::repeatedOpenCloseIsClean()
 // ---------------------------------------------------------------------------
 // Decoding
 // ---------------------------------------------------------------------------
+
+void TestMediaDecoder::videoMatrixPrefersTagsAndRecognizesReviewSizes()
+{
+    using namespace atk::media;
+    using ffmpeg::resolveVideoColor;
+    constexpr auto unknown = AVCOL_SPC_UNSPECIFIED;
+    constexpr auto unspecified = AVCOL_RANGE_UNSPECIFIED;
+    const auto automatic = [](int w, int h, AVColorSpace frame = AVCOL_SPC_UNSPECIFIED,
+                             AVColorSpace stream = AVCOL_SPC_UNSPECIFIED) {
+        return resolveVideoColor(VideoColorMode::Auto, AV_PIX_FMT_YUV420P, w, h,
+                                 frame, unspecified, stream, unspecified);
+    };
+    for (const QSize size : {QSize(1920, 1080), QSize(1280, 720), QSize(960, 540),
+                             QSize(854, 480), QSize(640, 360), QSize(1024, 576)}) {
+        const auto color = automatic(size.width(), size.height());
+        QCOMPARE(color.matrix, VideoMatrix::Bt709);
+        QVERIFY(color.inferred);
+        QVERIFY(!color.fullRange);
+    }
+    for (const QSize size : {QSize(720, 480), QSize(720, 486), QSize(720, 576),
+                             QSize(704, 480), QSize(640, 480), QSize(352, 288)}) {
+        const auto color = automatic(size.width(), size.height());
+        QCOMPARE(color.matrix, VideoMatrix::Bt601);
+        QVERIFY(color.inferred);
+    }
+    const auto tagged = automatic(960, 540, unknown, AVCOL_SPC_SMPTE170M);
+    QCOMPARE(tagged.matrix, VideoMatrix::Bt601);
+    QVERIFY(!tagged.inferred);
+    QCOMPARE(automatic(1920, 1080, AVCOL_SPC_BT470BG, AVCOL_SPC_BT709).matrix, VideoMatrix::Bt601);
+    QCOMPARE(automatic(720, 480, AVCOL_SPC_BT709).matrix, VideoMatrix::Bt709);
+    QCOMPARE(automatic(3840, 2160, AVCOL_SPC_BT2020_NCL).matrix, VideoMatrix::Bt2020);
+    // A ProRes picture can carry the correct matrix even when the MOV says RGB.
+    const auto prores = resolveVideoColor(VideoColorMode::Auto, AV_PIX_FMT_YUV422P10LE, 1920, 1080,
+                                          AVCOL_SPC_BT709, AVCOL_RANGE_MPEG, AVCOL_SPC_RGB, AVCOL_RANGE_JPEG);
+    QCOMPARE(prores.matrix, VideoMatrix::Bt709);
+    QVERIFY(!prores.inferred && !prores.fullRange);
+    for (auto fmt : {AV_PIX_FMT_RGB24, AV_PIX_FMT_GBRP, AV_PIX_FMT_GRAY8, AV_PIX_FMT_PAL8})
+        QCOMPARE(resolveVideoColor(VideoColorMode::Bt601, fmt, 960, 540, unknown, unspecified,
+                                   unknown, unspecified).matrix, VideoMatrix::None);
+    QVERIFY(resolveVideoColor(VideoColorMode::Auto, AV_PIX_FMT_YUVJ420P, 960, 540,
+                              unknown, unspecified, unknown, unspecified).fullRange);
+    const auto forced = resolveVideoColor(VideoColorMode::Bt601, AV_PIX_FMT_NV12, 1280, 720,
+                                          AVCOL_SPC_BT709, unspecified, unknown, AVCOL_RANGE_JPEG);
+    QCOMPARE(forced.matrix, VideoMatrix::Bt601);
+    QVERIFY(forced.fullRange && !forced.inferred);
+}
+
+void TestMediaDecoder::videoMatrixAndRangeAreIndependent()
+{
+    using namespace atk::media;
+    constexpr int side = 64;
+    ffmpeg::SwsContextPtr scaler(sws_getContext(side, side, AV_PIX_FMT_YUV420P,
+                                               side, side, AV_PIX_FMT_BGRA, SWS_BILINEAR,
+                                               nullptr, nullptr, nullptr));
+    QVERIFY(scaler);
+    // Switch the coefficients and range on the same context, as in live playback.
+    const auto check = [&](VideoMatrix matrix, bool full, int y, int u, int v, QColor expected) {
+        QVERIFY(ffmpeg::configureVideoToRgb(scaler.get(), {matrix, full, false}));
+        const QByteArray luma(side * side, char(y)), cb(side * side / 4, char(u)), cr(side * side / 4, char(v));
+        const uint8_t* planes[] = {reinterpret_cast<const uint8_t*>(luma.constData()),
+                                   reinterpret_cast<const uint8_t*>(cb.constData()),
+                                   reinterpret_cast<const uint8_t*>(cr.constData()), nullptr};
+        const int strides[] = {side, side / 2, side / 2, 0};
+        QImage image(side, side, QImage::Format_RGB32);
+        uint8_t* out[] = {image.bits(), nullptr, nullptr, nullptr};
+        const int outStrides[] = {int(image.bytesPerLine()), 0, 0, 0};
+        QCOMPARE(sws_scale(scaler.get(), planes, strides, 0, side, out, outStrides), side);
+        const QColor rgb = image.pixelColor(side / 2, side / 2);
+        // Integer paths in libswscale can truncate by up to two code values.
+        QVERIFY2(qAbs(rgb.red() - expected.red()) <= 2 && qAbs(rgb.green() - expected.green()) <= 2
+                 && qAbs(rgb.blue() - expected.blue()) <= 2, qPrintable(rgb.name()));
+    };
+    check(VideoMatrix::Bt709, false, 182, 130, 98, QColor(140, 209, 198));
+    check(VideoMatrix::Bt601, false, 182, 130, 98, QColor(145, 217, 197));
+    check(VideoMatrix::Bt709, false, 16, 128, 128, Qt::black);
+    check(VideoMatrix::Bt709, true, 16, 128, 128, QColor(16, 16, 16));
+    check(VideoMatrix::Bt601, true, 235, 128, 128, QColor(235, 235, 235));
+    check(VideoMatrix::Bt601, false, 235, 128, 128, Qt::white);
+}
 
 void TestMediaDecoder::decodesFirstFrame()
 {

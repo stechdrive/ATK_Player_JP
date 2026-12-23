@@ -59,6 +59,7 @@ set(ATK_UI_SOURCES
     TimelineWheel.cpp
     TimelineRangeSlider.cpp
     TransportControls.cpp
+    ViewerImagePainter.cpp
     ViewerTransform.cpp
     ViewerWidget.cpp
     VideoFullscreenWindow.cpp
@@ -109,6 +110,7 @@ set(ATK_UI_HEADERS
     TimelineWheel.h
     TimelineRangeSlider.h
     TransportControls.h
+    ViewerImagePainter.h
     ViewerPanGesture.h
     ViewerTransform.h
     ViewerWidget.h

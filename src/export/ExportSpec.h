@@ -4,6 +4,7 @@
 #include "export/ExportBurnIns.h"
 #include "media/MediaMetadata.h"
 #include "media/ImageSource.h"
+#include "media/VideoColor.h"
 #include "playback/CompareSession.h"
 #include <QString>
 #include <QUuid>
@@ -38,6 +39,7 @@ struct ExportSource {
     media::ImageSourceOptions still;
     qint64 rangeStartFrame = 0;
     qint64 rangeEndFrame = 0;
+    media::VideoColorMode videoColorMode = media::VideoColorMode::Auto;
 };
 
 /// Immutable value snapshot consumed by an offline export job.
