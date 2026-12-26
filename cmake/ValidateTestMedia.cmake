@@ -133,6 +133,11 @@ expect_decoded_frames("${export23976}" "120")
 
 set(longgop "${MEDIA_DIR}/atk_longgop_96f.mp4")
 expect_decoded_frames("${longgop}" "96")
+set(aaclonggop "${MEDIA_DIR}/atk_aac_longgop_336f.mp4")
+expect_decoded_frames("${aaclonggop}" "336")
+expect_field("${aaclonggop}" "v:0" "stream=r_frame_rate" "24/1")
+expect_field("${aaclonggop}" "a:0" "stream=codec_name" "aac")
+expect_field("${aaclonggop}" "a:0" "stream=sample_rate" "48000")
 
 # --- Still images -----------------------------------------------------------
 # One picture each; the decoder synthesizes the held extent, so only codec and

@@ -1,3 +1,4 @@
+#include "playback/PlaybackClock.h"
 #include "playback/PlaybackController.h"
 
 #include "timeline/TimelineModel.h"
@@ -70,7 +71,103 @@ private slots:
 
     void playbackSpeedSnapsAndSteps();
     void playbackSpeedChangesTheClockRate();
+    void audioPrerollDoesNotAdvancePictures();
+    void audioClockFollowsDeviceDrift();
+    void blockedDisplayDoesNotCountDeviceStarvationAsPlayback();
+    void playbackUsesPresentationBoundaries();
+    void variablePlaybackUsesRecordedIntervals();
 };
+
+void TestPlaybackController::audioPrerollDoesNotAdvancePictures()
+{
+    using namespace atk::playback;
+    const FrameRate rate{24000, 1001};
+    const atk::media::MediaMetadata metadata;
+    for (const int64_t lead : {0, 10'000, 46'625, 90'000}) {
+        AudioPlaybackClock clock;
+        QCOMPARE(clock.elapsedUs(5'000, 0), 5'000);
+        // Even when the first device block includes several frames of
+        // lookahead, the second picture must have its own display interval.
+        const auto first = clock.elapsedUs(20'000, 20'000 + lead);
+        QCOMPARE(presentationAt(first, rate, metadata).frame, 0);
+        const auto second = clock.elapsedUs(43'000, 40'000 + lead);
+        QCOMPARE(presentationAt(second, rate, metadata).frame, 1);
+        const auto third = clock.elapsedUs(85'000, 80'000 + lead);
+        QCOMPARE(presentationAt(third, rate, metadata).frame, 2);
+        // A short audio track must not pin the rest of the video at EOF.
+        QCOMPARE(clock.elapsedUs(1'085'000, 80'000 + lead) - third, 1'000'000);
+    }
+}
+
+void TestPlaybackController::audioClockFollowsDeviceDrift()
+{
+    for (const int drift : {-1, 1}) {
+        atk::playback::AudioPlaybackClock clock;
+        int64_t lastUs = 0;
+        // A device running 1 ms per second slow/fast differs from the host by
+        // over a second after 20 minutes. It reports progress in 10 ms blocks.
+        constexpr int64_t durationUs = 1'200'000'000;
+        for (int64_t wall = 20'000; wall <= durationUs; wall += 20'000) {
+            const int64_t device = wall + drift * (wall / 1000);
+            const int64_t processed = 46'625 + device / 10'000 * 10'000;
+            const int64_t now = clock.elapsedUs(wall, processed);
+            QVERIFY(now > lastUs);
+            QVERIFY(qAbs(now - device) < 12'000);
+            lastUs = now;
+        }
+        clock = {};
+        QCOMPARE(clock.elapsedUs(20'000, 66'625), 20'000);
+    }
+}
+
+void TestPlaybackController::blockedDisplayDoesNotCountDeviceStarvationAsPlayback()
+{
+    atk::playback::AudioPlaybackClock clock;
+    for (int64_t wall = 20'000; wall <= 500'000; wall += 20'000)
+        QCOMPARE(clock.elapsedUs(wall, wall + 46'625), wall);
+    // 700 ms elapsed but the sink ran out after processing 260 ms.
+    QCOMPARE(clock.elapsedUs(1'200'000, 806'625), 760'000);
+    QCOMPARE(clock.elapsedUs(1'240'000, 846'625), 800'000);
+    // Once sound ends, a repeated report must not freeze the remaining video.
+    QCOMPARE(clock.elapsedUs(2'240'000, 846'625), 1'800'000);
+}
+
+void TestPlaybackController::playbackUsesPresentationBoundaries()
+{
+    using atk::playback::presentationAt;
+    const atk::media::MediaMetadata metadata;
+    for (const FrameRate rate : {FrameRate{24000, 1001}, FrameRate{30000, 1001},
+                                 FrameRate{60000, 1001}, FrameRate{24, 1}}) {
+        for (const int64_t frame : {1, 2, 3, 84, 100000}) {
+            const int64_t pts = (frame * 1'000'000 * rate.denominator + rate.numerator / 2)
+                / rate.numerator;
+            const auto before = presentationAt(pts - 1, rate, metadata);
+            QCOMPARE(before.frame, frame - 1);
+            QCOMPARE(before.nextUs, pts);
+            QCOMPARE(presentationAt(pts, rate, metadata).frame, frame);
+        }
+    }
+}
+
+void TestPlaybackController::variablePlaybackUsesRecordedIntervals()
+{
+    using atk::playback::presentationAt;
+    atk::media::MediaMetadata metadata;
+    metadata.videoStartTime = 500;
+    metadata.videoTimeBase = {1, 1000};
+    metadata.presentationTicks = {500, 550, 650, 670};
+    metadata.variableTimingHint = true;
+    metadata.durationUs = 250'000;
+    const auto at = [&](int64_t us) { return presentationAt(us, {24, 1}, metadata); };
+    QCOMPARE(at(49'999).frame, 0);
+    QCOMPARE(at(50'000).frame, 1);
+    QCOMPARE(at(149'999).nextUs, 150'000);
+    QCOMPARE(at(150'000).frame, 2);
+    QCOMPARE(at(169'999).frame, 2);
+    QCOMPARE(at(170'000).frame, 3);
+    QCOMPARE(at(249'999).nextUs, 250'000);
+    QCOMPARE(at(250'000).frame, 4);
+}
 
 void TestPlaybackController::playbackSpeedSnapsAndSteps()
 {

@@ -81,6 +81,8 @@ private slots:
     void manualMediaScrubProfile();
     void explicitSeekResetsLogicalTarget();
     void realTimePlaybackCrossesLoopBoundary();
+    void playbackAndResumeKeepConsecutiveFrames();
+    void blockedDisplayResumesFromFirstUnseenPicture();
     void frameStepAudioUsesExactTargetAndDirection();
     void variableRateStepsFollowDecodedPictures();
     void fiveFrameStepsRespectVisibleEdgesAndPause();
@@ -759,6 +761,67 @@ void TestPlaybackInteraction::explicitSeekResetsLogicalTarget()
     fixture.playback.seekFrame(100);
     QCOMPARE(fixture.playback.navigationFrame(), qint64(100));
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(100), 10000);
+}
+
+void TestPlaybackInteraction::playbackAndResumeKeepConsecutiveFrames()
+{
+    QList<qint64> presented;
+    Fixture fixture;
+    QVERIFY(fixture.open());
+    auto& playback = fixture.playback;
+    playback.setMuted(true); // keep the audio path active
+    playback.setLoopEnabled(false);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 0, 5000);
+
+    connect(&playback, &PlaybackController::frameChanged, this,
+            [&](const atk::media::VideoFrame& frame) {
+        if (presented.isEmpty() || presented.constLast() != frame.frameIndex)
+            presented.append(frame.frameIndex);
+    });
+    for (int run = 0; run < 2; ++run) {
+        const auto start = playback.currentVideoFrame().frameIndex;
+        presented = {start};
+        playback.play();
+        QTRY_VERIFY_WITH_TIMEOUT(presented.size() >= 8, 5000);
+        playback.pause();
+        for (qsizetype i = 0; i < presented.size(); ++i)
+            QCOMPARE(presented.at(i), start + i);
+        QCOMPARE(playback.droppedFrameCount(), 0);
+    }
+
+    // Playback clock calibration cannot move the paused navigation origin.
+    const auto paused = playback.currentVideoFrame().frameIndex;
+    playback.stepBackward();
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, paused - 1);
+    playback.stepForward();
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, paused);
+}
+
+void TestPlaybackInteraction::blockedDisplayResumesFromFirstUnseenPicture()
+{
+    QList<qint64> frames{0};
+    Fixture fixture;
+    QVERIFY(fixture.open(QDir(QString::fromUtf8(ATK_TEST_MEDIA_DIR))
+                             .filePath(QStringLiteral("atk_fixture_48f.mp4"))));
+    auto& playback = fixture.playback;
+    playback.setMuted(true);
+    playback.setLoopEnabled(false);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 0, 5000);
+    connect(&playback, &PlaybackController::frameChanged, this,
+            [&](const atk::media::VideoFrame& frame) {
+        if (frames.constLast() != frame.frameIndex) frames.append(frame.frameIndex);
+    });
+    playback.play();
+    // Deliberately withhold GUI events, first inside the lookahead window,
+    // then long enough that both streams must be positioned again.
+    QTRY_VERIFY_WITH_TIMEOUT(frames.size() >= 5, 5000);
+    QTest::qSleep(180);
+    QTRY_VERIFY_WITH_TIMEOUT(frames.size() >= 16, 5000);
+    QTest::qSleep(550);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.state(), PlayerState::Ended, 8000);
+    QCOMPARE(frames.size(), 48);
+    for (qsizetype i = 0; i < frames.size(); ++i) QCOMPARE(frames.at(i), i);
+    QCOMPARE(playback.droppedFrameCount(), 0);
 }
 
 void TestPlaybackInteraction::realTimePlaybackCrossesLoopBoundary()

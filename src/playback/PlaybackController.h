@@ -8,6 +8,7 @@
 #include "media/MediaMetadata.h"
 #include "media/ImageSource.h"
 #include "media/VideoFrame.h"
+#include "playback/PlaybackClock.h"
 
 #include <QObject>
 #include <QString>
@@ -332,14 +333,14 @@ private:
 
     /// Master media position in microseconds: the audio device when there is
     /// audio, the monotonic clock otherwise.
-    int64_t masterPositionUs() const;
+    int64_t masterPositionUs();
 
     void startDisplayTimer();
     void stopDisplayTimer();
     int displayIntervalMs() const;
 
     /// Displays `frame` and updates the timeline playhead.
-    void presentFrame(const media::VideoFrame& frame);
+    void presentFrame(media::VideoFrame frame);
 
     /// Moves to `frame` without playing: cache lookup, else a decode request.
     void seekAndShow(int64_t frame, bool keepPlaying);
@@ -416,6 +417,7 @@ private:
     int64_t m_lastAudioEpochUs = -1;
     /// Monotonic reference captured when playback started, in nanoseconds.
     int64_t m_monotonicStartNs = 0;
+    AudioPlaybackClock m_audioClock;
     /// A stopped review mutation invalidated the reusable normal-playback
     /// epoch. Cleared only after an authoritative restart is ready.
     bool m_playbackEpochDirty = false;

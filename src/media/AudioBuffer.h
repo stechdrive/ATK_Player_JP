@@ -81,8 +81,12 @@ inline int64_t trimAudioChunkBefore(AudioChunk& chunk, const AudioFormat& format
         chunk = AudioChunk{};
         return removed;
     }
+    // Timestamps have already been rounded to microseconds. Truncating here
+    // can keep the previous sample at a fractional-rate frame boundary.
+    const int64_t samples = ((mediaOriginUs - chunk.ptsUs) * format.sampleRate
+                             + 500'000) / 1'000'000;
     const int64_t removed = std::clamp<int64_t>(
-        format.microsecondsToBytes(mediaOriginUs - chunk.ptsUs), 0, chunk.pcm.size());
+        samples * format.bytesPerFrame(), 0, chunk.pcm.size());
     chunk.pcm.remove(0, static_cast<qsizetype>(removed));
     chunk.ptsUs += format.bytesToMicroseconds(removed);
     return removed;

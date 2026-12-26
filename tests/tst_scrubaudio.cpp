@@ -63,6 +63,8 @@ private slots:
     void coversEachSampleExactlyOnce();
     void usesRealPresentationBoundaries();
     void frameStepsNeverIncludeAdjacentSamples();
+    void firstAacStepMatchesContinuousAudio();
+    void delayedTrackSharesPlaybackAndStepOrigin();
     void resampledStepsMatchContinuousPcmThroughEof();
     void deliversGrainForRequestedPosition();
     void grainContentMatchesThePosition();
@@ -197,6 +199,50 @@ void TestScrubAudio::frameStepsNeverIncludeAdjacentSamples()
             }
         }
     }
+}
+
+void TestScrubAudio::firstAacStepMatchesContinuousAudio()
+{
+    using namespace atk::media;
+    const QString path = QDir(QString::fromUtf8(ATK_TEST_MEDIA_DIR))
+                             .filePath(QStringLiteral("atk_fixture_48f.mp4"));
+    const AudioFormat format{48000, 1, 2};
+    AudioSourceReader reader;
+    QString error;
+    QVERIFY2(reader.open(path, format, &error), qPrintable(error));
+    AudioChunk chunk;
+    QByteArray reference;
+    constexpr int samples = 2000; // 48 kHz, 24 fps fixture
+    while (reference.size() < samples * format.bytesPerFrame()) {
+        QVERIFY2(reader.readChunk(chunk, &error), qPrintable(error));
+        reference.append(chunk.pcm);
+    }
+
+    ScrubAudioWorker worker;
+    worker.openSource(path, format.sampleRate, format.channelCount, 1);
+    QSignalSpy ready(&worker, &ScrubAudioWorker::grainReady);
+    worker.requestSamples(0, samples, 1, 1);
+    QCOMPARE(ready.size(), 1);
+    QCOMPARE(ready.constFirst().at(0).toByteArray(), reference.left(samples * format.bytesPerFrame()));
+}
+
+void TestScrubAudio::delayedTrackSharesPlaybackAndStepOrigin()
+{
+    using namespace atk::media;
+    MediaMetadata metadata;
+    metadata.frameRate = {24000, 1001};
+    metadata.videoTimeBase = {1, 24000};
+    metadata.videoStartTime = 48000;
+    metadata.audioStartTimeUs = 2'250'000;
+    const auto offset = primaryAudioOffsetUs(metadata);
+    QCOMPARE(offset, -250'000);
+    VideoFrame frame;
+    frame.frameIndex = 5;
+    frame.ptsTicks = metadata.videoStartTime + 5 * 1001;
+    const auto range = frameAudioRange(frame, metadata, 48000, offset);
+    QCOMPARE(range.first, -1990);
+    QCOMPARE(range.end, 12);
+    QCOMPARE(range.count(), 2002);
 }
 
 void TestScrubAudio::resampledStepsMatchContinuousPcmThroughEof()

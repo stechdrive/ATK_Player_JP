@@ -6,14 +6,15 @@
 
 extern "C" {
 #include <libavutil/rational.h>
+struct AVFormatContext;
 }
 
 // ---------------------------------------------------------------------------
 // Shared FFmpeg helpers.
 //
 // One place for error translation and rational/time-base arithmetic, so those
-// two things are never reimplemented per call site. Everything here is pure and
-// thread-safe.
+// two things are never reimplemented per call site. Seek on the thread
+// that owns the input format context.
 // ---------------------------------------------------------------------------
 
 namespace atk::media::ffmpeg {
@@ -30,6 +31,11 @@ QString errorString(const char* context, int errorCode);
 
 /// Library versions, for the startup banner.
 QString libraryVersions();
+
+/// Seek to or before the requested PTS. At the start of a track, an optional
+/// AAC stream may have an earlier packet required to reconstruct sample zero.
+int seekBackward(AVFormatContext* input, int streamIndex, int64_t targetPts,
+                 int prerollAudioIndex = -1);
 
 // --- Time-base conversion --------------------------------------------------
 //

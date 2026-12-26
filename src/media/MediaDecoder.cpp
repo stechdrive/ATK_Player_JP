@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 #include "core/Logging.h"
+#include "media/FrameAudioRange.h"
 #include "platform/VideoDevice.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 #include "media/ffmpeg/VideoColorConversion.h"
@@ -1422,8 +1423,10 @@ bool MediaDecoder::seekToFrameIndex(int64_t index, QString* error)
     // AVSEEK_FLAG_BACKWARD asks for the keyframe at or before the target, which
     // is what allows decoding forward to land on the exact frame. Seeking
     // forward would overshoot and make the requested frame unreachable.
-    const int result = av_seek_frame(m_format.get(), m_metadata.videoStreamIndex,
-                                     targetPts, AVSEEK_FLAG_BACKWARD);
+    const bool jointStart = target == 0 && m_outputAudioFormat.isValid()
+        && m_metadata.audioStartTimeUs == 0 && m_metadata.videoStartTime == 0;
+    const int result = ffmpeg::seekBackward(m_format.get(), m_metadata.videoStreamIndex,
+                                             targetPts, jointStart ? m_metadata.audioStreamIndex : -1);
     if (result < 0) {
         if (error) {
             *error = QCoreApplication::translate("MediaDecoder", "Seek failed: %1").arg(ffmpeg::errorString(result));
@@ -1461,6 +1464,43 @@ bool MediaDecoder::seekToFrameIndex(int64_t index, QString* error)
     return true;
 }
 
+bool MediaDecoder::prepareAudioPlayback(int64_t index, VideoFrame& positioned, QString* error,
+                                        const CancelPredicate& isCancelled)
+{
+    // AAC needs the previous transform block for overlap. A video seek can
+    // land exactly on the picture and still lack that block (e.g. intra MOV).
+    const int64_t overlapUs = m_audioCodec && m_audioCodec->codec_id == AV_CODEC_ID_AAC
+        && m_audioCodec->sample_rate > 0
+        ? ffmpeg::ptsToMicroseconds(m_audioCodec->frame_size > 0 ? m_audioCodec->frame_size : 1024,
+                                    {1, m_audioCodec->sample_rate}) : 0;
+    if (positioned.frameIndex == index) {
+        // At frame zero the initial seek has already restored codec priming.
+        const int64_t neededUs = positioned.ptsUs + primaryAudioOffsetUs(m_metadata) - overlapUs;
+        if (index == 0 || (!m_pendingAudio.empty() && m_pendingAudio.size() < kMaxPendingAudio
+                           && m_pendingAudio.front().ptsUs <= neededUs)) {
+            return true;
+        }
+    }
+
+    // Seek before the packet that straddles the boundary, then decode to
+    // the actual picture. Only Play pays this cost, never a scrub request.
+    int64_t seekFrame = std::max<int64_t>(0, index - 1);
+    const auto& ticks = m_metadata.presentationTicks;
+    if (overlapUs > 0 && index > 0 && index < ticks.size()) {
+        const auto base = m_metadata.videoTimeBase;
+        while (seekFrame > 0 && ffmpeg::ptsToMicroseconds(ticks.at(index) - ticks.at(seekFrame),
+                {base.numerator, base.denominator}) < overlapUs) {
+            --seekFrame;
+        }
+    } else if (overlapUs > 0 && m_metadata.frameRate.isValid()) {
+        const auto rate = m_metadata.frameRate;
+        const auto frames = av_rescale_q_rnd(overlapUs, {1, 1'000'000},
+                                              {rate.denominator, rate.numerator}, AV_ROUND_UP);
+        seekFrame = std::max<int64_t>(0, index - frames);
+    }
+    return decodeToFrame(index, seekFrame, positioned, error, isCancelled, nullptr);
+}
+
 bool MediaDecoder::cancelled(const CancelPredicate& isCancelled)
 {
     return static_cast<bool>(isCancelled) && isCancelled();
@@ -1469,6 +1509,14 @@ bool MediaDecoder::cancelled(const CancelPredicate& isCancelled)
 bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
                                 const CancelPredicate& isCancelled,
                                 std::vector<VideoFrame>* preceding)
+{
+    return decodeToFrame(index, std::nullopt, out, error, isCancelled, preceding);
+}
+
+bool MediaDecoder::decodeToFrame(int64_t index, std::optional<int64_t> seekFrom,
+                                 VideoFrame& out, QString* error,
+                                 const CancelPredicate& isCancelled,
+                                 std::vector<VideoFrame>* preceding)
 {
     if (!m_open || !m_metadata.hasVideo) {
         if (error) {
@@ -1521,7 +1569,9 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
     const int64_t sequentialWindow = std::max<int64_t>(
         std::max<int64_t>(2, static_cast<int64_t>(std::ceil(m_metadata.frameRate.toDouble()))),
         std::min(m_keyframeInterval, kMaxForwardDecode));
-    if (target >= m_nextVideoFrameIndex
+    // The fast path may give up and seek directly to target. It cannot be
+    // used when playback needs an earlier packet for audio overlap.
+    if (!seekFrom && target >= m_nextVideoFrameIndex
         && target - m_nextVideoFrameIndex <= sequentialWindow) {
         // Walk the frames as they come rather than by m_nextVideoFrameIndex:
         // draining at the end of a file decodes several frames at once and
@@ -1550,7 +1600,7 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
         // to the established seek/decode-forward path.
     }
 
-    int64_t seekTarget = target;
+    int64_t seekTarget = seekFrom.value_or(target);
 
     for (int attempt = 0; attempt <= kSeekRetryAttempts; ++attempt) {
         if (!seekToFrameIndex(seekTarget, error)) {
@@ -1598,6 +1648,14 @@ bool MediaDecoder::frameAtIndex(int64_t index, VideoFrame& out, QString* error,
                 // back rather than showing the wrong frame.
                 overshot = true;
                 break;
+            }
+            if (seekFrom && m_pendingAudio.size() > 1) {
+                // A long GOP can fill the bounded PCM queue before reaching
+                // the restart point. Release only blocks already passed by
+                // the video, retaining the one spanning the boundary.
+                const auto audioUs = frame.ptsUs + primaryAudioOffsetUs(m_metadata);
+                while (m_pendingAudio.size() > 1 && m_pendingAudio[1].ptsUs <= audioUs)
+                    m_pendingAudio.pop_front();
             }
             if (preceding && history > 0 && frame.frameIndex >= target - history
                 && frame.isValid() && preceding->size() < static_cast<size_t>(history)

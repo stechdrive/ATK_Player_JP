@@ -4,6 +4,7 @@
 
 #include "audio/AudioRingBuffer.h"
 #include "core/Logging.h"
+#include "media/FrameAudioRange.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 
 #include <QMetaObject>
@@ -62,8 +63,7 @@ void DecoderWorker::shutdown()
     m_pendingAudio = AudioChunk{};
     m_pendingAudioOffset = 0;
     m_audioTrimBeforeUs = -1;
-    m_positionedFrameIndex = -1;
-    m_positionedFramePtsUs = -1;
+    m_positionedFrame = {};
 
     // Release FFmpeg here rather than leaving it to the destructor, so teardown
     // is an explicit step that happens before the thread is joined.
@@ -87,8 +87,9 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
     m_pendingAudio = AudioChunk{};
     m_pendingAudioOffset = 0;
     m_audioTrimBeforeUs = -1;
-    m_positionedFrameIndex = -1;
-    m_positionedFramePtsUs = -1;
+    m_positionedFrame = {};
+    m_audioLeadInFrames = 0;
+    m_audioPtsOffsetUs = 0;
     m_decodedAheadTo = -1;
 
     if (m_audioBuffer) {
@@ -192,15 +193,15 @@ void DecoderWorker::configureAudio(int sampleRate, int channelCount)
     // back to the exact displayed epoch now that audio is configured, or the
     // first playback run starts with a shortened audio stream and its master
     // clock stalls before the final video frames/loop boundary.
-    if (m_positionedFrameIndex >= 0) {
+    if (m_positionedFrame.frameIndex >= 0) {
         QString seekError;
-        if (!m_decoder->seekToFrameIndex(m_positionedFrameIndex, &seekError)) {
+        if (!m_decoder->seekToFrameIndex(m_positionedFrame.frameIndex, &seekError)) {
             qCWarning(log::media).noquote()
                 << "Could not restore decoder after audio configuration:" << seekError;
             emit decodeError(seekError);
             return;
         }
-        m_audioTrimBeforeUs = m_positionedFramePtsUs;
+        alignAudioToFrame(m_positionedFrame);
         m_pendingAudio = AudioChunk{};
         m_pendingAudioOffset = 0;
     }
@@ -235,11 +236,12 @@ void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration, b
 
     // A frame request means the playhead moved, so anything buffered for audio
     // belongs to the old position.
-    if (m_audioBuffer) {
+    if (m_audioEnabled && m_audioBuffer) {
         m_audioBuffer->clear();
     }
     m_pendingAudio = AudioChunk{};
     m_pendingAudioOffset = 0;
+    m_positionedFrame = {};
 
     VideoFrame frame;
     QString error;
@@ -269,9 +271,9 @@ void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration, b
         earlier.sourceGeneration = frame.sourceGeneration;
         emit historyFrameReady(earlier, requestGeneration);
     }
-    m_positionedFrameIndex = frame.frameIndex;
-    m_positionedFramePtsUs = frame.ptsUs;
-    m_audioTrimBeforeUs = frame.ptsUs;
+    m_positionedFrame = frame;
+    m_positionedFrame.image = {}; // Only the timing is needed for a later Play.
+    alignAudioToFrame(frame);
 
     m_reachedEnd = false;
     m_decodedAheadTo = frame.frameIndex;
@@ -290,29 +292,34 @@ void DecoderWorker::startPlayback(qint64 fromFrameIndex, quint64 requestGenerati
         return;
     }
 
-    // Only reposition when the decoder is not already sitting at the right
-    // place; a needless seek at the start of every play would drop the frames
-    // already decoded ahead.
-    if (m_positionedFrameIndex != fromFrameIndex) {
-        QString error;
-        if (!m_decoder->seekToFrameIndex(fromFrameIndex, &error)) {
-            emit decodeError(error);
-            return;
-        }
-        if (m_audioBuffer) {
-            m_audioBuffer->clear();
-        }
+    // A completed navigation leaves the decoder ready for exactly one start.
+    // After preroll the decoder is ahead, even if Play is pressed again on
+    // the very same picture. A cached picture alone cannot restore the PCM.
+    const auto& metadata = m_decoder->metadata();
+    const bool primaryAudio = m_audioEnabled && m_audioBuffer && metadata.hasAudio
+        && m_decoder->outputAudioFormat().isValid();
+    VideoFrame anchor = std::exchange(m_positionedFrame, {});
+    QString error;
+    if (primaryAudio) {
+        m_audioBuffer->clear();
         m_pendingAudio = AudioChunk{};
         m_pendingAudioOffset = 0;
-        m_audioTrimBeforeUs = -1;
-        m_positionedFramePtsUs = -1;
+        if (!m_decoder->prepareAudioPlayback(fromFrameIndex, anchor, &error,
+                [this, requestGeneration] { return isStale(requestGeneration); })) {
+            if (!isStale(requestGeneration)) emit decodeError(error);
+            return;
+        }
+        alignAudioToFrame(anchor);
+    } else if (anchor.frameIndex != fromFrameIndex
+               && !m_decoder->seekToFrameIndex(fromFrameIndex, &error)) {
+        emit decodeError(error);
+        return;
     }
 
-    const auto& metadata = m_decoder->metadata();
     const auto& ticks = metadata.presentationTicks;
     const auto base = metadata.videoTimeBase;
-    const int64_t playbackOriginUs = m_positionedFramePtsUs >= 0
-        ? m_positionedFramePtsUs
+    const int64_t playbackOriginUs = anchor.frameIndex == fromFrameIndex && anchor.ptsUs >= 0
+        ? anchor.ptsUs
         : (fromFrameIndex >= 0 && fromFrameIndex < ticks.size()
            ? ffmpeg::ptsToMicroseconds(ticks.at(fromFrameIndex) - metadata.videoStartTime,
                                        {base.numerator, base.denominator})
@@ -445,6 +452,21 @@ void DecoderWorker::pumpAudio()
     pumpAudioUpTo(kAudioTargetMs, kMaxAudioBytesPerStep);
 }
 
+void DecoderWorker::alignAudioToFrame(const VideoFrame& frame)
+{
+    const auto& format = m_decoder->outputAudioFormat();
+    if (!format.isValid() || frame.frameIndex < 0) return;
+    const auto& metadata = m_decoder->metadata();
+    const int64_t offsetUs = primaryAudioOffsetUs(metadata);
+    // Use exactly the same sample boundary as a single-frame audio step,
+    // including fractional rates and track origins that differ from video.
+    const auto first = frameAudioRange(frame, metadata, format.sampleRate, offsetUs).first;
+    const int64_t firstUs = ffmpeg::ptsToMicroseconds(first, {1, format.sampleRate});
+    m_audioTrimBeforeUs = std::max<int64_t>(0, firstUs);
+    m_audioLeadInFrames = -std::min<int64_t>(0, first);
+    m_audioPtsOffsetUs = frame.ptsUs - firstUs;
+}
+
 void DecoderWorker::pumpAudioUpTo(int64_t targetMs, int64_t maxBytesThisCall)
 {
     if (!m_audioEnabled || !m_audioBuffer || !m_decoder->isOpen() || !m_decoder->metadata().hasAudio) {
@@ -468,13 +490,22 @@ void DecoderWorker::pumpAudioUpTo(int64_t targetMs, int64_t maxBytesThisCall)
     // packets interleaved with it -- before video decoding got a turn.
     while (writtenThisCall < maxBytesThisCall) {
         if (m_pendingAudio.pcm.isEmpty()) {
-            AudioChunk chunk;
-            QString error;
-            const DecodeStatus status = m_decoder->nextAudioChunk(chunk, &error);
-            if (status != DecodeStatus::Ok) {
-                return;
+            if (m_audioLeadInFrames > 0) {
+                // Preserve a late track's leading silence without allocating
+                // the entire gap or decoding video up to the first audio packet.
+                const auto format = m_decoder->outputAudioFormat();
+                const auto count = std::min(m_audioLeadInFrames,
+                                             kAudioPushChunkBytes / format.bytesPerFrame());
+                m_pendingAudio.ptsUs = ffmpeg::ptsToMicroseconds(-m_audioLeadInFrames,
+                                                                  {1, format.sampleRate});
+                m_pendingAudio.pcm = QByteArray(count * format.bytesPerFrame(), '\0');
+                m_audioLeadInFrames -= count;
+            } else {
+                QString error;
+                if (m_decoder->nextAudioChunk(m_pendingAudio, &error) != DecodeStatus::Ok) {
+                    return;
+                }
             }
-            m_pendingAudio = std::move(chunk);
             m_pendingAudioOffset = 0;
         }
 
@@ -496,7 +527,7 @@ void DecoderWorker::pumpAudioUpTo(int64_t targetMs, int64_t maxBytesThisCall)
         const int64_t written = m_audioBuffer->write(
             m_pendingAudio.pcm.constData() + m_pendingAudioOffset,
             attempt,
-            m_pendingAudio.ptsUs + consumedUs);
+            m_pendingAudio.ptsUs + m_audioPtsOffsetUs + consumedUs);
 
         if (written <= 0) {
             // Buffer full: leave the rest for the next pump.
@@ -565,7 +596,8 @@ void DecoderWorker::primeAudio(int targetMs)
 
     const int64_t buffered = bufferedAudioMs();
     qCDebug(log::media) << "Audio primed to" << buffered << "ms (target" << targetMs << "ms)";
-    emit audioPrimed(static_cast<int>(buffered), m_positionedFramePtsUs,
+    emit audioPrimed(static_cast<int>(buffered),
+                     m_positionedFrame.frameIndex >= 0 ? m_positionedFrame.ptsUs : -1,
                      m_generations->currentRequest());
 }
 

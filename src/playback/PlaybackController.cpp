@@ -33,9 +33,9 @@ constexpr int kIdleDisplayIntervalMs = 33;
 /// Never tick slower than this, so scrubbing stays responsive on low-rate media.
 constexpr int kMaxDisplayIntervalMs = 40;
 
-/// A frame this far past its presentation time during playback is not worth
-/// showing -- the next one is already due.
-constexpr int64_t kLateFrameToleranceUs = 100'000;
+/// Allow a briefly late decoder to deliver the next picture. A picture
+/// already in the playback queue can be recovered for the full lookahead.
+constexpr int64_t kDecodeGraceUs = 100'000;
 
 /// How far ahead of the playhead to keep decoded frames, in milliseconds.
 ///
@@ -48,12 +48,6 @@ constexpr int64_t kLookaheadMs = 400;
 /// Bounds on the derived lookahead, whatever the arithmetic produces.
 constexpr int kMinLookaheadFrames = 3;
 constexpr int kMaxLookaheadFrames = 24;
-
-/// Frames to have queued before entering Playing.
-///
-/// Starting with an empty queue guarantees the first tick misses, which is
-/// visible as a stutter at the very moment the user presses play.
-constexpr int kPrerollFrames = 4;
 
 /// How often the playback performance summary is emitted.
 constexpr int64_t kPerfReportIntervalNs = 1'000'000'000;
@@ -457,7 +451,12 @@ void PlaybackController::requestScrubAudioAt(int64_t frame)
 
     const int64_t sourceAUs = mediaTimeForFrame(frame);
     const int64_t mediaUs = m_compareAudioOverride
-        ? comparisonProviderTimeUs(sourceAUs) : sourceAUs;
+        ? comparisonProviderTimeUs(sourceAUs) : sourceAUs + media::primaryAudioOffsetUs(m_metadata);
+    if (mediaUs < 0) {
+        // Do not preview the first sound while dragging through a silent lead-in.
+        cancelReviewAudio();
+        return;
+    }
     const auto sequence = beginReviewAudio(mediaUs, m_scrubAudioReversed, true);
     emit requestScrubGrain(mediaUs, audio::ScrubAudioEngine::kGrainDurationUs,
                            sequence, m_generations->currentSource());
@@ -469,11 +468,9 @@ void PlaybackController::requestFrameStepAudioAt(const media::VideoFrame& frame,
     if (!m_frameStepAudioEnabled || !m_hasMedia || !hasAudio || !m_scrubAudio
         || m_scrubAudio->isMuted() || m_scrubbing || isPlaying()) return;
 
-    const auto base = m_metadata.videoTimeBase;
     const int64_t offset = m_compareAudioOverride
         ? m_compareAudioProviderOriginUs - m_compareAudioMasterOriginUs
-        : media::ffmpeg::ptsToMicroseconds(m_metadata.videoStartTime,
-              {base.numerator, base.denominator}) - m_metadata.audioStartTimeUs;
+        : media::primaryAudioOffsetUs(m_metadata);
     const auto sequence = beginReviewAudio(frame.ptsUs + offset,
                                            backwards && m_reverseStepSound, false);
     if (!m_scrubAudio->isOpen()) return;
@@ -873,9 +870,9 @@ void PlaybackController::onWorkerFrameReady(const media::VideoFrame& frame,
     ++m_decodedFrames;
     m_cache.insert(frame);
 
-    // Frames at or ahead of the playhead are what playback will need next, so
-    // they also go into the queue, where eviction cannot reach them.
-    if (frame.frameIndex >= m_timeline->currentFrame()) {
+    // The displayed picture already has a strong reference in m_currentFrame.
+    // Reserve every queue slot for the requested lookahead, especially at 4K.
+    if (frame.frameIndex > m_timeline->currentFrame()) {
         m_queue.insert(frame);
     }
 
@@ -1004,10 +1001,10 @@ void PlaybackController::finishPlayback()
     if (m_loopEnabled) {
         qCDebug(log::playback) << "Playhead reached the end; looping";
         m_decoderAtEnd = false;
-    m_presentedFrames = 0;
-    m_decodedFrames = 0;
-    m_perfWindowStartNs = monotonicNowNs();
-    m_cache.resetCounters();
+        m_presentedFrames = 0;
+        m_decodedFrames = 0;
+        m_perfWindowStartNs = monotonicNowNs();
+        m_cache.resetCounters();
         restartPlaybackAtFrame(m_timeline->effectiveStartFrame());
         return;
     }
@@ -1017,7 +1014,7 @@ void PlaybackController::finishPlayback()
     m_generations->bumpRequest();
 
     const int64_t last = effectiveLastFrame();
-    if (last >= 0) {
+    if (last >= 0 && m_currentFrame.frameIndex != last) {
         // Settle on the final frame, displaying it if it is still cached.
         if (const media::VideoFrame* cached = m_cache.find(last)) {
             presentFrame(*cached);
@@ -1174,14 +1171,14 @@ void PlaybackController::onWorkerDecodeError(const QString& message)
     emit errorOccurred(message);
 }
 
-void PlaybackController::presentFrame(const media::VideoFrame& frame)
+void PlaybackController::presentFrame(media::VideoFrame frame)
 {
     m_currentFrame = frame;
     ++m_presentedFrames;
 
-    // Everything before the presented frame is now past and can be released;
-    // the cache still holds it for stepping backwards.
-    m_queue.discardUpTo(frame.frameIndex);
+    // Take the implicitly shared picture by value before releasing its slot.
+    // The independent cache still serves backward steps.
+    m_queue.discardUpTo(frame.frameIndex + 1);
 
     m_timeline->setCurrentFrame(frame.frameIndex);
     emit frameChanged(frame);
@@ -1328,17 +1325,19 @@ bool PlaybackController::usingAudioClock() const
     return m_audioOutput->isDeliveringAudio();
 }
 
-int64_t PlaybackController::masterPositionUs() const
+int64_t PlaybackController::masterPositionUs()
 {
+    const int64_t elapsedNs = monotonicNowNs() - m_monotonicStartNs;
     // Away from normal speed the audio is silent, so it cannot be the clock.
     if (m_playbackSpeed != 1.0) {
-        const double elapsedUs = double(monotonicNowNs() - m_monotonicStartNs) / 1000.0;
+        const double elapsedUs = double(elapsedNs) / 1000.0;
         return m_playbackStartUs + static_cast<int64_t>(std::llround(elapsedUs * m_playbackSpeed));
     }
     if (usingAudioClock()) {
         const int64_t audioPosition = m_audioOutput->positionUs();
         if (audioPosition >= 0) {
-            return audioPosition;
+            return m_playbackStartUs + m_audioClock.elapsedUs(elapsedNs / 1000,
+                audioPosition - m_playbackStartUs);
         }
         // Audio is configured but has not begun delivering yet -- the first
         // buffers are still being filled. Fall through to the monotonic clock
@@ -1346,7 +1345,7 @@ int64_t PlaybackController::masterPositionUs() const
         // playing.
     }
     // No audio, or audio not yet running: a monotonic clock takes the role.
-    return m_playbackStartUs + (monotonicNowNs() - m_monotonicStartNs) / 1000;
+    return m_playbackStartUs + elapsedNs / 1000;
 }
 
 media::FrameRate PlaybackController::effectiveFrameRate() const
@@ -1372,8 +1371,8 @@ int PlaybackController::displayIntervalMs() const
     if (!rate.isValid()) {
         return kIdleDisplayIntervalMs;
     }
-    // Tick about twice per frame so a frame is picked up close to its due time
-    // rather than up to a whole frame late.
+    // Start half a frame in to sample the audio device. Subsequent ticks
+    // schedule the next presentation boundary against the same clock.
     const double fps = rate.toDouble();
     if (fps <= 0.0) {
         return kIdleDisplayIntervalMs;
@@ -1384,6 +1383,7 @@ int PlaybackController::displayIntervalMs() const
 
 void PlaybackController::startDisplayTimer()
 {
+    m_audioClock = {};
     m_displayTimer->start(displayIntervalMs());
 }
 
@@ -1404,69 +1404,78 @@ void PlaybackController::onDisplayTick()
     }
 
     const int64_t positionUs = masterPositionUs();
-    const AVRational avRate{ rate.numerator, rate.denominator };
-    int64_t targetFrame = media::ffmpeg::microsecondsToFrameIndex(positionUs, avRate);
-    const auto& ticks = m_metadata.presentationTicks;
-    if (m_metadata.variableTimingHint && !ticks.isEmpty()) {
-        const auto base = m_metadata.videoTimeBase;
-        const int64_t pts = m_metadata.videoStartTime + media::ffmpeg::microsecondsToPts(
-            positionUs, {base.numerator, base.denominator});
-        const auto after = std::upper_bound(ticks.cbegin(), ticks.cend(), pts);
-        targetFrame = std::max<int64_t>(0, (after - ticks.cbegin()) - 1);
-        if (after == ticks.cend() && m_metadata.durationUs > 0
-            && positionUs >= m_metadata.durationUs)
-            targetFrame = ticks.size();
-    }
-
+    const auto due = presentationAt(positionUs, rate, m_metadata);
     const int64_t start = m_timeline->effectiveStartFrame();
     const int64_t end = effectiveLastFrame();
+    const int64_t current = m_currentFrame.frameIndex;
+    const int64_t next = current + 1;
 
-    if (end >= 0 && targetFrame > end) {
+    // A late UI wakeup or a briefly late decode need not lose a picture.
+    // Give it a separate paint opportunity, then catch up against the same
+    // absolute clock. Do not build an unbounded queue after a long stall.
+    bool recover = false;
+    if (m_playbackSpeed == 1.0 && m_currentFrame.isValid() && current >= start
+        && (end < 0 || next <= end) && due.frame > next) {
+        const auto lateUs = positionUs - mediaTimeForFrame(next);
+        const bool ready = m_queue.find(next) || m_cache.contains(next);
+        recover = (end < 0 || due.frame <= end)
+            && (lateUs <= kDecodeGraceUs || (ready && lateUs <= kLookaheadMs * 1000));
+        if (!recover && (ready || !m_decoderAtEnd)) {
+            // Beyond the buffered window even the sink may have starved.
+            // Resume both streams at the first unseen picture, as on a loop.
+            restartPlaybackAtFrame(next);
+            return;
+        }
+    }
+    const int64_t target = recover ? next : std::max(start, due.frame);
+    if (end >= 0 && target > end) {
+        if (m_currentFrame.isValid() && current < end) {
+            // finishPlayback still presents a cached last frame unless looping.
+            const bool settleLast = !m_loopEnabled && m_cache.contains(end);
+            m_droppedFrames += end - current - (settleLast ? 1 : 0);
+        }
         finishPlayback();
         return;
     }
 
-    const int64_t clamped = std::clamp(targetFrame, start, end < 0 ? targetFrame : end);
+    // Re-arm before sending signals: a slot may pause, seek or close the clip.
+    const double delayMs = double(due.nextUs - positionUs) / (1000.0 * m_playbackSpeed);
+    // Give a recovered frame at least half a period before posting the next
+    // one. An immediate second update can be coalesced into a single paint.
+    const int minimumMs = target > current && m_playbackSpeed == 1.0
+        && !m_metadata.variableTimingHint ? displayIntervalMs() : 1;
+    const int interval = recover ? displayIntervalMs()
+        : static_cast<int>(std::clamp(std::ceil(delayMs), double(minimumMs),
+                                      double(kMaxDisplayIntervalMs)));
+    m_displayTimer->start(interval);
 
     if (inPlaceholderMode()) {
-        // No decoder involved: the placeholder extent is driven straight from
-        // the clock, exactly as it was before there was a decoder.
-        if (clamped != m_timeline->currentFrame()) {
-            m_timeline->setCurrentFrame(clamped);
+        if (target != m_timeline->currentFrame()) {
+            m_timeline->setCurrentFrame(target);
         }
         return;
     }
 
-    if (clamped == m_currentFrame.frameIndex) {
+    if (target <= current) {
         return;
     }
 
-    // Queue first: it holds the lookahead and cannot be evicted from under
-    // playback. The cache is the fallback for material already played, which is
-    // what a loop or a small backward jump lands on.
-    if (const media::VideoFrame* queued = m_queue.find(clamped)) {
-        presentFrame(*queued);
-        emit requestPlayheadFrame(clamped);
-        reportPerformance(false);
-        return;
+    // Queue first: it protects the lookahead from ordinary cache eviction.
+    const media::VideoFrame* frame = m_queue.find(target);
+    if (!frame) {
+        frame = m_cache.find(target);
     }
-
-    if (const media::VideoFrame* cached = m_cache.find(clamped)) {
-        presentFrame(*cached);
-        emit requestPlayheadFrame(clamped);
-        reportPerformance(false);
-        return;
+    if (frame) {
+        // Count actual gaps once. Retrying a late frame is not a drop.
+        if (m_currentFrame.isValid()) {
+            m_droppedFrames += target - next;
+        }
+        presentFrame(*frame);
+    } else {
+        // Keep the current picture and check again before the next deadline.
+        m_displayTimer->start(std::min(interval, 4));
     }
-
-    // The frame is not decoded yet. Keeping the previous one on screen is the
-    // right trade during real-time playback -- but only during playback, never
-    // while stepping, where the exact frame is the whole point.
-    const int64_t lateBy =
-        positionUs - m_currentFrame.ptsUs;
-    if (lateBy > kLateFrameToleranceUs) {
-        ++m_droppedFrames;
-    }
-    emit requestPlayheadFrame(clamped);
+    emit requestPlayheadFrame(target);
     reportPerformance(false);
 }
 
@@ -1539,9 +1548,8 @@ void PlaybackController::play()
             }
         }
 
-        // The audio device is started from onAudioPrimed(), once the worker has
-        // decoded a little audio. Video begins immediately on the monotonic
-        // clock and hands over to audio as soon as it is really delivering.
+        // With an active output at normal speed, the primed callback starts
+        // the sink and the display clock together at the decoded epoch.
     }
 
     setState(PlayerState::Playing);

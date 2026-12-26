@@ -217,8 +217,8 @@ bool AudioSourceReader::seekToMicroseconds(int64_t mediaUs, QString* error)
     const int64_t target = ffmpeg::microsecondsToPts(
         std::max<int64_t>(0, mediaUs) + m_startTimeUs, stream->time_base);
 
-    const int result =
-        av_seek_frame(m_format_ctx.get(), m_streamIndex, target, AVSEEK_FLAG_BACKWARD);
+    const int result = ffmpeg::seekBackward(m_format_ctx.get(), m_streamIndex, target,
+                                            mediaUs <= 0 ? m_streamIndex : -1);
     if (result < 0) {
         if (error) {
             *error = ffmpeg::errorString("av_seek_frame", result);

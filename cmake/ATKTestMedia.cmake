@@ -69,9 +69,10 @@ function(atk_add_test_media)
     set(export120 "${ATK_TEST_MEDIA_DIR}/atk_export_120f.mkv")
     set(export23976 "${ATK_TEST_MEDIA_DIR}/atk_export_23976_120f.mkv")
     set(longgop "${ATK_TEST_MEDIA_DIR}/atk_longgop_96f.mp4")
+    set(aaclonggop "${ATK_TEST_MEDIA_DIR}/atk_aac_longgop_336f.mp4")
 
     add_custom_command(
-        OUTPUT "${lossless}" "${lossy}" "${sync}" "${review}" "${compare30}" "${compare60}" "${external32}" "${export120}" "${export23976}" "${longgop}"
+        OUTPUT "${lossless}" "${lossy}" "${sync}" "${review}" "${compare30}" "${compare60}" "${external32}" "${export120}" "${export23976}" "${longgop}" "${aaclonggop}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${ATK_TEST_MEDIA_DIR}"
 
         # Lossless fixture: FFV1 video, PCM audio, Matroska.
@@ -165,6 +166,16 @@ function(atk_add_test_media)
                 -frames:v 96 -c:v mpeg4 -g 1000 -bf 0 -q:v 3 -pix_fmt yuv420p -an
                 "${longgop}"
 
+        # The second keyframe follows more AAC packets than the pending PCM
+        # queue can hold. Restarting on it still needs the previous AAC block.
+        COMMAND "${ATK_FFMPEG_EXECUTABLE}"
+                -hide_banner -loglevel error -y
+                -f lavfi -i "testsrc2=size=320x180:rate=24:duration=14"
+                -f lavfi -i "sine=frequency=433:sample_rate=48000:duration=14"
+                -c:v mpeg4 -q:v 4 -g 300 -sc_threshold 2147483647
+                -c:a aac -b:a 96k
+                "${aaclonggop}"
+
         COMMENT "Generating deterministic test media fixtures"
         VERBATIM
     )
@@ -236,7 +247,7 @@ function(atk_add_test_media)
         VERBATIM
     )
 
-    add_custom_target(atk_test_media DEPENDS "${variable}" "${lossless}" "${lossy}" "${sync}" "${review}" "${compare30}" "${compare60}" "${external32}" "${export120}" "${export23976}" "${longgop}" ${still_outputs})
+    add_custom_target(atk_test_media DEPENDS "${variable}" "${lossless}" "${lossy}" "${sync}" "${review}" "${compare30}" "${compare60}" "${external32}" "${export120}" "${export23976}" "${longgop}" "${aaclonggop}" ${still_outputs})
     set_target_properties(atk_test_media PROPERTIES FOLDER "Tests")
 
     # Validate what was produced rather than trusting the recipe. If a future

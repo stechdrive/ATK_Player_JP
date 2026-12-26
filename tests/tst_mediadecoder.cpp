@@ -1,5 +1,9 @@
 #include "media/MediaDecoder.h"
 
+#include "audio/AudioRingBuffer.h"
+#include "media/AudioSourceReader.h"
+#include "media/DecodeGeneration.h"
+#include "media/DecoderWorker.h"
 #include "media/FrameCache.h"
 #include "media/FrameAudioRange.h"
 #include "media/MediaMetadata.h"
@@ -115,6 +119,9 @@ private slots:
     void resamplesToRequestedFormat();
     void resamplesToMonoAndDifferentRate();
     void seekAudioCanBeTrimmedToVideoEpoch();
+    void audioPrerollRestartsAtPresentedFrame();
+    void aacRestartsMatchContinuousDecode();
+    void audioTrimUsesNearestSample();
 
     // --- Cache ------------------------------------------------------------
     void cacheRejectsForeignSourceGeneration();
@@ -798,6 +805,78 @@ void TestMediaDecoder::resamplesToMonoAndDifferentRate()
     QCOMPARE(decoder.nextAudioChunk(chunk, &error), DecodeStatus::Ok);
     QVERIFY(chunk.isValid());
     QCOMPARE(chunk.pcm.size() % format.bytesPerFrame(), qsizetype(0));
+}
+
+void TestMediaDecoder::audioPrerollRestartsAtPresentedFrame()
+{
+    auto buffer = std::make_shared<atk::audio::AudioRingBuffer>();
+    auto generations = std::make_shared<atk::media::DecodeGenerations>();
+    atk::media::DecoderWorker worker(buffer, generations);
+    qint64 origin = -1;
+    connect(&worker, &atk::media::DecoderWorker::audioPrimed, this,
+            [&](int, qint64 us, quint64) { origin = us; });
+    worker.openMedia(syncFixture(), generations->bumpSource());
+    worker.configureAudio(48000, 2);
+
+    // Resume from cache, restart within the old audio lookahead, and press
+    // Play again without moving the playhead. Check the queued PCM itself.
+    for (const int frame : {0, 29, 30, 0, 0, 63, 18, 19}) {
+        if (frame == 19) worker.requestFrame(frame, generations->bumpRequest());
+        origin = -1;
+        worker.startPlayback(frame, generations->bumpRequest());
+        QVERIFY(origin >= 0);
+        QVERIFY(qAbs(origin - frame * 1'000'000LL / 24) <= 500);
+        QVERIFY(!buffer->isEmpty());
+        QVERIFY(qAbs(buffer->nextReadPtsUs() - origin) <= 21);
+        worker.stopPlayback();
+        buffer->clear();
+    }
+    worker.shutdown();
+}
+
+void TestMediaDecoder::aacRestartsMatchContinuousDecode()
+{
+    const auto path = QDir(fixtureDir()).filePath(QStringLiteral("atk_aac_longgop_336f.mp4"));
+    const AudioFormat format{48000, 2, 2};
+    const int bytes = 2000 * format.bytesPerFrame(); // 48 kHz / 24 fps
+    atk::media::AudioSourceReader continuous;
+    QString error;
+    QVERIFY2(continuous.open(path, format, &error), qPrintable(error));
+    QByteArray reference;
+    AudioChunk chunk;
+    while (continuous.readChunk(chunk, &error)) {
+        reference.append(chunk.pcm);
+    }
+    QVERIFY(reference.size() >= 336 * bytes);
+
+    auto buffer = std::make_shared<atk::audio::AudioRingBuffer>();
+    auto generations = std::make_shared<atk::media::DecodeGenerations>();
+    atk::media::DecoderWorker worker(buffer, generations);
+    worker.openMedia(path, generations->bumpSource());
+    worker.configureAudio(format.sampleRate, format.channelCount);
+    // Seek straight to the second keyframe without first learning the GOP
+    // length. Correct timestamps alone do not prove AAC overlap was decoded.
+    for (int index : {300, 299, 301, 0, 1, 72, 300, 0}) {
+        worker.requestFrame(index, generations->bumpRequest());
+        worker.startPlayback(index, generations->bumpRequest());
+        QByteArray pcm(bytes, '\0');
+        QCOMPARE(buffer->read(pcm.data(), bytes), bytes);
+        QVERIFY2(pcm == reference.mid(index * bytes, bytes),
+                 qPrintable(QStringLiteral("Wrong first PCM at frame %1").arg(index)));
+        worker.stopPlayback();
+    }
+    worker.shutdown();
+}
+
+void TestMediaDecoder::audioTrimUsesNearestSample()
+{
+    const AudioFormat format{48000, 2, 2};
+    AudioChunk chunk{0, QByteArray(3000 * format.bytesPerFrame(), 'x')};
+    // 1001/24000 seconds is exactly 2002 samples, rounded to 41708 µs.
+    const auto removed = atk::media::trimAudioChunkBefore(chunk, format, 41'708);
+    QCOMPARE(removed, 2002 * format.bytesPerFrame());
+    QCOMPARE(chunk.pcm.size(), 998 * format.bytesPerFrame());
+    QCOMPARE(chunk.ptsUs, 41'708);
 }
 
 void TestMediaDecoder::seekAudioCanBeTrimmedToVideoEpoch()

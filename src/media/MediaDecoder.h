@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace atk::media {
@@ -147,6 +148,11 @@ public:
     /// discarding buffered output. Does not decode.
     bool seekToFrameIndex(int64_t index, QString* error);
 
+    /// Prepare both streams for playback from index. A previously decoded
+    /// picture can be reused only if the matching audio is still available.
+    bool prepareAudioPlayback(int64_t index, VideoFrame& positioned, QString* error,
+                              const CancelPredicate& isCancelled = {});
+
     /// Counts the video frames by decoding the whole stream, then restores the
     /// start position. Also builds a PTS index for short sources with variable
     /// timing. Counting skips audio, hardware downloads and RGB conversion.
@@ -160,6 +166,11 @@ public:
     static constexpr int64_t kMaxFramesToCount = 20000;
 
 private:
+    /// A required seek point keeps audio preroll intact even for long GOPs.
+    bool decodeToFrame(int64_t index, std::optional<int64_t> seekFrom, VideoFrame& out,
+                       QString* error, const CancelPredicate& isCancelled,
+                       std::vector<VideoFrame>* preceding);
+
     /// Reads one packet and routes it to whichever decoder owns its stream,
     /// appending any output to the pending queues.
     DecodeStatus pump(QString* error);

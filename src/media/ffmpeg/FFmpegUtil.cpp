@@ -57,6 +57,25 @@ QString libraryVersions()
              versionTriplet(swresample_version()));
 }
 
+int seekBackward(AVFormatContext* input, int streamIndex, int64_t targetPts,
+                 int prerollAudioIndex)
+{
+    if (prerollAudioIndex >= 0 && static_cast<unsigned>(prerollAudioIndex) < input->nb_streams) {
+        AVStream* audio = input->streams[prerollAudioIndex];
+        // MOV/MP4 can put the AAC overlap in a discard packet before the
+        // first audible sample. A seek to zero alone skips that packet.
+        const auto* initial = audio->codecpar->codec_id == AV_CODEC_ID_AAC
+            ? avformat_index_get_entry(audio, 0) : nullptr;
+        if (initial && initial->timestamp != AV_NOPTS_VALUE
+            && initial->timestamp < audio->start_time
+            && av_seek_frame(input, prerollAudioIndex, initial->timestamp,
+                             AVSEEK_FLAG_BACKWARD) >= 0) {
+            return 0;
+        }
+    }
+    return av_seek_frame(input, streamIndex, targetPts, AVSEEK_FLAG_BACKWARD);
+}
+
 bool isValidRational(AVRational rational)
 {
     return rational.num > 0 && rational.den > 0;

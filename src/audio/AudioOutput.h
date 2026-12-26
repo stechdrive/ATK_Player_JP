@@ -19,8 +19,8 @@ class AudioRingBuffer;
 /// The position report is the important part. When a file has audio, audio is
 /// the synchronisation master: it cannot be stretched or skipped without being
 /// audible, whereas a video frame shown a moment late is not. Video is
-/// therefore displayed according to what the audio device has actually
-/// consumed, which is what positionUs() returns.
+/// therefore paced by the device. PlaybackController accounts for any
+/// initially queued audio and interpolates the block-based position reports.
 ///
 /// Lives on the UI thread and pulls from a ring buffer the decode thread fills.
 class AudioOutput : public QObject {
@@ -57,7 +57,7 @@ public:
 
     bool isRunning() const { return m_running; }
 
-    /// Media position of the audio currently being heard, in microseconds.
+    /// Media position processed by the sink, including any device lead, in µs.
     /// Returns -1 when no meaningful position exists yet.
     int64_t positionUs() const;
 

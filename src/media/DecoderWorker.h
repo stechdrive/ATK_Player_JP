@@ -151,6 +151,7 @@ private:
 
     /// Milliseconds of audio currently queued for the device.
     int64_t bufferedAudioMs() const;
+    void alignAudioToFrame(const VideoFrame& frame);
     bool preparePendingAudioForEpoch();
     void scheduleNextStep();
 
@@ -166,8 +167,9 @@ private:
     AudioChunk m_pendingAudio;
     int64_t m_pendingAudioOffset = 0;
     int64_t m_audioTrimBeforeUs = -1;
-    int64_t m_positionedFrameIndex = -1;
-    int64_t m_positionedFramePtsUs = -1;
+    int64_t m_audioLeadInFrames = 0;
+    int64_t m_audioPtsOffsetUs = 0;
+    VideoFrame m_positionedFrame;
 
     bool m_playing = false;
     bool m_stepScheduled = false;

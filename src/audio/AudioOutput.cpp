@@ -248,8 +248,8 @@ int64_t AudioOutput::positionUs() const
     // so the clock runs fast -- measurably about double on a small buffer, which
     // ends a two-second clip in one second.
     //
-    // processedUSecs() is the device's own account of elapsed playback, which is
-    // exactly the quantity video needs to follow.
+    // Even processedUSecs() advances in blocks and can include the initial
+    // device fill. The playback clock accounts for that at presentation time.
     return m_startPtsUs + static_cast<int64_t>(m_sink->processedUSecs());
 }
 

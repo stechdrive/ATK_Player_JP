@@ -8,6 +8,31 @@
 
 namespace atk::playback {
 
+/// The sink reports processed blocks, possibly including a device queue filled
+/// at startup. Interpolate between reports and follow the device's long-term
+/// rate. Both inputs are relative to the same uninterrupted output run.
+class AudioPlaybackClock {
+public:
+    int64_t elapsedUs(int64_t wallUs, int64_t processedUs);
+
+private:
+    int64_t m_lastWallUs = 0;
+    int64_t m_lastProcessedUs = 0;
+    int64_t m_leadUs = 0;
+    int64_t m_correctionUs = 0;
+    int m_initialReports = 0;
+};
+
+/// The picture whose presentation interval contains a playback position, and
+/// the absolute time its successor becomes due. Navigation uses exact seeks.
+struct PresentationInterval {
+    int64_t frame;
+    int64_t nextUs;
+};
+
+PresentationInterval presentationAt(int64_t positionUs, media::FrameRate rate,
+                                    const media::MediaMetadata& metadata);
+
 /// The master timing source for playback.
 ///
 /// The clock converts elapsed monotonic time into a frame number. It is

@@ -12,6 +12,13 @@ extern "C" {
 
 namespace atk::media {
 
+int64_t primaryAudioOffsetUs(const MediaMetadata& metadata)
+{
+    const auto base = metadata.videoTimeBase;
+    return av_sat_sub64(ffmpeg::ptsToMicroseconds(metadata.videoStartTime,
+        {base.numerator, base.denominator}), metadata.audioStartTimeUs);
+}
+
 FrameAudioRange frameAudioRange(const VideoFrame& frame, const MediaMetadata& metadata,
                                 int sampleRate, int64_t originOffsetUs)
 {

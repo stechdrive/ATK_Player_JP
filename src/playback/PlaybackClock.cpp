@@ -1,8 +1,71 @@
 #include "playback/PlaybackClock.h"
 
+#include "media/ffmpeg/FFmpegUtil.h"
+
 #include <algorithm>
 
 namespace atk::playback {
+
+int64_t AudioPlaybackClock::elapsedUs(int64_t wallUs, int64_t processedUs)
+{
+    const int64_t deltaUs = std::max<int64_t>(0, wallUs - m_lastWallUs);
+    m_lastWallUs = wallUs;
+    if (processedUs > m_lastProcessedUs) {
+        const int64_t audioDeltaUs = processedUs - m_lastProcessedUs;
+        const bool interrupted = m_lastProcessedUs > 0 && deltaUs >= 100'000
+            && deltaUs - audioDeltaUs > 20'000;
+        m_lastProcessedUs = processedUs;
+        const int64_t offsetUs = processedUs - wallUs;
+        // Estimate the initial queue from distinct reports. A single reading
+        // can straddle a block boundary. Do not bake in a device-specific delay.
+        if (m_initialReports == 0 || wallUs < 250'000) {
+            m_leadUs += (std::max<int64_t>(0, offsetUs) - m_leadUs) / ++m_initialReports;
+        }
+        const int64_t errorUs = offsetUs - m_leadUs - m_correctionUs;
+        if (interrupted && errorUs < 0) {
+            // The UI was blocked longer than the device queue lasted. Don't
+            // count the silent gap as played sound or move the clock back.
+            m_correctionUs += std::max(errorUs, -deltaUs);
+        } else {
+            // Filter ordinary block jitter and follow drift at up to 1%.
+            // Repeated reports (including EOF) never accumulate more error.
+            const int64_t limitUs = deltaUs / 100;
+            m_correctionUs += std::clamp(errorUs / 8, -limitUs, limitUs);
+        }
+    }
+    return wallUs + m_correctionUs;
+}
+
+PresentationInterval presentationAt(int64_t positionUs, media::FrameRate rate,
+                                    const media::MediaMetadata& metadata)
+{
+    const AVRational fps{rate.numerator, rate.denominator};
+    const auto& ticks = metadata.presentationTicks;
+    if (metadata.variableTimingHint && !ticks.isEmpty()) {
+        const auto base = metadata.videoTimeBase;
+        const auto timeUs = [&](int64_t pts) {
+            return media::ffmpeg::ptsToMicroseconds(pts - metadata.videoStartTime,
+                                                     {base.numerator, base.denominator});
+        };
+        const auto next = std::upper_bound(ticks.cbegin(), ticks.cend(), positionUs,
+            [&](int64_t us, int64_t pts) { return us < timeUs(pts); });
+        if (next != ticks.cend()) {
+            return {std::max<int64_t>(0, next - ticks.cbegin() - 1), timeUs(*next)};
+        }
+        const int64_t lastUs = timeUs(ticks.constLast());
+        const int64_t endUs = metadata.durationUs > lastUs
+            ? metadata.durationUs : lastUs + media::ffmpeg::frameIndexToMicroseconds(1, fps);
+        return {positionUs >= endUs ? ticks.size() : ticks.size() - 1, endUs};
+    }
+
+    // The nearest frame is useful when matching timestamps, but can be up to
+    // half a picture early for playback. Compare in the same rounded µs as PTS.
+    int64_t frame = media::ffmpeg::microsecondsToFrameIndex(positionUs, fps);
+    if (frame > 0 && media::ffmpeg::frameIndexToMicroseconds(frame, fps) > positionUs) {
+        --frame;
+    }
+    return {frame, media::ffmpeg::frameIndexToMicroseconds(frame + 1, fps)};
+}
 
 void PlaybackClock::setFrameRate(media::FrameRate rate)
 {
