@@ -28,7 +28,6 @@ cmake --build --preset $preset --parallel 4
 
 $env:ATK_NO_OPEN_EXPORTS = '1'
 $env:QT_QPA_PLATFORM = 'offscreen:configfile=../../screen.json'
-$env:QT_QPA_FONTDIR = "$env:SystemRoot/Fonts"
 $env:QT_PLUGIN_PATH = "$env:QT_ROOT/plugins"
 $env:QT_LOGGING_RULES = 'atk.*.debug=false'
 try {
@@ -36,6 +35,9 @@ try {
 } catch {
     # GUI suites write their assertions beside the executable on Windows.
     Get-ChildItem -LiteralPath "build/$preset/bin" -Filter '*-results.txt' |
-        Select-String -Pattern '^(FAIL!|QFATAL)' | ForEach-Object { Write-Host $_.Line }
+        Select-String -Pattern '^(FAIL!|QFATAL)' -Context 0,3 | ForEach-Object {
+            Write-Host $_.Line
+            $_.Context.PostContext | ForEach-Object { Write-Host $_ }
+        }
     throw
 }

@@ -45,6 +45,21 @@ jobs:
       - name: Prepare verified Qt kit
         run: ./packaging/windows/prepare-qt.ps1 -Destination $env:QT_ROOT
 
+      - name: Prepare Japanese, PDF and code fonts for offscreen tests
+        run: |
+          $fonts = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/qt-fonts"
+          $file = Join-Path $fonts.FullName 'NotoSansJP.ttf'
+          $url = 'https://raw.githubusercontent.com/google/fonts/295d98a7a0c17c68f1341eaeea354e7960ea70d3/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf'
+          Invoke-WebRequest -Uri $url -OutFile $file -MaximumRetryCount 2
+          if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne 'C2F3B4D463500A2DDCD3849CDED1FCEEB9FD6D1C32E6CBECD568453BA50FC68F') {
+            throw 'Unexpected Noto Sans JP download'
+          }
+          # Use the runner's Arial for PDF layout and Consolas for guide shortcuts.
+          foreach ($name in 'arial.ttf', 'consola.ttf', 'consolab.ttf') {
+            Copy-Item -LiteralPath "$env:SystemRoot/Fonts/$name" -Destination $fonts.FullName
+          }
+          "QT_QPA_FONTDIR=$($fonts.FullName)" >> $env:GITHUB_ENV
+
       # Share one manifest install across both builds on this disposable VM.
       - name: Build FFmpeg from the pinned vcpkg baseline
         run: |
