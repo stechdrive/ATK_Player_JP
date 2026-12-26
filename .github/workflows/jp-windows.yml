@@ -6,6 +6,8 @@ on:
 permissions:
   contents: read
 
+cache-mode: none
+
 concurrency:
   group: jp-windows-manual
   cancel-in-progress: false

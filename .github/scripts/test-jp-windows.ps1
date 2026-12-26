@@ -21,8 +21,8 @@ $preset = "windows-$($Configuration.ToLowerInvariant())"
 $tools = "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/tools/ffmpeg"
 $env:PATH = "$env:QT_ROOT/bin;$env:PATH"
 # windows-release defaults to RelWithDebInfo. Exercise the actual Release configuration.
-cmake --preset $preset "-DCMAKE_BUILD_TYPE=$Configuration" -DATK_VERSION_SUFFIX=jp.ci `
-    -DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_APPLOCAL_DEPS=OFF `
+cmake --preset $preset "-DCMAKE_BUILD_TYPE=$Configuration" "-DATK_VERSION_SUFFIX=jp.ci" `
+    "-DVCPKG_MANIFEST_INSTALL=OFF" "-DVCPKG_APPLOCAL_DEPS=OFF" `
     "-DATK_FFMPEG_EXECUTABLE=$tools/ffmpeg.exe" "-DATK_FFPROBE_EXECUTABLE=$tools/ffprobe.exe"
 cmake --build --preset $preset --parallel 4
 
