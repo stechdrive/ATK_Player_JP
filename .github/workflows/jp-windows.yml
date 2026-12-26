@@ -1,0 +1,75 @@
+name: ATK Player JP - Windows build and tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jp-windows-manual
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    if: >-
+      github.repository == 'stechdrive/ATK_Player_JP' &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      QT_ROOT: C:/atk-qt
+      VCPKG_ROOT: C:/atk-vcpkg
+      ATK_VCPKG_INSTALLED_DIR: C:/atk-deps
+      VCPKG_DISABLE_METRICS: '1'
+      VCPKG_BINARY_SOURCES: clear
+      PYTHONUTF8: '1'
+
+    steps:
+      - name: Check out the requested commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Test packaging scripts
+        run: python -B -m unittest discover -s packaging/windows/tests
+
+      - name: Prepare verified Qt kit
+        run: ./packaging/windows/prepare-qt.ps1 -Destination $env:QT_ROOT
+
+      # Share one manifest install across both builds on this disposable VM.
+      - name: Build FFmpeg from the pinned vcpkg baseline
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $baseline = (Get-Content -Raw vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          if ($baseline -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid vcpkg baseline' }
+          git clone --quiet --filter=blob:none --no-checkout https://github.com/microsoft/vcpkg.git $env:VCPKG_ROOT
+          git -C $env:VCPKG_ROOT checkout --quiet --detach $baseline
+          & "$env:VCPKG_ROOT/bootstrap-vcpkg.bat" -disableMetrics
+          & "$env:VCPKG_ROOT/vcpkg.exe" install --triplet x64-windows --x-install-root="$env:ATK_VCPKG_INSTALLED_DIR" --clean-after-build
+
+      - name: Generate the long scrub fixture and virtual display
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $clip = "$env:RUNNER_TEMP/scrub.mp4"
+          $ffmpeg = "$env:ATK_VCPKG_INSTALLED_DIR/x64-windows/tools/ffmpeg/ffmpeg.exe"
+          & $ffmpeg -nostdin -loglevel error -f lavfi -i 'testsrc2=size=1280x720:rate=24:duration=90' `
+            -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=90' `
+            -c:v mpeg4 -g 12 -bf 0 -q:v 6 -c:a aac -b:a 128k $clip
+          "ATK_LONG_TEST_MEDIA=$clip" >> $env:GITHUB_ENV
+          # Qt resolves this path from each CTest working directory.
+          New-Item -ItemType Directory -Force build | Out-Null
+          '{"screens":[{"name":"CI","x":0,"y":0,"width":2560,"height":1440,"logicalDpi":96,"logicalBaseDpi":96,"dpr":1.0}]}' |
+            Set-Content -Encoding ascii build/screen.json
+
+      - name: Build and test Debug
+        run: ./.github/scripts/test-jp-windows.ps1 -Configuration Debug
+
+      - name: Build and test Release
+        run: ./.github/scripts/test-jp-windows.ps1 -Configuration Release
