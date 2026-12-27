@@ -67,6 +67,7 @@ class ReviewHeaderBar;
 class ReviewLibraryPage;
 class CompareBar;
 class ComparisonCompositeWidget;
+class DisplayColor;
 class FootageMarkerDialog;
 class FrameNumberInput;
 class MediaInformationDialog;
@@ -104,6 +105,12 @@ private:
     void buildWidgets();
     void buildMenus();
     void buildVideoColorMenu(QMenu* viewMenu);
+    void buildDisplayColorMenu(QMenu* viewMenu);
+    void syncDisplayInputs();
+    struct ReviewTarget;
+    ReviewTarget reviewTarget() const;
+    void changeReviewCurve(bool reset);
+    void showDisplayProfiles();
     void connectSignals();
     void refreshUpdateNotice();
 
@@ -415,6 +422,7 @@ private:
 
 
     std::unique_ptr<ApplicationSettings> m_settings;
+    DisplayColor* m_displayColor = nullptr;
     std::unique_ptr<UpdateNotifier> m_updates;
 
     // Session models. Declared before the widgets that observe them so
@@ -516,6 +524,7 @@ private:
     ComparisonCompositeWidget* m_compareComposite = nullptr;
     QVBoxLayout* m_compareLayout = nullptr;
     VideoFullscreenWindow* m_videoFullscreenWindow = nullptr;
+    std::optional<QPoint> m_videoFullScreenClick;
     QVBoxLayout* m_centralLayout = nullptr;
     ViewerTransform m_normalViewerTransform;
     ViewerTransform m_normalViewerBTransform;

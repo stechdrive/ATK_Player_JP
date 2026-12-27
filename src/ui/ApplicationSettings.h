@@ -4,6 +4,7 @@
 #include "annotation/AnnotationHold.h"
 #include "annotation/AnnotationToolSettings.h"
 #include "media/ImageSource.h"
+#include "media/VideoColor.h"
 #include "ui/FootageOverlay.h"
 
 #include <QByteArray>
@@ -64,6 +65,10 @@ public:
     void setEdlLeaderFrames(int frames);
     bool hardwareDecodingEnabled() const;
     void setHardwareDecodingEnabled(bool enabled);
+    bool displayColorEnabled() const;
+    void setDisplayColorEnabled(bool enabled);
+    media::VideoCurvePolicy defaultVideoCurve() const;
+    void setDefaultVideoCurve(media::VideoCurvePolicy curve);
     bool reverseStepSound() const;
     void setReverseStepSound(bool enabled);
     bool restoreWindowLayout() const;

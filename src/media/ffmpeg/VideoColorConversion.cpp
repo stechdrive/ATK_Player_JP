@@ -40,6 +40,22 @@ bool jpegRange(AVPixelFormat format)
 
 } // namespace
 
+ReviewSignal reviewSignal(AVColorPrimaries primaries, AVColorTransferCharacteristic transfer,
+                          AVColorSpace matrix)
+{
+    if ((primaries != AVCOL_PRI_UNSPECIFIED && primaries != AVCOL_PRI_BT709)
+        || matrix == AVCOL_SPC_BT2020_NCL || matrix == AVCOL_SPC_BT2020_CL
+        || matrix == AVCOL_SPC_ICTCP) return ReviewSignal::Unsupported;
+    switch (transfer) {
+    case AVCOL_TRC_IEC61966_2_1: return ReviewSignal::SRgb;
+    case AVCOL_TRC_BT709: return ReviewSignal::Bt709;
+    case AVCOL_TRC_UNSPECIFIED:
+    case AVCOL_TRC_SMPTE170M:
+        return ReviewSignal::Video;
+    default: return ReviewSignal::Unsupported;
+    }
+}
+
 VideoColor resolveVideoColor(VideoColorMode mode, AVPixelFormat format, int width, int height,
                              AVColorSpace frameMatrix, AVColorRange frameRange,
                              AVColorSpace streamMatrix, AVColorRange streamRange)

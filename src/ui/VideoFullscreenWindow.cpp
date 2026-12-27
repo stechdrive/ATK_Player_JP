@@ -4,8 +4,10 @@
 #include <QCloseEvent>
 #include <QEvent>
 #include <QKeyEvent>
+#include <QScreen>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QWindow>
 
 namespace atk::ui {
 
@@ -23,6 +25,26 @@ VideoFullscreenWindow::VideoFullscreenWindow(QWidget* parent)
     m_cursorTimer->setSingleShot(true);
     m_cursorTimer->setInterval(2500);
     connect(m_cursorTimer, &QTimer::timeout, this, [this] { setCursor(Qt::BlankCursor); });
+}
+
+void VideoFullscreenWindow::showOnScreen(QScreen* screen)
+{
+    // hide() retains the last full-screen state and native position. On an
+    // extended desktop setScreen() alone doesn't move the window. Position it
+    // while hidden before entering full screen again, including across DPIs.
+    setWindowState(Qt::WindowNoState);
+    winId();
+    if (screen && windowHandle()) {
+        // QWidget can defer geometry changes until show(), which is too
+        // late for the native window manager to choose the correct monitor.
+        windowHandle()->setScreen(screen);
+        windowHandle()->setGeometry(screen->geometry());
+    }
+    showFullScreen();
+    // Across scale factors the host can have its final size while its child
+    // still has the previous windowed geometry. Fit it before the first paint.
+    layout()->invalidate();
+    layout()->activate();
 }
 
 void VideoFullscreenWindow::hostPresentation(QWidget* presentation)

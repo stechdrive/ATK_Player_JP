@@ -28,6 +28,7 @@
 #include "ui/ArrangePlaylistDialog.h"
 #include "ui/CompareBar.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/DisplayColor.h"
 #include "ui/ExportDialog.h"
 #include "ui/ExportUi.h"
 #include "ui/FrameFieldStyle.h"
@@ -79,7 +80,6 @@
 #include <QThread>
 #include <QThreadPool>
 #include <QTimer>
-#include <QWindow>
 
 #include <QAction>
 #include <QActionGroup>
@@ -111,6 +111,7 @@
 #include <QShortcut>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QScopedValueRollback>
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QVBoxLayout>
@@ -436,6 +437,15 @@ void MainWindow::buildWidgets()
     m_compareSplitter->addWidget(m_viewerB);
     compareLayout->addWidget(m_compareSplitter, 1);
     m_compareComposite = new ComparisonCompositeWidget(m_compareHost);
+    if (platform::hasDisplayProfiles) {
+        m_displayColor = new DisplayColor(m_settings->displayColorEnabled(), m_settings->defaultVideoCurve(), this);
+        m_displayColor->watch(this);
+        m_displayColor->watch(m_compareHost);
+        m_displayColor->watch(m_compareSplitter);
+        m_viewer->setDisplayColor(m_displayColor);
+        m_viewerB->setDisplayColor(m_displayColor, true);
+        m_compareComposite->setDisplayColor(m_displayColor);
+    }
     m_compareComposite->hide();
     compareLayout->addWidget(m_compareComposite, 1);
     m_compareHost->hide();
@@ -724,10 +734,14 @@ void MainWindow::buildMenus()
             }
             first = false;
         }
-        if (category == commands::CommandCategory::View) buildVideoColorMenu(menu);
+        if (category == commands::CommandCategory::View) {
+            buildVideoColorMenu(menu);
+            if (m_displayColor) buildDisplayColorMenu(menu);
+        }
     }
 
     // Reflect state that the window owns rather than the action.
+    m_commands->action(CommandId::TogglePrecisionDither)->setChecked(m_viewer->precisionDither());
     if (QAction* sourcesAction = m_commands->action(CommandId::ToggleSourcesPanel)) {
         sourcesAction->setChecked(true);
     }
@@ -917,6 +931,7 @@ void MainWindow::connectSignals()
     // never talks to the decoder and never decodes inside a paint event.
     connect(m_playback.get(), &playback::PlaybackController::frameChanged,
             this, [this](const media::VideoFrame& frame) {
+                syncDisplayInputs();
                 m_viewer->setFrame(frame);
                 if (m_mediaInformationDialog)
                     m_mediaInformationDialog->setDecoder(frame.hardwareDecoder, frame.videoColor);
@@ -1053,15 +1068,18 @@ void MainWindow::connectSignals()
     // Reuse the transport's end-of-clip policy and the video-only host's
     // transform/shortcut handling, including when the surface is reparented.
     auto connectViewerControls = [this]<typename Surface>(Surface* surface) {
-        auto connectAction = [this, surface](auto signal, CommandId id) {
-            connect(surface, signal, this, [this, id] {
-                if (!m_playback->hasMedia() || m_viewer->state() != ViewerWidget::State::Loaded
-                    || m_viewer->annotateMode() || m_viewer->isScrubbing()) return;
-                if (auto* action = m_commands->action(id); action && action->isEnabled()) action->trigger();
-            });
+        const auto trigger = [this](CommandId id) {
+            if (!m_playback->hasMedia() || m_viewer->state() != ViewerWidget::State::Loaded
+                || m_viewer->annotateMode() || m_viewer->isScrubbing()) return;
+            if (auto* action = m_commands->action(id); action && action->isEnabled()) action->trigger();
         };
-        connectAction(&Surface::playPauseRequested, CommandId::PlayPause);
-        connectAction(&Surface::videoFullScreenRequested, CommandId::ToggleVideoFullScreen);
+        connect(surface, &Surface::playPauseRequested, this, [trigger] { trigger(CommandId::PlayPause); });
+        connect(surface, &Surface::videoFullScreenRequested, this, [this, trigger](QPoint position) {
+            // Only this synchronous action has a click location. A later
+            // shortcut must follow the picture, not a previous mouse event.
+            QScopedValueRollback<std::optional<QPoint>> click(m_videoFullScreenClick, position);
+            trigger(CommandId::ToggleVideoFullScreen);
+        });
     };
     connectViewerControls(m_viewer);
     connectViewerControls(m_viewerB);
@@ -1575,6 +1593,14 @@ void MainWindow::onCommand(CommandId id, bool checked)
     }
     case CommandId::FlipHorizontal:
         setFlipHorizontal(checked);
+        return;
+    case CommandId::TogglePrecisionDither:
+        m_viewer->setPrecisionDither(checked);
+        m_viewerB->setPrecisionDither(checked);
+        return;
+    case CommandId::ToggleReviewCurve:
+    case CommandId::ResetReviewCurve:
+        changeReviewCurve(id == CommandId::ResetReviewCurve);
         return;
     case CommandId::MediaInformation:
         openMediaInformation();
@@ -2093,6 +2119,8 @@ void MainWindow::updateTransportEnabled()
     const bool notErrored = m_playback->state() != playback::PlayerState::Error;
     const bool enabled = hasExtent && notErrored;
     m_frameNumberInput->setMediaAvailable(m_playback->hasMedia() && notErrored);
+    for (auto id : {CommandId::ToggleReviewCurve, CommandId::ResetReviewCurve})
+        m_commands->action(id)->setEnabled(m_displayColor && m_playback->hasMedia() && notErrored);
     m_commands->action(CommandId::ImportEdl)->setEnabled(enabled && m_playback->hasMedia()
         && m_playback->metadata().hasVideo && !m_playback->metadata().isStillImage);
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset})
@@ -4334,6 +4362,15 @@ void MainWindow::enterVideoFullScreen()
         ? static_cast<QWidget*>(composite ? static_cast<QWidget*>(m_compareComposite)
                                          : static_cast<QWidget*>(m_compareSplitter))
         : static_cast<QWidget*>(m_viewer);
+    // Resolve the monitor while the picture is still in its original layout.
+    // The main window and the clicked pane can straddle different screens.
+    QScreen* targetScreen = m_videoFullScreenClick
+        ? QGuiApplication::screenAt(*m_videoFullScreenClick) : nullptr;
+    if (!targetScreen) {
+        const QPoint center = m_fullscreenPresentation->rect().center();
+        targetScreen = QGuiApplication::screenAt(m_fullscreenPresentation->mapToGlobal(center));
+    }
+    if (!targetScreen) targetScreen = m_fullscreenPresentation->screen();
     m_normalViewerTransform = m_viewer->transform();
     m_normalViewerBTransform = m_viewerB->transform();
     m_normalCompositeTransform = m_compareComposite->transform();
@@ -4343,6 +4380,7 @@ void MainWindow::enterVideoFullScreen()
 
     if (!m_videoFullscreenWindow) {
         m_videoFullscreenWindow = new VideoFullscreenWindow(this);
+        if (m_displayColor) m_displayColor->watch(m_videoFullscreenWindow);
         m_videoFullscreenWindow->setAcceptDrops(true);
         m_videoFullscreenWindow->installEventFilter(this);
         m_videoFullscreenWindow->installCommandActions(m_commands->allActions());
@@ -4350,19 +4388,13 @@ void MainWindow::enterVideoFullScreen()
                 this, &MainWindow::exitVideoFullScreen);
     }
 
-    QScreen* targetScreen = m_fullscreenPresentation->screen();
-    if (!targetScreen) targetScreen = screen();
     m_viewer->setVideoOnlyPresentation(true);
     m_viewerB->setVideoOnlyPresentation(true);
     m_compareComposite->setVideoOnlyPresentation(true);
     m_videoFullscreenWindow->hostPresentation(m_fullscreenPresentation);
     if (composite) m_compareComposite->fitImage();
     else { m_viewer->fitImage(); if (isComparisonActive()) m_viewerB->fitImage(); }
-    m_videoFullscreenWindow->winId();
-    if (targetScreen && m_videoFullscreenWindow->windowHandle()) {
-        m_videoFullscreenWindow->windowHandle()->setScreen(targetScreen);
-    }
-    m_videoFullscreenWindow->showFullScreen();
+    m_videoFullscreenWindow->showOnScreen(targetScreen);
     refreshUpdateNotice();
     m_videoFullscreenWindow->activateWindow();
     m_fullscreenPresentation->setFocus(Qt::ShortcutFocusReason);
@@ -4515,6 +4547,7 @@ void MainWindow::exitComparison()
     m_compareComposite->setFrameA({});
     m_compareComposite->setFrameB({});
     m_compare->setActive(false);
+    m_commands->action(CommandId::TogglePrecisionDither)->setEnabled(true);
     if (QAction* toggle = m_commands->action(CommandId::ToggleComparison)) {
         QSignalBlocker blocker(toggle); toggle->setChecked(false);
     }
@@ -4526,6 +4559,9 @@ void MainWindow::setComparisonLayout(playback::CompareLayout layout)
     if (!m_compareSplitter) return;
     const bool dual = layout == playback::CompareLayout::SideBySide
         || layout == playback::CompareLayout::Stacked;
+    // The wipe, blend and difference views deliberately operate on the
+    // original comparison buffers, shared with export.
+    m_commands->action(CommandId::TogglePrecisionDither)->setEnabled(!isComparisonActive() || dual);
     m_compareSplitter->setVisible(dual);
     m_compareComposite->setVisible(!dual);
     if (dual) {
@@ -4586,6 +4622,7 @@ bool MainWindow::selectComparisonSourceB(const QUuid& id)
 void MainWindow::openComparisonSourceB()
 {
     if (!isComparisonActive() || !m_compareLane) return;
+    syncDisplayInputs();
     m_compareComposite->setFrameB({});
     const int index = m_project->indexForId(m_compare->sourceBId());
     if (!sourceUsableForComparison(index)) return;

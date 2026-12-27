@@ -49,6 +49,9 @@ CommandRegistry::CommandRegistry(QObject* parent)
     // Holding F during playback must create just one boundary.
     action(commands::CommandId::AddFootageMarker)->setAutoRepeat(false);
     action(commands::CommandId::AdjustFootageOffset)->setAutoRepeat(false);
+    action(commands::CommandId::TogglePrecisionDither)->setAutoRepeat(false);
+    action(commands::CommandId::ToggleReviewCurve)->setAutoRepeat(false);
+    action(commands::CommandId::ResetReviewCurve)->setAutoRepeat(false);
     applyShortcutContexts();
 
     qCDebug(log::ui) << "Command registry built with" << m_actions.size() << "commands";
@@ -104,7 +107,9 @@ bool CommandRegistry::eventFilter(QObject* watched, QEvent* event)
     // Allow function keys for these commands in search, notes and frame fields.
     // Text shortcuts and the shortcut editor stay under widget control.
     if (key->key() >= Qt::Key_F1 && key->key() <= Qt::Key_F35) {
-        for (const auto id : {commands::CommandId::UserGuide, commands::CommandId::AdjustFootageOffset}) {
+        for (const auto id : {commands::CommandId::UserGuide, commands::CommandId::AdjustFootageOffset,
+                              commands::CommandId::TogglePrecisionDither, commands::CommandId::ToggleReviewCurve,
+                              commands::CommandId::ResetReviewCurve}) {
             const auto* command = action(id);
             if (command && command->associatedObjects().contains(focus->window())
                 && sequence.matches(command->shortcut()) == QKeySequence::ExactMatch) return true;

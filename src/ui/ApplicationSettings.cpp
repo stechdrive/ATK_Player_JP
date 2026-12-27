@@ -16,6 +16,8 @@ namespace atk::ui {
 namespace {
 constexpr auto kRestoreLayout = "ui/restoreWindowLayout";
 constexpr auto kGeometry = "ui/mainWindowGeometry";
+constexpr auto kDisplayColor = "review/displayColor";
+constexpr auto kVideoCurve = "review/videoCurve";
 constexpr auto kWindowState = "ui/mainWindowState";
 constexpr auto kAudioScrub = "review/audioScrub";
 constexpr auto kFrameStepAudio = "review/frameStepAudio";
@@ -95,6 +97,31 @@ ApplicationSettings::ApplicationSettings(const QString& iniFilePath)
 }
 
 ApplicationSettings::~ApplicationSettings() = default;
+
+bool ApplicationSettings::displayColorEnabled() const
+{
+    return m_settings->value(QLatin1String(kDisplayColor), true).toBool();
+}
+
+void ApplicationSettings::setDisplayColorEnabled(bool enabled)
+{
+    m_settings->setValue(QLatin1String(kDisplayColor), enabled);
+}
+
+media::VideoCurvePolicy ApplicationSettings::defaultVideoCurve() const
+{
+    const auto value = m_settings->value(QLatin1String(kVideoCurve)).toString();
+    if (value == QStringLiteral("auto")) return media::VideoCurvePolicy::Auto;
+    if (value == QStringLiteral("gamma24")) return media::VideoCurvePolicy::Gamma24;
+    return media::VideoCurvePolicy::SRgb;
+}
+
+void ApplicationSettings::setDefaultVideoCurve(media::VideoCurvePolicy curve)
+{
+    const auto value = curve == media::VideoCurvePolicy::Auto ? QStringLiteral("auto")
+        : curve == media::VideoCurvePolicy::Gamma24 ? QStringLiteral("gamma24") : QStringLiteral("srgb");
+    m_settings->setValue(QLatin1String(kVideoCurve), value);
+}
 
 QString ApplicationSettings::portableIniPath(const QString& executableDirectory)
 {

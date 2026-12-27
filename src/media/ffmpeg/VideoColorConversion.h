@@ -9,6 +9,9 @@ extern "C" {
 
 namespace atk::media::ffmpeg {
 
+ReviewSignal reviewSignal(AVColorPrimaries primaries, AVColorTransferCharacteristic transfer,
+                          AVColorSpace matrix);
+
 /// Use the decoded picture's metadata first. A container can omit it or
 /// disagree with it, and a hardware download can lose the frame properties.
 VideoColor resolveVideoColor(VideoColorMode mode, AVPixelFormat format, int width, int height,

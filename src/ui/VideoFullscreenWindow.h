@@ -7,6 +7,7 @@ class QAction;
 class QCloseEvent;
 class QEvent;
 class QKeyEvent;
+class QScreen;
 class QTimer;
 
 namespace atk::ui {
@@ -17,6 +18,7 @@ class VideoFullscreenWindow final : public QWidget {
 
 public:
     explicit VideoFullscreenWindow(QWidget* parent = nullptr);
+    void showOnScreen(QScreen* screen);
     void hostPresentation(QWidget* presentation);
     QWidget* releasePresentation();
     void installCommandActions(const QList<QAction*>& actions);

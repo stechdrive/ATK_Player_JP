@@ -2,6 +2,7 @@
 #include "media/VideoFrame.h"
 #include "timeline/TimelineModel.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/DisplayTransform.h"
 #include "ui/ViewerImagePainter.h"
 #include "ui/ViewerTransform.h"
 #include "ui/ViewerWidget.h"
@@ -77,6 +78,8 @@ private slots:
     void reductionKeepsOnePixelLines();
     void reductionWeightsColourByArea();
     void actualSizeAndMagnificationKeepSourcePixels();
+    void precisionDithersAtOutputSize();
+    void precisionTogglePreservesOriginal();
     void transformPersistsThroughFrameChange();
     void viewerNavigationDoesNotTouchTimeline();
     void timelineFRemainsIndependent();
@@ -203,6 +206,7 @@ void TestViewerTransform::viewerDoubleClickRequestsFullScreen()
     QTest::mouseDClick(&viewer, Qt::LeftButton, {}, viewer.rect().center());
     QTest::mouseRelease(&viewer, Qt::LeftButton);
     QCOMPARE(fullScreen.size(), 1);
+    QCOMPARE(fullScreen.first().first().toPoint(), viewer.mapToGlobal(viewer.rect().center()));
     QCOMPARE(play.size(), 0);
     QVERIFY(!viewer.transform().isFit());
     viewer.fitImage();
@@ -285,6 +289,67 @@ void TestViewerTransform::middleClickAndPanAreExclusive()
     };
     check(&viewer);
     check(&composite);
+}
+
+void TestViewerTransform::precisionDithersAtOutputSize()
+{
+    // The same 16-bit plateau must have sub-code detail on screen, regardless
+    // of viewport, fit, split position or fractional desktop scaling.
+    atk::ui::ViewerImagePainter painter;
+    for (const int w : {40, 80, 96, 160}) {
+        QImage src(w, w, QImage::Format_RGBX64);
+        const auto grey = quint16(19 * 257 + 128);
+        src.fill(QColor::fromRgba64(grey, grey, grey));
+        QImage dst(120, 100, QImage::Format_RGB32);
+        dst.setDevicePixelRatio(1.25);
+        dst.fill(Qt::magenta);
+        atk::ui::DisplayMapping mapping;
+        mapping.regions.append({QRect(0, 0, 120, 53), {}});
+        QPainter p(&dst);
+        painter.drawForDisplay(p, QRectF(16, 8, 64, 64), src, 80.0 / w, false, QSize(96, 80), mapping);
+        p.end();
+        QImage full(80, 80, QImage::Format_RGBX64);
+        full.fill(QColor::fromRgba64(grey, grey, grey));
+        QImage expected(80, 80, QImage::Format_RGB32);
+        QVERIFY(atk::ui::DisplayTransform::convertPrecise(full, expected, expected.rect(), false,
+                                                          nullptr, QPoint(20, 10)));
+        int high = 0;
+        for (int y = 0; y < 100; ++y) {
+            for (int x = 0; x < 120; ++x) {
+                if (QRect(20, 10, 80, 80).contains(x, y)) {
+                    QCOMPARE(dst.pixel(x, y), expected.pixel(x - 20, y - 10));
+                    high += qRed(dst.pixel(x, y)) == 20;
+                } else {
+                    QCOMPARE(dst.pixel(x, y), qRgb(255, 0, 255));
+                }
+            }
+        }
+        QVERIFY(high > 2900 && high < 3500);
+    }
+}
+
+void TestViewerTransform::precisionTogglePreservesOriginal()
+{
+    ViewerWidget viewer;
+    viewer.resize(640, 360);
+    auto video = frame(320, 180, 11);
+    video.preciseImage = QImage(video.image.size(), QImage::Format_RGBX64);
+    video.preciseImage.fill(Qt::white);
+    viewer.setFrame(video);
+    QVERIFY(viewer.precisionDither());
+    QCOMPARE(renderedAt(viewer, 320, 180), QColor(Qt::white));
+    QCOMPARE(viewer.displayedFrameIndex(), 11);
+    viewer.setPrecisionDither(false);
+    QCOMPARE(renderedAt(viewer, 320, 180), QColor(Qt::black));
+    viewer.setPrecisionDither(true);
+    QCOMPARE(renderedAt(viewer, 320, 180), QColor(Qt::white));
+    video.reviewSignal = atk::media::ReviewSignal::Unsupported;
+    viewer.setFrame(video);
+    QCOMPARE(renderedAt(viewer, 320, 180), QColor(Qt::black));
+    video.reviewSignal = atk::media::ReviewSignal::Video;
+    video.preciseImage = {};
+    viewer.setFrame(video);
+    QCOMPARE(renderedAt(viewer, 320, 180), QColor(Qt::black));
 }
 
 void TestViewerTransform::sourceReplacementResetsToFit()

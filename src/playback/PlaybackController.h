@@ -489,6 +489,7 @@ private:
     /// Frames the decoder should stay ahead by, from time and memory. Replaces
     /// the fixed 24, which was untenable above 1080p.
     int m_lookaheadFrames = 0;
+    int64_t m_decodedFrameBytes = 0;
     int64_t m_pendingSeekFrame = -1;
     /// The decoder has no more frames to produce for this run. Distinct from
     /// playback being over -- frames already decoded still have to be shown.

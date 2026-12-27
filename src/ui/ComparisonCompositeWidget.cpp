@@ -1,5 +1,7 @@
 #include "ui/ComparisonCompositeWidget.h"
 #include "playback/ComparisonCompositor.h"
+#include "ui/DisplayColor.h"
+#include "ui/DisplayTransform.h"
 #include "ui/Theme.h"
 #include <QMouseEvent>
 #include <QPainter>
@@ -15,6 +17,21 @@ ComparisonCompositeWidget::ComparisonCompositeWidget(QWidget* parent) : QWidget(
     setObjectName(QStringLiteral("ComparisonCompositeWidget"));
     setFocusPolicy(Qt::StrongFocus);
     setMouseTracking(true);
+}
+
+void ComparisonCompositeWidget::setDisplayColor(DisplayColor* color)
+{
+    m_displayColor = color;
+    color->watch(this);
+    connect(color, &DisplayColor::inputsChanged, this, &ComparisonCompositeWidget::invalidateComposite);
+    connect(color, &DisplayColor::outputsChanged, this, qOverload<>(&QWidget::update));
+    connect(color, &DisplayColor::placementChanged, this, qOverload<>(&QWidget::update));
+}
+
+bool ComparisonCompositeWidget::supportsDisplayCorrection() const
+{
+    return m_frameA.reviewSignal != media::ReviewSignal::Unsupported
+        && m_frameB.reviewSignal != media::ReviewSignal::Unsupported;
 }
 
 void ComparisonCompositeWidget::setFrameA(const media::VideoFrame& frame) { m_frameA = frame; invalidateComposite(); }
@@ -70,14 +87,26 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
     m_footageBounds = {};
     QPainter painter(this);
     painter.fillRect(rect(), m_videoOnlyPresentation ? Qt::black : theme::viewerBackground());
+    const bool managed = m_displayColor && m_displayColor->enabled() && supportsDisplayCorrection();
     if (m_composite.isNull()) {
         if (!m_frameA.isValid() && !m_frameB.isValid()) return;
         const int amount = m_mode == playback::CompareLayout::Blend ? m_blendAmount : m_wipePosition;
-        m_composite = compositeImages(m_frameA.image, m_frameB.image, m_mode, amount);
+        // Put both takes in the same SDR space before measuring a difference.
+        // Display-specific RGB must never enter the compositor or the export.
+        const auto input = [&](const media::VideoFrame& frame, bool b) {
+            if (managed && m_displayColor->curveFor(frame.reviewSignal, b) == media::ReviewCurve::Gamma24)
+                return DisplayTransform::gamma24ToSRgb(frame.image);
+            return frame.image;
+        };
+        m_composite = compositeImages(input(m_frameA, false), input(m_frameB, true), m_mode, amount);
         if (m_composite.isNull()) return;
     }
     const QRectF image = m_transform.imageRect();
-    m_picturePainter.draw(painter, image, m_composite, m_transform.zoomRatio(), m_flipHorizontal);
+    const auto mapping = managed
+        ? m_displayColor->mapping(DisplayColor::nativeViewport(this), media::ReviewCurve::SRgb)
+        : DisplayMapping{};
+    m_picturePainter.drawForDisplay(painter, image, m_composite, m_transform.zoomRatio(),
+                                    m_flipHorizontal, size(), mapping);
     if (m_mode == playback::CompareLayout::Wipe) {
         // The split sits at the same composite column the compositor used,
         // which is mirrored on screen when the picture is.
@@ -102,6 +131,13 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
 void ComparisonCompositeWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); syncTransform(); }
 bool ComparisonCompositeWidget::event(QEvent* event)
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    if (event->type() == QEvent::DevicePixelRatioChange) {
+        m_transform.setDevicePixelRatio(devicePixelRatioF());
+        if (isVisible()) emit zoomChanged(m_transform.zoomRatio() * 100.0, m_transform.isFit());
+        update();
+    }
+#endif
     if (event->type() == QEvent::WindowDeactivate || event->type() == QEvent::UngrabMouse
         || event->type() == QEvent::Hide) {
         if (m_pan.active()) unsetCursor();
@@ -204,7 +240,7 @@ void ComparisonCompositeWidget::mouseDoubleClickEvent(QMouseEvent* event)
             emit footageOffsetRequested();
         else if (m_frameA.isValid() && event->modifiers() == Qt::NoModifier
                  && event->buttons() == Qt::LeftButton)
-            emit videoFullScreenRequested();
+            emit videoFullScreenRequested(event->globalPosition().toPoint());
         event->accept();
         return;
     }

@@ -467,6 +467,18 @@
             <translation>左右反転</translation>
         </message>
         <message>
+            <source>High Precision with Dithering</source>
+            <translation>高精度表示＋ディザリング</translation>
+        </message>
+        <message>
+            <source>Switch Between sRGB and Gamma 2.4</source>
+            <translation>sRGBとガンマ2.4を切り替え</translation>
+        </message>
+        <message>
+            <source>Reset Clip Colour Space to Default</source>
+            <translation>クリップの色空間を既定値に戻す</translation>
+        </message>
+        <message>
             <source>Footage Counter</source>
             <translation>尺カウンター</translation>
         </message>
@@ -3043,6 +3055,122 @@ Kept once the project is saved.</source>
             <translation>動画の色変換（%1）</translation>
         </message>
         <message>
+            <source>Automatic (BT.709 transfer tag: gamma 2.4)</source>
+            <translation>自動（転送特性がBT.709ならガンマ2.4）</translation>
+        </message>
+        <message>
+            <source>%1 (default)</source>
+            <translation>%1（既定）</translation>
+        </message>
+        <message>
+            <source>Rec.709 (gamma 2.4)</source>
+            <translation>Rec.709（ガンマ2.4）</translation>
+        </message>
+        <message>
+            <source>ATK correction off</source>
+            <translation>ATKの補正はオフ</translation>
+        </message>
+        <message>
+            <source>Windows auto colour management</source>
+            <translation>Windowsが自動色管理</translation>
+        </message>
+        <message>
+            <source>Windows HDR (SDR preview)</source>
+            <translation>WindowsでHDR表示中（SDRプレビュー）</translation>
+        </message>
+        <message>
+            <source>Unknown output or cloned display — no ICC correction</source>
+            <translation>出力先不明または画面複製のためICC補正なし</translation>
+        </message>
+        <message>
+            <source>ATK display ICC</source>
+            <translation>ATKがモニターのICCで補正</translation>
+        </message>
+        <message>
+            <source>No readable profile — no ICC correction</source>
+            <translation>プロファイルを取得できないためICC補正なし</translation>
+        </message>
+        <message>
+            <source>Unsupported profile — no ICC correction</source>
+            <translation>未対応のプロファイルのためICC補正なし</translation>
+        </message>
+        <message>
+            <source>Display colour management</source>
+            <translation>モニターの色管理</translation>
+        </message>
+        <message>
+            <source>Follow Windows display settings</source>
+            <translation>Windowsの設定に合わせて自動補正</translation>
+        </message>
+        <message>
+            <source>Turn off ATK correction</source>
+            <translation>ATKの補正をオフ（従来表示）</translation>
+        </message>
+        <message>
+            <source>Default video colour space</source>
+            <translation>動画の既定の色空間</translation>
+        </message>
+        <message>
+            <source>Colour space for this clip</source>
+            <translation>このクリップの色空間</translation>
+        </message>
+        <message>
+            <source>Use default</source>
+            <translation>既定値を使う</translation>
+        </message>
+        <message>
+            <source>Preview only, until this playlist is closed. Exports are unchanged.</source>
+            <translation>プレイリストを閉じるまで、このクリップの表示だけに適用します。書き出しには影響しません。</translation>
+        </message>
+        <message>
+            <source>Monitor profiles and status...</source>
+            <translation>モニター別の補正状況…</translation>
+        </message>
+        <message>
+            <source>Colour space for clip %1</source>
+            <translation>クリップ%1の色空間</translation>
+        </message>
+        <message>
+            <source>Use default (%1)</source>
+            <translation>既定値を使う（%1）</translation>
+        </message>
+        <message>
+            <source>Outside the supported SDR range — correction bypassed</source>
+            <translation>対応するSDR素材の範囲外のため補正を停止中</translation>
+        </message>
+        <message>
+            <source>No display information</source>
+            <translation>モニター情報を取得できていません</translation>
+        </message>
+        <message>
+            <source>Monitor profiles and status</source>
+            <translation>モニター別の補正状況</translation>
+        </message>
+        <message>
+            <source>Windows may report sRGB to apps even when a measured ICC profile is assigned. ATK does not apply the display profile twice. Turning off ATK correction leaves Windows colour management in effect.</source>
+            <translation>Windowsの自動色管理が有効な画面では、測色したICCを割り当てても、アプリにはsRGBと通知されることがあります。ATKは補正を重ねません。ATKの補正をオフにしても、Windows側の色管理は続きます。</translation>
+        </message>
+        <message>
+            <source>Not reported</source>
+            <translation>情報なし</translation>
+        </message>
+        <message>
+            <source>[Viewer]</source>
+            <translation>［ビューアー表示中］</translation>
+        </message>
+        <message>
+            <source>Assigned ICC   %1</source>
+            <translation>割り当て済みのICC　%1</translation>
+        </message>
+        <message>
+            <source>Reported to apps   %1</source>
+            <translation>アプリへの通知　%1</translation>
+        </message>
+        <message>
+            <source>Re-read profiles</source>
+            <translation>再読み込み</translation>
+        </message>
+        <message>
             <source>Automatic</source>
             <translation>自動</translation>
         </message>
@@ -5512,6 +5640,18 @@ Shift+drag across the timeline to select several markers and move them together.
     </context>
     <context>
         <name>atk::ui::ViewerWidget</name>
+        <message>
+            <source>Standard display</source>
+            <translation>従来表示</translation>
+        </message>
+        <message>
+            <source>High precision + dithering</source>
+            <translation>高精度表示＋ディザリング</translation>
+        </message>
+        <message>
+            <source>Standard display (no high-precision frame)</source>
+            <translation>従来表示（高精度の対象外）</translation>
+        </message>
         <message>
             <source>ATK PLAYER</source>
             <translation>ATK PLAYER</translation>

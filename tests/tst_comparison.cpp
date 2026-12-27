@@ -441,6 +441,47 @@ void TestComparison::videoColorOverrideOnlyAffectsSelectedPane()
     QCOMPARE(lane->presentedFrame().image, original);
     QTest::mouseClick(window.viewerB(), Qt::LeftButton);
     QCOMPARE(window.compareSession()->activePane(), ComparePane::B);
+    if (auto* color = window.findChild<QMenu*>(QStringLiteral("DisplayColorMenu"))) {
+        color->aboutToShow();
+        auto* clip = color->findChild<QMenu*>(QStringLiteral("ClipReviewCurve"));
+        QVERIFY(clip && clip->isEnabled() && clip->title().contains(QLatin1Char('B')));
+        command(window, "ClipCurveGamma24")->trigger();
+        const auto& sources = window.project()->entries();
+        QCOMPARE(sources[0].source->reviewCurve(), atk::media::ReviewCurve::Default);
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Gamma24);
+        QCOMPARE(player->currentVideoFrame().image, original);
+        QCOMPARE(lane->presentedFrame().image, original);
+        QCOMPARE(window.project()->isModified(), modified);
+        QTest::mouseClick(window.viewerA(), Qt::LeftButton);
+        // The menu opened on B must not accidentally change A.
+        command(window, "ClipCurveSRgb")->trigger();
+        QCOMPARE(sources[0].source->reviewCurve(), atk::media::ReviewCurve::Default);
+        QTest::mouseClick(window.viewerB(), Qt::LeftButton);
+        color->aboutToShow();
+        command(window, "ClipCurveDefault")->trigger();
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Default);
+        // Shortcuts resolve the current pane even if the last menu opened on B.
+        QTest::mouseClick(window.viewerA(), Qt::LeftButton);
+        command(window, "view.toggleReviewCurve")->trigger();
+        QCOMPARE(sources[0].source->reviewCurve(), atk::media::ReviewCurve::Gamma24);
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Default);
+        command(window, "view.resetReviewCurve")->trigger();
+        QTest::mouseClick(window.viewerB(), Qt::LeftButton);
+        command(window, "view.toggleReviewCurve")->trigger();
+        QCOMPARE(sources[0].source->reviewCurve(), atk::media::ReviewCurve::Default);
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Gamma24);
+        command(window, "DisplayColorOff")->trigger();
+        command(window, "view.resetReviewCurve")->trigger();
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Gamma24);
+        command(window, "view.toggleReviewCurve")->trigger();
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Gamma24);
+        command(window, "DisplayColorAuto")->trigger();
+        command(window, "view.toggleReviewCurve")->trigger();
+        QCOMPARE(sources[1].source->reviewCurve(), atk::media::ReviewCurve::Default);
+        QCOMPARE(player->currentVideoFrame().image, original);
+        QCOMPARE(lane->presentedFrame().image, original);
+        QCOMPARE(window.project()->isModified(), modified);
+    }
     auto* menu = window.findChild<QMenu*>(QStringLiteral("VideoColorMenu"));
     QVERIFY(menu);
     auto* viewMenu = qobject_cast<QMenu*>(menu->parent());

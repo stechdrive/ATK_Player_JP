@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 #include "core/Logging.h"
+#include "core/ParallelRows.h"
 #include "media/FrameAudioRange.h"
 #include "platform/VideoDevice.h"
 #include "media/ffmpeg/FFmpegUtil.h"
@@ -12,6 +13,7 @@
 #include <QPainter>
 #include <QScopedValueRollback>
 #include <QScopeGuard>
+#include <QRgba64>
 
 extern "C" {
 #include <libavutil/dict.h>
@@ -809,6 +811,8 @@ void MediaDecoder::close()
     m_packet.reset();
     m_resampler.reset();
     m_scaler.reset();
+    m_chromaScaler.reset();
+    m_fullChroma.reset();
     m_unpacker.reset();
     m_planar.reset();
     m_audioCodec.reset();
@@ -1035,33 +1039,102 @@ int64_t MediaDecoder::frameIndexForTimestamp(int64_t pts) const
     return ffmpeg::ptsToFrameIndex(pts, rate, timeBase, m_metadata.videoStartTime);
 }
 
-const AVFrame* MediaDecoder::unpackDevicePixels(const AVFrame* downloaded, int width, int height)
-{
-    // D3D11 returns interleaved chroma. libswscale's direct NV12 -> RGB
-    // conversion rounds differently from the planar CPU path. Unpack without
-    // changing depth or range so both use the very same display conversion.
-    const auto input = static_cast<AVPixelFormat>(downloaded->format);
-    AVPixelFormat output = AV_PIX_FMT_NONE;
-    if (input == AV_PIX_FMT_NV12) output = AV_PIX_FMT_YUV420P;
-    else if (input == AV_PIX_FMT_P010LE) output = AV_PIX_FMT_YUV420P10LE;
-    else return downloaded;
+namespace {
 
-    m_unpacker.reset(sws_getCachedContext(m_unpacker.release(), width, height, input,
-                                          width, height, output, SWS_POINT, nullptr, nullptr, nullptr));
-    if (!m_unpacker) return nullptr;
-    if (!m_planar || m_planar->width != width || m_planar->height != height
-        || m_planar->format != output) {
+// One reusable buffer per conversion stage on the owning decoder thread.
+const AVFrame* planarPixels(const AVFrame* source, AVPixelFormat output, int flags,
+                            ffmpeg::SwsContextPtr& scaler, ffmpeg::FramePtr& buffer)
+{
+    const auto input = static_cast<AVPixelFormat>(source->format);
+    if (output == input) return source;
+    const int width = source->width, height = source->height;
+    scaler.reset(sws_getCachedContext(scaler.release(), width, height, input,
+                                      width, height, output, flags, nullptr, nullptr, nullptr));
+    if (!scaler) return nullptr;
+    if (!buffer || buffer->width != width || buffer->height != height || buffer->format != output) {
         auto frame = ffmpeg::makeFrame();
         if (!frame) return nullptr;
         frame->format = output;
         frame->width = width;
         frame->height = height;
         if (av_frame_get_buffer(frame.get(), 32) < 0) return nullptr;
-        m_planar = std::move(frame);
+        buffer = std::move(frame);
     }
-    const auto rows = sws_scale(m_unpacker.get(), downloaded->data, downloaded->linesize,
-                                0, height, m_planar->data, m_planar->linesize);
-    return rows == height ? m_planar.get() : nullptr;
+    const auto rows = sws_scale(scaler.get(), source->data, source->linesize,
+                                0, height, buffer->data, buffer->linesize);
+    return rows == height ? buffer.get() : nullptr;
+}
+
+AVPixelFormat fullChromaFormat(int depth)
+{
+    switch (depth) {
+    case 9: return AV_PIX_FMT_YUV444P9;
+    case 10: return AV_PIX_FMT_YUV444P10;
+    case 12: return AV_PIX_FMT_YUV444P12;
+    case 14: return AV_PIX_FMT_YUV444P14;
+    case 16: return AV_PIX_FMT_YUV444P16;
+    default: return AV_PIX_FMT_NONE;
+    }
+}
+
+} // namespace
+
+QImage MediaDecoder::precisionPicture(const AVFrame* pixels, const VideoColor& color)
+{
+    if (color.matrix != VideoMatrix::Bt709 && color.matrix != VideoMatrix::Bt601) return {};
+    const auto* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(pixels->format));
+    if (!desc) return {};
+    const int depth = desc->comp[0].depth;
+    const auto format = fullChromaFormat(depth);
+    if (format == AV_PIX_FMT_NONE) return {};
+    // Keep the decoded depth while expanding subsampled chroma. A native
+    // planar 4:4:4 picture can be used directly, including all 12 ProRes bits.
+    const auto* src = planarPixels(pixels, format, SWS_BILINEAR, m_chromaScaler, m_fullChroma);
+    if (!src) return {};
+    QImage result(src->width, src->height, QImage::Format_RGBX64);
+    if (result.isNull()) return {};
+
+    // Some libswscale RGBA64 paths map limited white to 255 << 8. Normalize
+    // against the signal endpoints explicitly so white reaches 65535 and
+    // clipping happens only after combining luma with signed chroma.
+    const float kr = color.matrix == VideoMatrix::Bt709 ? 0.2126f : 0.299f;
+    const float kb = color.matrix == VideoMatrix::Bt709 ? 0.0722f : 0.114f;
+    const float kg = 1.f - kr - kb;
+    const int step = 1 << (depth - 8);
+    const int maxCode = (1 << depth) - 1;
+    const int black = color.fullRange ? 0 : 16 * step;
+    const int neutral = 128 * step;
+    const float yScale = 65535.f / (color.fullRange ? maxCode : 219 * step);
+    const float cScale = 65535.f / (color.fullRange ? maxCode : 224 * step);
+    const float rv = 2.f * (1.f - kr) * cScale, bu = 2.f * (1.f - kb) * cScale;
+    const float gu = -bu * kb / kg, gv = -rv * kr / kg;
+    const auto code = [](float v) { return quint16(std::clamp(v + .5f, 0.f, 65535.f)); };
+    // Capture only the finished planes and writable pixels. All FFmpeg
+    // operations, including the next decode, stay on the decoder thread.
+    auto* data = result.bits();
+    const auto stride = result.bytesPerLine();
+    const int width = src->width;
+    const auto plane = [src](int i) {
+        return [base = src->data[i], pitch = qsizetype(src->linesize[i])](int row) {
+            return reinterpret_cast<const quint16*>(base + row * pitch);
+        };
+    };
+    const auto lumaRow = plane(0), cbRow = plane(1), crRow = plane(2);
+    parallelRows(result.rect(), [&](int from, int until) {
+        for (int row = from; row < until; ++row) {
+            const auto* y = lumaRow(row);
+            const auto* u = cbRow(row);
+            const auto* v = crRow(row);
+            auto* dst = reinterpret_cast<QRgba64*>(data + row * stride);
+            for (int x = 0; x < width; ++x) {
+                const float luma = (y[x] - black) * yScale;
+                const float cb = float(u[x] - neutral), cr = float(v[x] - neutral);
+                dst[x] = QRgba64::fromRgba64(code(luma + rv * cr), code(luma + gu * cb + gv * cr),
+                                             code(luma + bu * cb), 65535);
+            }
+        }
+    }, 8);
+    return result;
 }
 
 bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QString* error)
@@ -1131,7 +1204,12 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
             if (error) *error = QCoreApplication::translate("MediaDecoder", "Could not transfer the decoded video frame.");
             return false;
         }
-        pixels = unpackDevicePixels(downloaded.get(), width, height);
+        // Match CPU rounding by unpacking D3D11 interleaved chroma without
+        // changing depth or range before either RGB conversion.
+        auto planar = static_cast<AVPixelFormat>(downloaded->format);
+        if (planar == AV_PIX_FMT_NV12) planar = AV_PIX_FMT_YUV420P;
+        else if (planar == AV_PIX_FMT_P010LE) planar = AV_PIX_FMT_YUV420P10LE;
+        pixels = planarPixels(downloaded.get(), planar, SWS_POINT, m_unpacker, m_planar);
         if (!pixels) {
             if (error) *error = QCoreApplication::translate("MediaDecoder", "Could not unpack the decoded video frame.");
             return false;
@@ -1152,6 +1230,10 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
     out.videoColor = ffmpeg::resolveVideoColor(
         m_videoColorMode, static_cast<AVPixelFormat>(pixels->format), width, height,
         source->colorspace, source->color_range, stream->color_space, stream->color_range);
+    out.reviewSignal = ffmpeg::reviewSignal(
+        source->color_primaries == AVCOL_PRI_UNSPECIFIED ? stream->color_primaries : source->color_primaries,
+        source->color_trc == AVCOL_TRC_UNSPECIFIED ? stream->color_trc : source->color_trc,
+        source->colorspace == AVCOL_SPC_UNSPECIFIED ? stream->color_space : source->colorspace);
     if (!m_scaler || !ffmpeg::configureVideoToRgb(m_scaler.get(), out.videoColor)) {
         if (error) {
             *error = QCoreApplication::translate("MediaDecoder", "Could not create the pixel format converter.");
@@ -1180,6 +1262,8 @@ bool MediaDecoder::convertVideoFrame(const AVFrame* source, VideoFrame& out, QSt
     }
 
     out.image = std::move(image);
+    if (m_precisionDecoding && out.reviewSignal != ReviewSignal::Unsupported)
+        out.preciseImage = precisionPicture(pixels, out.videoColor);
     // A failed device download must retry this picture, including at EOF.
     m_nextVideoFrameIndex = out.frameIndex + 1;
     return true;

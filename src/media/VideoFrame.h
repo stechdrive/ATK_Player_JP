@@ -51,6 +51,14 @@ struct VideoFrame {
     /// Actual device used for this picture, empty for software decoding.
     QString hardwareDecoder;
     VideoColor videoColor;
+    // Still images and sequences arrive as display RGB. Video carries its
+    // stream/frame signal hint through software and hardware decoding.
+    ReviewSignal reviewSignal = ReviewSignal::SRgb;
+
+    /// Optional RGBX64 SDR picture in the same input transfer curve as image.
+    /// Interactive review keeps both versions for instant switching. The
+    /// original RGB32 picture remains the reference for comparison and export.
+    QImage preciseImage;
 
     bool isValid() const { return frameIndex >= 0 && !image.isNull(); }
 
@@ -58,7 +66,7 @@ struct VideoFrame {
     double ptsSeconds() const { return static_cast<double>(ptsUs) / 1'000'000.0; }
 
     /// Approximate memory footprint, used by FrameCache to enforce its budget.
-    qsizetype sizeInBytes() const { return image.sizeInBytes(); }
+    qsizetype sizeInBytes() const { return image.sizeInBytes() + preciseImage.sizeInBytes(); }
 };
 
 } // namespace atk::media

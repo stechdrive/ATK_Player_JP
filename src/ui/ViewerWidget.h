@@ -5,6 +5,7 @@
 #include "annotation/AnnotationTransform.h"
 #include "annotation/AnnotationTypes.h"
 #include "media/VideoFrame.h"
+#include "ui/DisplayColor.h"
 #include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
@@ -13,6 +14,7 @@
 #include <QBasicTimer>
 #include <QElapsedTimer>
 #include <QImage>
+#include <QPointer>
 #include <QRegion>
 #include <QSet>
 #include <QWidget>
@@ -74,6 +76,9 @@ public:
 
     /// Sets the frame to display and repaints. Moves the viewer into the
     /// Loaded state. An invalid frame clears it back to empty.
+    void setDisplayColor(DisplayColor* color, bool paneB = false);
+    void setPrecisionDither(bool enabled);
+    bool precisionDither() const { return m_precisionDither; }
     void setFrame(const media::VideoFrame& frame);
 
     /// Source aspect ratio to preserve, accounting for non-square pixels.
@@ -211,7 +216,7 @@ signals:
     void activated();
     void footageOffsetRequested();
     void playPauseRequested();
-    void videoFullScreenRequested();
+    void videoFullScreenRequested(QPoint globalPosition);
     void annotationSelectionChanged();
     void postingBlocked();
 
@@ -321,7 +326,8 @@ private:
     void paintBrushCursor(QPainter& painter);
     /// Draws the picture (and tracing paper) through a widget-sized cache, so
     /// a repaint while drawing is one blit instead of a scaled draw and blend.
-    void paintCachedPicture(QPainter& painter, const QRectF& target, const QColor& background);
+    void paintCachedPicture(QPainter& painter, const QRectF& target, const QColor& background,
+                            const DisplayMapping& mapping);
     /// Widget area the brush cursor occupies at `position`.
     QRect brushCursorRect(const QPointF& position) const;
     /// Widget area the newest part of a freehand stroke occupies.
@@ -332,6 +338,12 @@ private:
 
     media::VideoFrame m_frame;
     ViewerImagePainter m_picturePainter;
+    QPointer<DisplayColor> m_displayColor;
+    bool m_precisionDither = true;
+    QBasicTimer m_precisionNotice;
+    const QImage& displayImage() const;
+    bool m_paneB = false;
+    DisplayMapping m_cachedMapping;
     State m_state = State::Empty;
     QString m_errorMessage;
     double m_sourceAspectRatio = 0.0;

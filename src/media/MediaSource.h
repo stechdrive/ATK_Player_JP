@@ -60,6 +60,10 @@ public:
     VideoColorMode videoColorMode() const { return m_videoColorMode; }
     void setVideoColorMode(VideoColorMode mode) { m_videoColorMode = mode; }
 
+    /// Session-only preview, independent of decoding, thumbnails and export.
+    ReviewCurve reviewCurve() const { return m_reviewCurve; }
+    void setReviewCurve(ReviewCurve curve) { m_reviewCurve = curve; }
+
     /// Whether the media is on disk; see imageSourceExists().
     bool exists() const { return imageSourceExists(m_filePath, m_imageOptions); }
 
@@ -73,6 +77,7 @@ private:
     MediaMetadata m_metadata;
     ImageSourceOptions m_imageOptions;
     VideoColorMode m_videoColorMode = VideoColorMode::Auto;
+    ReviewCurve m_reviewCurve = ReviewCurve::Default;
     int64_t m_frameOffset = 0;
 };
 

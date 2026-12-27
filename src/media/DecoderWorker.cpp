@@ -102,6 +102,9 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
 
     QString error;
     m_decoder->setHardwareDecodingEnabled(preferHardware);
+    // Both playback lanes can switch display precision without seeking.
+    // Thumbnail, probe and export decoders retain the RGB32-only default.
+    m_decoder->setPrecisionDecodingEnabled(true);
     if (!m_decoder->open(filePath, &error, still, colorMode)) {
         m_decoder->close();
         emit mediaOpenFailed(error, sourceGeneration);
@@ -273,6 +276,7 @@ void DecoderWorker::requestFrame(qint64 frameIndex, quint64 requestGeneration, b
     }
     m_positionedFrame = frame;
     m_positionedFrame.image = {}; // Only the timing is needed for a later Play.
+    m_positionedFrame.preciseImage = {};
     alignAudioToFrame(frame);
 
     m_reachedEnd = false;

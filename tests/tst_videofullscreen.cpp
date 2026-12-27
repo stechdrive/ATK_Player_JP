@@ -5,6 +5,7 @@
 #include "project/ProjectSerializer.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/DisplayColor.h"
 #include "ui/MainWindow.h"
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
@@ -14,9 +15,12 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDockWidget>
+#include <QMouseEvent>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWindow>
 
 using atk::commands::CommandId;
 using atk::playback::PlayerState;
@@ -61,15 +65,38 @@ class TestVideoFullscreen : public QObject {
 
 private slots:
     void commandDefinitionAndNoMediaState();
+    void precisionStartsEnabledAfterTemporaryOverride();
     void enterExitPreservesPausedStateFrameSourceAndTransform();
     void shortcutAndEscapeSynchronizeAction();
+    void reviewCurveShortcutsFollowTheClipInWindowAndFullscreen();
     void mouseControlsSurviveFullscreenAndComparison();
+    void reusedHostFollowsClickThenReturnsToViewerScreen();
     void playingPlaylistTransitionRemainsFullscreen();
     void loopAndLayoutRemainUnchanged();
     void shutdownWhileFullscreenIsSafe();
     void comparisonModesEnterAndExitWithoutPlaybackMutation();
     void cinemaModeWidensThePictureInTheWindow();
 };
+
+void TestVideoFullscreen::precisionStartsEnabledAfterTemporaryOverride()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString settingsPath = directory.filePath(QStringLiteral("settings.ini"));
+    {
+        atk::ui::MainWindow window(settingsPath);
+        auto* precision = command(window, "view.precisionDither");
+        QVERIFY(precision && precision->isChecked());
+        precision->trigger();
+        QVERIFY(!window.viewerA()->precisionDither());
+        QVERIFY(!window.viewerB()->precisionDither());
+        window.close();
+    }
+    atk::ui::MainWindow reopened(settingsPath);
+    QVERIFY(command(reopened, "view.precisionDither")->isChecked());
+    QVERIFY(reopened.viewerA()->precisionDither());
+    QVERIFY(reopened.viewerB()->precisionDither());
+}
 
 void TestVideoFullscreen::commandDefinitionAndNoMediaState()
 {
@@ -150,9 +177,101 @@ void TestVideoFullscreen::shortcutAndEscapeSynchronizeAction()
     QVERIFY(action->isChecked());
     auto* fullscreen = window.findChild<atk::ui::VideoFullscreenWindow*>();
     QVERIFY(fullscreen);
+    auto* precision = command(window, "view.precisionDither");
+    QVERIFY(precision && precision->isCheckable() && precision->isChecked());
+    QVERIFY(window.viewerA()->precisionDither());
+    QVERIFY(window.viewerB()->precisionDither());
+    QVERIFY(!precision->autoRepeat());
+    const auto index = window.playbackController()->currentFrame();
+    const auto zoom = window.viewerA()->transform().zoomRatio();
+    QTest::keyClick(fullscreen, Qt::Key_F8);
+    QTRY_VERIFY(!precision->isChecked());
+    QVERIFY(!window.viewerA()->precisionDither());
+    QVERIFY(!window.viewerB()->precisionDither());
+    QCOMPARE(window.playbackController()->currentFrame(), index);
+    QCOMPARE(window.viewerA()->transform().zoomRatio(), zoom);
+    QTest::keyClick(fullscreen, Qt::Key_F8);
+    QTRY_VERIFY(precision->isChecked());
+    QVERIFY(window.viewerA()->precisionDither());
+    QVERIFY(window.viewerB()->precisionDither());
+    QVERIFY(window.isVideoFullScreen());
     QTest::keyClick(fullscreen, Qt::Key_Escape);
     QTRY_VERIFY(!window.isVideoFullScreen());
     QVERIFY(!action->isChecked());
+}
+
+void TestVideoFullscreen::reviewCurveShortcutsFollowTheClipInWindowAndFullscreen()
+{
+    using atk::media::ReviewCurve;
+    using atk::media::VideoCurvePolicy;
+    if (!atk::platform::hasDisplayProfiles) QSKIP("Monitor colour management unavailable");
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    auto* toggle = command(window, "view.toggleReviewCurve");
+    auto* reset = command(window, "view.resetReviewCurve");
+    auto* precision = command(window, "view.precisionDither");
+    auto* color = window.findChild<atk::ui::DisplayColor*>();
+    QVERIFY(toggle && reset && precision && color && color->enabled());
+    QVERIFY(!toggle->isCheckable() && !toggle->autoRepeat());
+    QVERIFY(!reset->isCheckable() && !reset->autoRepeat());
+    QCOMPARE(toggle->shortcut(), QKeySequence(QStringLiteral("F9")));
+    QCOMPARE(reset->shortcut(), QKeySequence(QStringLiteral("Shift+F9")));
+    QCOMPARE(color->defaultCurve(), VideoCurvePolicy::SRgb);
+
+    window.show();
+    QVERIFY(window.openProjectFile(writeProject(directory, 2)));
+    auto* player = window.playbackController();
+    auto* viewer = window.viewerA();
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    player->seekFrame(50);
+    QTRY_COMPARE_WITH_TIMEOUT(viewer->displayedFrameIndex(), qint64(50), 5000);
+    const auto active = window.project()->entries().at(0).source;
+    const auto other = window.project()->entries().at(1).source;
+    const auto signal = player->currentVideoFrame().reviewSignal;
+    const auto imageKey = player->currentVideoFrame().image.cacheKey();
+    const bool modified = window.project()->isModified();
+
+    for (bool fullscreen : {false, true}) {
+        if (fullscreen) {
+            // Reverse the default and F8 state to catch hard-coded toggles.
+            auto* gamma = command(window, "DefaultVideoGamma24");
+            QVERIFY(gamma);
+            gamma->trigger();
+            QTest::keyClick(viewer, Qt::Key_F8);
+            QTRY_VERIFY(!precision->isChecked());
+            window.enterVideoFullScreen();
+            QTRY_VERIFY(window.isVideoFullScreen());
+        }
+        QWidget* host = viewer->window();
+        QVERIFY(QTest::qWaitForWindowExposed(host));
+        const auto fallback = fullscreen ? ReviewCurve::Gamma24 : ReviewCurve::SRgb;
+        const auto opposite = fullscreen ? ReviewCurve::SRgb : ReviewCurve::Gamma24;
+        QCOMPARE(active->reviewCurve(), ReviewCurve::Default);
+        QCOMPARE(color->curveFor(signal, false), fallback);
+        QTest::keyClick(host, Qt::Key_F9);
+        QTRY_COMPARE(active->reviewCurve(), opposite);
+        QCOMPARE(color->curveFor(signal, false), opposite);
+        QCOMPARE(other->reviewCurve(), ReviewCurve::Default);
+        QTest::keyClick(host, Qt::Key_F9);
+        QTRY_COMPARE(active->reviewCurve(), ReviewCurve::Default);
+        QCOMPARE(color->curveFor(signal, false), fallback);
+        QTest::keyClick(host, Qt::Key_F9);
+        QTRY_COMPARE(active->reviewCurve(), opposite);
+        QTest::keyClick(host, Qt::Key_F9, Qt::ShiftModifier);
+        QTRY_COMPARE(active->reviewCurve(), ReviewCurve::Default);
+        // A second reset must leave the clip following its default.
+        QTest::keyClick(host, Qt::Key_F9, Qt::ShiftModifier);
+        QCOMPARE(active->reviewCurve(), ReviewCurve::Default);
+        QCOMPARE(color->curveFor(signal, false), fallback);
+        QCOMPARE(precision->isChecked(), !fullscreen);
+        QCOMPARE(viewer->precisionDither(), !fullscreen);
+        QCOMPARE(window.isVideoFullScreen(), fullscreen);
+        QCOMPARE(viewer->displayedFrameIndex(), qint64(50));
+        QCOMPARE(player->currentVideoFrame().image.cacheKey(), imageKey);
+        QCOMPARE(window.project()->isModified(), modified);
+    }
 }
 
 void TestVideoFullscreen::playingPlaylistTransitionRemainsFullscreen()
@@ -256,6 +375,54 @@ void TestVideoFullscreen::mouseControlsSurviveFullscreenAndComparison()
     QTRY_VERIFY(!window.isVideoFullScreen());
     QCOMPARE(transport.size(), 6);
     QVERIFY(window.isComparisonActive());
+}
+
+void TestVideoFullscreen::reusedHostFollowsClickThenReturnsToViewerScreen()
+{
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(window.openProjectFile(writeProject(directory, 2)));
+    auto* viewer = window.viewerA();
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() >= 0, 10000);
+    const auto frame = viewer->displayedFrameIndex();
+    auto* toggle = command(window, "view.toggleVideoFullScreen");
+    QVERIFY(toggle);
+    auto* home = QGuiApplication::screenAt(viewer->mapToGlobal(viewer->rect().center()));
+    QVERIFY(home);
+    auto checkScreen = [&](QScreen* expected) {
+        QTRY_VERIFY(window.isVideoFullScreen());
+        auto* host = window.findChild<atk::ui::VideoFullscreenWindow*>();
+        QVERIFY(host && host->windowHandle());
+        QTRY_VERIFY(host->isFullScreen());
+        QTRY_COMPARE(host->windowHandle()->screen(), expected);
+        // A native host can still be on the previous monitor even when
+        // QWindow::screen() reports the newly requested screen.
+        QTRY_COMPARE(host->windowHandle()->geometry(), expected->geometry());
+        QTRY_COMPARE(viewer->geometry(), host->rect());
+        QCOMPARE(viewer->transform().viewportSize(), QSizeF(host->size()));
+        QCOMPARE(viewer->transform().zoomRatio(),
+                 viewer->transform().scale() * host->devicePixelRatioF());
+        QCOMPARE(viewer->displayedFrameIndex(), frame);
+        QVERIFY(toggle->isChecked());
+        window.exitVideoFullScreen();
+        QVERIFY(!toggle->isChecked());
+        QCOMPARE(viewer->window(), &window);
+    };
+
+    doubleClickPicture(viewer);
+    checkScreen(home);
+    for (auto* screen : home->virtualSiblings()) {
+        // Model a click in the part of a spanning viewer on another display
+        // without moving the system pointer or rearranging the desktop.
+        QMouseEvent event(QEvent::MouseButtonDblClick, viewer->rect().center(),
+                          screen->geometry().center(), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(viewer, &event);
+        checkScreen(screen);
+        toggle->trigger();
+        checkScreen(home);
+    }
 }
 
 void TestVideoFullscreen::loopAndLayoutRemainUnchanged()

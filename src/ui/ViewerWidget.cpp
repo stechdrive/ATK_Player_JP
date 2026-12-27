@@ -107,6 +107,33 @@ QSize ViewerWidget::sizeHint() const
     return { 960, 540 };
 }
 
+void ViewerWidget::setPrecisionDither(bool enabled)
+{
+    if (m_precisionDither == enabled) return;
+    m_precisionDither = enabled;
+    if (isVisible() && m_frame.isValid()) m_precisionNotice.start(1100, this);
+    update();
+}
+
+const QImage& ViewerWidget::displayImage() const
+{
+    if (m_precisionDither && m_frame.reviewSignal != media::ReviewSignal::Unsupported
+        && m_frame.preciseImage.format() == QImage::Format_RGBX64
+        && m_frame.preciseImage.size() == m_frame.image.size())
+        return m_frame.preciseImage;
+    return m_frame.image;
+}
+
+void ViewerWidget::setDisplayColor(DisplayColor* color, bool paneB)
+{
+    m_displayColor = color;
+    m_paneB = paneB;
+    color->watch(this);
+    connect(color, &DisplayColor::inputsChanged, this, qOverload<>(&QWidget::update));
+    connect(color, &DisplayColor::outputsChanged, this, qOverload<>(&QWidget::update));
+    connect(color, &DisplayColor::placementChanged, this, qOverload<>(&QWidget::update));
+}
+
 void ViewerWidget::setFrame(const media::VideoFrame& frame)
 {
     if (!frame.isValid()) {
@@ -330,10 +357,16 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
     switch (m_state) {
     case State::Loaded: {
         if (!m_frame.isValid()) break;
+        DisplayMapping mapping;
+        if (m_displayColor && m_displayColor->enabled()) {
+            mapping = m_displayColor->mapping(DisplayColor::nativeViewport(this),
+                                             m_displayColor->curveFor(m_frame.reviewSignal, m_paneB));
+        }
         if (m_annotateMode || m_tracingPaperPercent > 0) {
-            paintCachedPicture(painter, target, background);
+            paintCachedPicture(painter, target, background, mapping);
         } else {
-            m_picturePainter.draw(painter, target, m_frame.image, m_transform.zoomRatio(), m_flipHorizontal);
+            m_picturePainter.drawForDisplay(painter, target, displayImage(), m_transform.zoomRatio(),
+                                            m_flipHorizontal, size(), mapping);
         }
         // Keep the unmirrored counter above tracing paper, outside both
         // caches. Ink, reference images and editing controls go on top.
@@ -373,6 +406,16 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
                          tr("FLIPPED H"));
     }
     if (m_textEditor && m_textEditor->isVisible()) paintEditorOutline(painter, *m_textEditor);
+    if (m_precisionNotice.isActive() && m_frame.isValid()) {
+        const auto notice = !m_precisionDither ? tr("Standard display")
+            : displayImage().format() == QImage::Format_RGBX64
+                ? tr("High precision + dithering") : tr("Standard display (no high-precision frame)");
+        const QFontMetrics fm(painter.font());
+        const QRect box(16, 24, std::min(width() - 32, fm.horizontalAdvance(notice) + 24), fm.height() + 14);
+        painter.fillRect(box, theme::panelBackground());
+        painter.setPen(theme::textPrimary());
+        painter.drawText(box, Qt::AlignCenter, fm.elidedText(notice, Qt::ElideRight, box.width() - 12));
+    }
     // Leave at least as long for pen input as the last repaint took, so input
     // never queues up behind painting however heavy the brush.
     if (m_strokePaintTimer.isActive())
@@ -393,6 +436,14 @@ void ViewerWidget::resizeEvent(QResizeEvent* event)
 
 bool ViewerWidget::event(QEvent* event)
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    if (event->type() == QEvent::DevicePixelRatioChange) {
+        // A paused picture can change displays without a resize or a new frame.
+        m_transform.setDevicePixelRatio(devicePixelRatioF());
+        if (isVisible()) notifyNavigationChanged();
+        update();
+    }
+#endif
     if (m_pan.active() && (event->type() == QEvent::WindowDeactivate
                           || event->type() == QEvent::UngrabMouse || event->type() == QEvent::Hide)) {
         m_pan.reset();
@@ -539,7 +590,7 @@ void ViewerWidget::mouseDoubleClickEvent(QMouseEvent* event)
             emit footageOffsetRequested();
         else if (m_state == State::Loaded && event->modifiers() == Qt::NoModifier
                  && event->buttons() == Qt::LeftButton)
-            emit videoFullScreenRequested();
+            emit videoFullScreenRequested(event->globalPosition().toPoint());
         event->accept();
         return;
     }
@@ -1674,6 +1725,11 @@ void ViewerWidget::updateWhileDrawing(const QRect& dirty)
 
 void ViewerWidget::timerEvent(QTimerEvent* event)
 {
+    if (event->timerId() == m_precisionNotice.timerId()) {
+        m_precisionNotice.stop();
+        update();
+        return;
+    }
     if (event->timerId() != m_strokePaintTimer.timerId()) {
         QWidget::timerEvent(event);
         return;
@@ -1726,25 +1782,29 @@ QRect ViewerWidget::freehandDirtyRect() const
     return bounds.adjusted(-pad, -pad, pad, pad).toAlignedRect();
 }
 
-void ViewerWidget::paintCachedPicture(QPainter& painter, const QRectF& target, const QColor& background)
+void ViewerWidget::paintCachedPicture(QPainter& painter, const QRectF& target, const QColor& background,
+                                      const DisplayMapping& mapping)
 {
     const qreal dpr = devicePixelRatioF();
     const QSize pixelSize = (QSizeF(size()) * dpr).toSize();
     const bool smooth = m_transform.zoomRatio() <= 1.0;
     if (m_pictureCache.size() != pixelSize || !qFuzzyCompare(m_pictureCache.devicePixelRatio(), dpr)
-        || m_pictureCacheKey != m_frame.image.cacheKey() || m_pictureCacheTarget != target
+        || m_pictureCacheKey != displayImage().cacheKey() || m_pictureCacheTarget != target
+        || m_cachedMapping != mapping
         || m_pictureCacheFlipped != m_flipHorizontal || m_pictureCacheTrace != m_tracingPaperPercent
         || m_pictureCacheSmooth != smooth || m_pictureCacheBackground != background.rgba()) {
         m_pictureCache = QImage(pixelSize, QImage::Format_ARGB32_Premultiplied);
         m_pictureCache.setDevicePixelRatio(dpr);
         m_pictureCache.fill(background);
         QPainter cache(&m_pictureCache);
-        m_picturePainter.draw(cache, target, m_frame.image, m_transform.zoomRatio(), m_flipHorizontal);
+        m_picturePainter.drawForDisplay(cache, target, displayImage(), m_transform.zoomRatio(),
+                                        m_flipHorizontal, size(), mapping);
         // Tracing paper sits over the picture and under the drawings.
         if (m_tracingPaperPercent > 0)
             cache.fillRect(target, QColor(255, 255, 255, m_tracingPaperPercent * 255 / 100));
         cache.end();
-        m_pictureCacheKey = m_frame.image.cacheKey();
+        m_pictureCacheKey = displayImage().cacheKey();
+        m_cachedMapping = mapping;
         m_pictureCacheTarget = target;
         m_pictureCacheFlipped = m_flipHorizontal;
         m_pictureCacheTrace = m_tracingPaperPercent;

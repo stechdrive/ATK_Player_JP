@@ -16,6 +16,8 @@ set(ATK_UI_SOURCES
     BurnInOptionsWidget.cpp
     CompareBar.cpp
     ComparisonCompositeWidget.cpp
+    DisplayColor.cpp
+    DisplayTransform.cpp
     ExportDialog.cpp
     ExportUi.cpp
     EdlImportDialog.cpp
@@ -25,6 +27,7 @@ set(ATK_UI_SOURCES
     IconProvider.cpp
     Language.cpp
     MainWindow.cpp
+    MainWindowDisplayColor.cpp
     MainWindowImages.cpp
     MainWindowProject.cpp
     MainWindowRelink.cpp
@@ -80,6 +83,8 @@ set(ATK_UI_HEADERS
     BurnInOptionsWidget.h
     CompareBar.h
     ComparisonCompositeWidget.h
+    DisplayColor.h
+    DisplayTransform.h
     ExportDialog.h
     ExportUi.h
     EdlImportDialog.h
@@ -120,6 +125,10 @@ set(ATK_UI_HEADERS
     WelcomeDialog.h
     commands/CommandRegistry.h
 )
+
+if(WIN32)
+    list(APPEND ATK_UI_SOURCES ../platform/windows/DisplayProfile_Windows.cpp)
+endif()
 
 add_library(atk_ui STATIC ${ATK_UI_SOURCES} ${ATK_UI_HEADERS})
 add_library(ATK::ui ALIAS atk_ui)

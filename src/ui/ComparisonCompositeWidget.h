@@ -6,14 +6,19 @@
 #include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
 #include "ui/FootageOverlay.h"
+#include <QPointer>
 #include <QWidget>
 
 namespace atk::ui {
+
+class DisplayColor;
 
 class ComparisonCompositeWidget final : public QWidget {
     Q_OBJECT
 public:
     explicit ComparisonCompositeWidget(QWidget* parent = nullptr);
+    void setDisplayColor(DisplayColor* color);
+    bool supportsDisplayCorrection() const;
     void setFrameA(const media::VideoFrame& frame);
     void setFrameB(const media::VideoFrame& frame);
     void setMode(playback::CompareLayout mode);
@@ -49,7 +54,7 @@ signals:
     void activated();
     void footageOffsetRequested();
     void playPauseRequested();
-    void videoFullScreenRequested();
+    void videoFullScreenRequested(QPoint globalPosition);
     void zoomChanged(qreal percent, bool fitMode);
 
 protected:
@@ -71,6 +76,7 @@ private:
     media::VideoFrame m_frameA;
     media::VideoFrame m_frameB;
     QImage m_composite;
+    QPointer<DisplayColor> m_displayColor;
     ViewerImagePainter m_picturePainter;
     ViewerTransform m_transform;
     playback::CompareLayout m_mode = playback::CompareLayout::Wipe;

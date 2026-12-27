@@ -64,6 +64,7 @@ set(ATK_UI_TEST_SOURCES
     tst_bookmarkeditor.cpp
     tst_timelinewidgets.cpp
     tst_viewertransform.cpp
+    tst_displaycolor.cpp
     tst_playlistend.cpp
     tst_videofullscreen.cpp
     tst_comparison.cpp
@@ -140,6 +141,7 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
        OR test_name STREQUAL "tst_export" OR test_name STREQUAL "tst_annotationproject"
        OR test_name STREQUAL "tst_playlistpanel" OR test_name STREQUAL "tst_playlistdrag"
        OR test_name STREQUAL "tst_viewertransform" OR test_name STREQUAL "tst_annotationviewer"
+       OR test_name STREQUAL "tst_displaycolor"
        OR test_name STREQUAL "tst_annotationworkflow" OR test_name STREQUAL "tst_referenceimages"
        OR test_name STREQUAL "tst_relink" OR test_name STREQUAL "tst_reviewmergeui")
         # This GUI-linked Windows test has no inherited console handle on the

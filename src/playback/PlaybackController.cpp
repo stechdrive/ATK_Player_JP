@@ -48,6 +48,7 @@ constexpr int64_t kLookaheadMs = 400;
 /// Bounds on the derived lookahead, whatever the arithmetic produces.
 constexpr int kMinLookaheadFrames = 3;
 constexpr int kMaxLookaheadFrames = 24;
+constexpr int kQueueReserveFrames = 6;
 
 /// How often the playback performance summary is emitted.
 constexpr int64_t kPerfReportIntervalNs = 1'000'000'000;
@@ -777,14 +778,12 @@ void PlaybackController::onWorkerMediaOpened(const media::MediaMetadata& metadat
     // Size the playback queue for this media. A fixed byte budget that suits
     // 1080p leaves 4K with room for only two frames of lookahead, which is not
     // enough to absorb any decode variation at all.
-    if (!metadata.resolution.isEmpty()) {
-        const int64_t bytesPerFrame =
-            static_cast<int64_t>(metadata.resolution.width()) * metadata.resolution.height() * 4;
-        const int64_t wanted = bytesPerFrame * 6;
-        m_queue.setBudgetBytes(std::max(media::PlaybackQueue::kDefaultBudgetBytes, wanted));
-        qCDebug(log::playback) << "Playback queue budget"
-                               << (m_queue.budgetBytes() / (1024 * 1024)) << "MB";
-    }
+    m_decodedFrameBytes = metadata.resolution.isEmpty() ? 0
+        : int64_t(metadata.resolution.width()) * metadata.resolution.height() * 4;
+    m_queue.setBudgetBytes(std::max(media::PlaybackQueue::kDefaultBudgetBytes,
+                                    m_decodedFrameBytes * kQueueReserveFrames));
+    qCDebug(log::playback) << "Playback queue budget"
+                           << (m_queue.budgetBytes() / (1024 * 1024)) << "MB";
 
     // Open the device now so the decoder can be told the exact format to
     // resample to. A machine with no audio device simply plays video.
@@ -869,6 +868,18 @@ void PlaybackController::onWorkerFrameReady(const media::VideoFrame& frame,
 
     ++m_decodedFrames;
     m_cache.insert(frame);
+
+    // The first real picture may carry an additional RGBX64 buffer. Include
+    // it before inserting any lookahead, even if Play preceded frame zero.
+    if (frame.sizeInBytes() > m_decodedFrameBytes) {
+        m_decodedFrameBytes = frame.sizeInBytes();
+        m_queue.setBudgetBytes(std::max(media::PlaybackQueue::kDefaultBudgetBytes,
+                                        m_decodedFrameBytes * kQueueReserveFrames));
+        if (isPlaying()) {
+            m_lookaheadFrames = computeLookaheadFrames();
+            emit requestLookaheadFrames(m_lookaheadFrames);
+        }
+    }
 
     // The displayed picture already has a strong reference in m_currentFrame.
     // Reserve every queue slot for the requested lookahead, especially at 4K.
@@ -1252,15 +1263,8 @@ int PlaybackController::computeLookaheadFrames() const
     // Then bound by what the queue can actually hold. A 4K frame is ~33 MB, so
     // without this the lookahead alone would ask for hundreds of megabytes and
     // the queue would spend its life discarding what it just accepted.
-    int64_t byMemory = kMaxLookaheadFrames;
-    const QSize resolution = m_metadata.resolution;
-    if (!resolution.isEmpty()) {
-        const int64_t bytesPerFrame =
-            static_cast<int64_t>(resolution.width()) * resolution.height() * 4;
-        if (bytesPerFrame > 0) {
-            byMemory = m_queue.budgetBytes() / bytesPerFrame;
-        }
-    }
+    const int64_t byMemory = m_decodedFrameBytes > 0
+        ? m_queue.budgetBytes() / m_decodedFrameBytes : kMaxLookaheadFrames;
 
     const int64_t target = std::min<int64_t>(std::max<int64_t>(timeBased, 1), byMemory);
     return static_cast<int>(std::clamp<int64_t>(target, kMinLookaheadFrames, kMaxLookaheadFrames));

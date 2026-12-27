@@ -88,6 +88,9 @@ public:
     /// Opt-in for playback only. Read on the next open on this decoder's thread.
     void setHardwareDecodingEnabled(bool enabled) { m_preferHardware = enabled; }
 
+    /// Set before open(). Only interactive review needs both RGB pictures.
+    void setPrecisionDecodingEnabled(bool enabled) { m_precisionDecoding = enabled; }
+
     bool isOpen() const { return m_open; }
     const MediaMetadata& metadata() const { return m_metadata; }
 
@@ -229,13 +232,16 @@ private:
     // --- FFmpeg objects, all RAII-owned -----------------------------------
     ffmpeg::FormatContextPtr m_format;
     bool m_preferHardware = false;
+    bool m_precisionDecoding = false;
     VideoColorMode m_videoColorMode = VideoColorMode::Auto;
     ffmpeg::CodecContextPtr m_videoCodec;
     ffmpeg::CodecContextPtr m_audioCodec;
     ffmpeg::SwsContextPtr m_scaler;
     ffmpeg::SwsContextPtr m_unpacker;
     ffmpeg::FramePtr m_planar;
-    const AVFrame* unpackDevicePixels(const AVFrame* downloaded, int width, int height);
+    ffmpeg::SwsContextPtr m_chromaScaler;
+    ffmpeg::FramePtr m_fullChroma;
+    QImage precisionPicture(const AVFrame* pixels, const VideoColor& color);
     ffmpeg::SwrContextPtr m_resampler;
     ffmpeg::PacketPtr m_packet;
     ffmpeg::FramePtr m_frame;

@@ -13,7 +13,9 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 
 #include <cstdlib>
 
@@ -93,7 +95,9 @@ private slots:
 
     // --- Decoding ---------------------------------------------------------
     void videoMatrixPrefersTagsAndRecognizesReviewSizes();
+    void displaySignalDoesNotInferMasteringGamma();
     void videoMatrixAndRangeAreIndependent();
+    void precisionReviewPreservesSubCodeValues();
     void decodesFirstFrame();
     void decodesSequentialFramesInPresentationOrder();
     void decodesEveryExpectedFrame();
@@ -348,6 +352,23 @@ void TestMediaDecoder::repeatedOpenCloseIsClean()
 // Decoding
 // ---------------------------------------------------------------------------
 
+void TestMediaDecoder::displaySignalDoesNotInferMasteringGamma()
+{
+    using atk::media::ReviewSignal;
+    using atk::media::ffmpeg::reviewSignal;
+    QCOMPARE(reviewSignal(AVCOL_PRI_UNSPECIFIED, AVCOL_TRC_UNSPECIFIED, AVCOL_SPC_UNSPECIFIED),
+             ReviewSignal::Video);
+    QCOMPARE(reviewSignal(AVCOL_PRI_BT709, AVCOL_TRC_BT709, AVCOL_SPC_BT709), ReviewSignal::Bt709);
+    QCOMPARE(reviewSignal(AVCOL_PRI_UNSPECIFIED, AVCOL_TRC_BT709, AVCOL_SPC_UNSPECIFIED), ReviewSignal::Bt709);
+    QCOMPARE(reviewSignal(AVCOL_PRI_BT709, AVCOL_TRC_UNSPECIFIED, AVCOL_SPC_BT709), ReviewSignal::Video);
+    QCOMPARE(reviewSignal(AVCOL_PRI_BT709, AVCOL_TRC_SMPTE170M, AVCOL_SPC_BT709), ReviewSignal::Video);
+    QCOMPARE(reviewSignal(AVCOL_PRI_BT709, AVCOL_TRC_IEC61966_2_1, AVCOL_SPC_BT709), ReviewSignal::SRgb);
+    for (auto trc : {AVCOL_TRC_SMPTE2084, AVCOL_TRC_ARIB_STD_B67, AVCOL_TRC_LINEAR})
+        QCOMPARE(reviewSignal(AVCOL_PRI_UNSPECIFIED, trc, AVCOL_SPC_BT709), ReviewSignal::Unsupported);
+    QCOMPARE(reviewSignal(AVCOL_PRI_BT2020, AVCOL_TRC_BT709, AVCOL_SPC_BT709), ReviewSignal::Unsupported);
+    QCOMPARE(reviewSignal(AVCOL_PRI_BT709, AVCOL_TRC_BT709, AVCOL_SPC_BT2020_NCL), ReviewSignal::Unsupported);
+}
+
 void TestMediaDecoder::videoMatrixPrefersTagsAndRecognizesReviewSizes()
 {
     using namespace atk::media;
@@ -425,6 +446,87 @@ void TestMediaDecoder::videoMatrixAndRangeAreIndependent()
     check(VideoMatrix::Bt709, true, 16, 128, 128, QColor(16, 16, 16));
     check(VideoMatrix::Bt601, true, 235, 128, 128, QColor(235, 235, 235));
     check(VideoMatrix::Bt601, false, 235, 128, 128, Qt::white);
+}
+
+void TestMediaDecoder::precisionReviewPreservesSubCodeValues()
+{
+    using namespace atk::media;
+    // A raw ramp avoids baking a lossy codec or an 8-bit reference into the test.
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    constexpr int width = 64, height = 32;
+    for (const bool full : {false, true}) {
+        const int step = full ? 4 : 16; // 10-bit 4:2:2 or 12-bit 4:4:4
+        const int black = full ? 0 : 16 * step;
+        const int white = full ? 1023 : 235 * step;
+        const int chromaWidth = full ? width / 2 : width;
+        const int neutral = 128 * step;
+        const auto path = dir.filePath(full ? QStringLiteral("full.y4m") : QStringLiteral("limited.y4m"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("YUV4MPEG2 W64 H32 F24:1 Ip A1:1 ");
+        file.write(full ? "C422p10 XCOLORRANGE=FULL\n" : "C444p12 XCOLORRANGE=LIMITED\n");
+        QByteArray payload;
+        const auto sample = [&](int code) {
+            const auto le = qToLittleEndian(quint16(code));
+            payload.append(reinterpret_cast<const char*>(&le), sizeof(le));
+        };
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < width; ++x)
+                sample(x == 0 ? black : x == width - 1 ? white : 28 * step + x);
+        for (int i = 0; i < height * chromaWidth; ++i) sample(neutral);
+        for (int y = 0; y < height; ++y)
+            for (int x = 0; x < chromaWidth; ++x)
+                sample(neutral + (y < height / 2 ? 0 : 16 * step));
+        for (int i = 0; i < 2; ++i) {
+            file.write("FRAME\n");
+            QCOMPARE(file.write(payload), payload.size());
+        }
+        file.close();
+
+        QString error;
+        MediaDecoder normal;
+        QVERIFY2(normal.open(path, &error), qPrintable(error));
+        VideoFrame a, b;
+        QCOMPARE(normal.nextVideoFrame(a, &error), DecodeStatus::Ok);
+        QVERIFY(a.preciseImage.isNull());
+        auto generations = std::make_shared<DecodeGenerations>();
+        DecoderWorker worker(nullptr, generations);
+        connect(&worker, &DecoderWorker::frameReady, this,
+                [&](const VideoFrame& frame, quint64) { b = frame; });
+        worker.openMedia(path, generations->bumpSource());
+        QCOMPARE(b.image, a.image);
+        QCOMPARE(b.videoColor.fullRange, full);
+        QCOMPARE(b.preciseImage.format(), QImage::Format_RGBX64);
+        QCOMPARE(b.preciseImage.size(), a.image.size());
+        QCOMPARE(b.sizeInBytes(), qsizetype(width * height * 12));
+        FrameCache cache(b.sizeInBytes() - 1);
+        cache.setSourceGeneration(b.sourceGeneration);
+        cache.insert(b);
+        QVERIFY(!cache.contains(b.frameIndex));
+
+        const auto pixel = [&](int x, int y) { return b.preciseImage.pixelColor(x, y).rgba64(); };
+        QCOMPARE(pixel(0, 0).red(), 0);
+        QCOMPARE(pixel(width - 1, 0).red(), 65535);
+        for (int x = 1; x < width - 1; ++x) {
+            const auto rgb = pixel(x, 0);
+            const int expected = qRound((28 * step + x - black) * 65535. / (white - black));
+            QVERIFY(qAbs(int(rgb.red()) - expected) <= 1);
+            QCOMPARE(rgb.green(), rgb.red());
+            QCOMPARE(rgb.blue(), rgb.red());
+            QCOMPARE(rgb.alpha(), 65535);
+            QVERIFY(rgb.red() > pixel(x - 1, 0).red());
+        }
+        const auto red709 = pixel(16, height - 1).red();
+        worker.setVideoColorMode(VideoColorMode::Bt601);
+        worker.requestFrame(1, generations->currentRequest());
+        QCOMPARE(b.frameIndex, 1);
+        QVERIFY(pixel(16, height - 1).red() < red709);
+        worker.openMedia(losslessFixture(), generations->bumpSource());
+        QVERIFY(b.preciseImage.isNull());
+        QVERIFY(b.isValid());
+        worker.shutdown();
+    }
 }
 
 void TestMediaDecoder::decodesFirstFrame()
