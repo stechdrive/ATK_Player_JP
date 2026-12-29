@@ -427,7 +427,13 @@ private:
         m_context->CopyResource(buffer.Get(), m_frame.Get());
         if (!m_hasFrame) {
             m_hasFrame = true;
-            ShowWindow(m_surface, SW_SHOWNOACTIVATE);
+            // After a fullscreen round trip Qt can give the central widget
+            // its own HWND. A new child starts behind that sibling, so a
+            // successful Present can still leave the last Qt paint visible.
+            // Raise only the video child within its host, without taking focus.
+            if (!SetWindowPos(m_surface, HWND_TOP, 0, 0, 0, 0,
+                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW))
+                return fail(HRESULT_FROM_WIN32(GetLastError()));
         }
         presentBuffer();
     }

@@ -67,6 +67,7 @@ private slots:
     void commandDefinitionAndNoMediaState();
     void precisionStartsEnabledAfterTemporaryOverride();
     void enterExitPreservesPausedStateFrameSourceAndTransform();
+    void repeatedDoubleClicksAndSeeksDuringPlayback();
     void pauseAndStepReturnToThePresentedPicture();
     void shortcutAndEscapeSynchronizeAction();
     void reviewCurveShortcutsFollowTheClipInWindowAndFullscreen();
@@ -154,6 +155,48 @@ void TestVideoFullscreen::enterExitPreservesPausedStateFrameSourceAndTransform()
     QCOMPARE(viewer->transform().mode(), before.mode());
     QCOMPARE(viewer->transform().scale(), before.scale());
     QCOMPARE(viewer->transform().pan(), before.pan());
+}
+
+void TestVideoFullscreen::repeatedDoubleClicksAndSeeksDuringPlayback()
+{
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    auto* viewer = window.viewerA();
+    auto* player = window.playbackController();
+    player->setMuted(true);
+    player->setFrameStepAudioEnabled(false);
+    player->setAudioScrubEnabled(false);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(window.openProjectFile(writeProject(directory, 1)));
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    // A native central widget is the sibling the playback surface must clear
+    // when the viewer comes back from its detached fullscreen host.
+    window.centralWidget()->setAttribute(Qt::WA_NativeWindow);
+    player->play();
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() >= 4, 5000);
+
+    for (const qint64 target : {86, 21, 145}) {
+        doubleClickPicture(viewer);
+        QTRY_VERIFY(window.isVideoFullScreen());
+        QVERIFY(QTest::qWaitForWindowExposed(viewer->window()));
+        const auto before = viewer->displayedFrameIndex();
+        QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() > before, 2000);
+        doubleClickPicture(viewer);
+        QCOMPARE(viewer->window(), &window);
+        QVERIFY(player->isPlaying());
+        QSignalSpy frames(player, &atk::playback::PlaybackController::frameChanged);
+        player->seekFrame(target);
+        QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+        QCOMPARE(frames.first().first().value<atk::media::VideoFrame>().frameIndex, target);
+        QTRY_VERIFY_WITH_TIMEOUT(player->isPlaying() && viewer->displayedFrameIndex() >= target + 3, 5000);
+    }
+
+    player->pause();
+    player->seekFrame(42);
+    QTRY_COMPARE_WITH_TIMEOUT(viewer->displayedFrameIndex(), qint64(42), 5000);
+    player->stepForward();
+    QTRY_COMPARE_WITH_TIMEOUT(viewer->displayedFrameIndex(), qint64(43), 5000);
 }
 
 void TestVideoFullscreen::pauseAndStepReturnToThePresentedPicture()
