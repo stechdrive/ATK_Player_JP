@@ -1,9 +1,12 @@
 #include "media/AudioSourceReader.h"
+#include "audio/AudioOutput.h"
+#include "audio/AudioRingBuffer.h"
 
 #include "media/AudioBuffer.h"
 #include "media/WaveformData.h"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QTest>
 
@@ -77,6 +80,7 @@ class TestAudioReview : public QObject {
 
 private slots:
     void initTestCase();
+    void renderClockStartsAtSampleZeroAndResets();
 
     // --- Reader -----------------------------------------------------------
     void opensAudioOfAVideoFile();
@@ -351,6 +355,47 @@ void TestAudioReview::waveformReflectsKnownSegments()
                                               kLoudToneStartUs + 400'000).amplitude();
     QVERIFY2(loud > quiet,
              qPrintable(QStringLiteral("loud %1 was not above quiet %2").arg(loud).arg(quiet)));
+}
+
+void TestAudioReview::renderClockStartsAtSampleZeroAndResets()
+{
+    auto buffer = std::make_shared<atk::audio::AudioRingBuffer>();
+    atk::audio::AudioOutput output(buffer);
+    if (!output.open(48000, 2)) {
+        QVERIFY(!output.hasRenderClock());
+        QCOMPARE(output.positionUs(), -1);
+        return;
+    }
+    output.setMuted(true);
+    const auto format = output.actualFormat();
+    const QByteArray silence(format.bytesPerSecond(), '\0');
+    for (const qint64 start : {3'000'000, 0}) {
+        QVERIFY(buffer->write(silence.constData(), silence.size(), start) > 0);
+        QElapsedTimer timer;
+        timer.start();
+        output.start(start, true);
+        if (output.hasRenderClock()) {
+            // Queuing a fraction of a second of PCM must not pre-advance
+            // positionUs(). No dependency on a particular device latency.
+            QVERIFY(output.positionUs() >= start);
+            QVERIFY(output.positionUs() <= start + timer.nsecsElapsed() / 1000 + 5'000);
+            QTRY_VERIFY_WITH_TIMEOUT(output.positionUs() > start + 40'000, 3000);
+            output.pause();
+            const auto held = output.positionUs();
+            QTest::qWait(50);
+            QCOMPARE(output.positionUs(), held);
+            output.resume();
+            QTRY_VERIFY_WITH_TIMEOUT(output.positionUs() > held + 40'000, 3000);
+        }
+        output.stop();
+        QVERIFY(!output.hasRenderClock());
+        QCOMPARE(output.positionUs(), -1);
+        QVERIFY(buffer->isEmpty());
+    }
+    QVERIFY(buffer->write(silence.constData(), silence.size(), 0) > 0);
+    output.start(0);
+    QVERIFY(!output.hasRenderClock());
+    output.stop();
 }
 
 void TestAudioReview::waveformSilenceIsQuiet()

@@ -127,6 +127,22 @@
     <context>
         <name>Command</name>
         <message>
+            <source>Set Up Edit Audio Review...</source>
+            <translation>編集音声チェックの設定…</translation>
+        </message>
+        <message>
+            <source>Edit Audio Review</source>
+            <translation>編集音声チェック</translation>
+        </message>
+        <message>
+            <source>Previous Picture Match</source>
+            <translation>前の使用候補</translation>
+        </message>
+        <message>
+            <source>Next Picture Match</source>
+            <translation>次の使用候補</translation>
+        </message>
+        <message>
             <source>Create Footage Markers from EDL...</source>
             <translation>EDLから尺マーカーを作成…</translation>
         </message>
@@ -6658,6 +6674,330 @@ Latest release: %2</source>
         <message>
             <source>Later</source>
             <translation>後で</translation>
+        </message>
+    </context>
+    <context>
+        <name>EditReview</name>
+        <message>
+            <source>No shot names matched. Check the production, episode and cut numbers.</source>
+            <translation>カット名を認識できません。作品名、話数、カット番号を確認してください。</translation>
+        </message>
+        <message>
+            <source>No match for this production, episode and cut.</source>
+            <translation>作品名、話数、カット番号が一致するカットがありません。</translation>
+        </message>
+        <message>
+            <source>Use a constant-rate movie matching the edit rate and frame count metadata.</source>
+            <translation>編集と同じ固定フレームレートで総コマ数を確認できる動画を使ってください。</translation>
+        </message>
+        <message>
+            <source>No picture remains after removing the leader and tail.</source>
+            <translation>先頭と末尾の除外後に本編が残りません。</translation>
+        </message>
+        <message>
+            <source>Filename says %1 frames, file has %2. Check the take.</source>
+            <translation>ファイル名は%1コマ、実際は%2コマです。テイクを確認してください。</translation>
+        </message>
+        <message>
+            <source>This cut occurs more than once. Choose its record timecode.</source>
+            <translation>複数箇所で使用しています。編集上の開始TCを選んでください。</translation>
+        </message>
+        <message>
+            <source>Offline cut removes %1 frames</source>
+            <translation>旧編集で中抜き %1コマ</translation>
+        </message>
+        <message>
+            <source>Offline frames repeated</source>
+            <translation>旧編集で一部再使用</translation>
+        </message>
+        <message>
+            <source>Multiple source takes</source>
+            <translation>複数素材を使用</translation>
+        </message>
+        <message>
+            <source>Includes dissolve handles</source>
+            <translation>ディゾルブの重なりを含む</translation>
+        </message>
+        <message>
+            <source>Check overlapping layers</source>
+            <translation>トラックの重なりに注意</translation>
+        </message>
+        <message>
+            <source>Speed effect or freeze</source>
+            <translation>速度変更・静止あり</translation>
+        </message>
+        <message>
+            <source>Check the original source TC and leader</source>
+            <translation>素材TCと先頭の除外コマ数を要確認</translation>
+        </message>
+        <message>
+            <source>Short by %1 frames</source>
+            <translation>%1コマ不足</translation>
+        </message>
+        <message>
+            <source>Not enough frames after the original head trim</source>
+            <translation>元の頭落としを維持すると尺が不足</translation>
+        </message>
+        <message>
+            <source>No valid playback range. Check the source length and edit.</source>
+            <translation>再生できる範囲がありません。素材尺と編集を確認してください。</translation>
+        </message>
+    </context>
+    <context>
+        <name>EditAudio</name>
+        <message>
+            <source>Cannot read guide audio.</source>
+            <translation>ガイド音声を読み込めません。</translation>
+        </message>
+        <message>
+            <source>Check the audio timecode, offset and edit duration.</source>
+            <translation>音声の開始TC、同期の調整値、編集尺を確認してください。</translation>
+        </message>
+        <message>
+            <source>This audio interval exceeds the cut review memory limit.</source>
+            <translation>この音声区間はチェック用メモリの上限を超えています。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::EditReviewBar</name>
+        <message>
+            <source>Frame in edit / duration and current record timecode</source>
+            <translation>編集尺内のコマ番号／使用尺と、現在の編集TC</translation>
+        </message>
+        <message>
+            <source>Lower track duration</source>
+            <translation>下段の尺に合わせる</translation>
+        </message>
+        <message>
+            <source>Upper %1 / lower %2 frames</source>
+            <translation>上段 %1 / 下段 %2コマ</translation>
+        </message>
+        <message>
+            <source>Previous picture match</source>
+            <translation>前の使用候補</translation>
+        </message>
+        <message>
+            <source>Next picture match</source>
+            <translation>次の使用候補</translation>
+        </message>
+        <message>
+            <source>First </source>
+            <translation>開始 </translation>
+        </message>
+        <message>
+            <source>First drawing frame, excluding the leader (1-based)</source>
+            <translation>先頭の除外後、本編の何コマ目から使うかを指定します（1始まり）</translation>
+        </message>
+        <message>
+            <source>Edit only</source>
+            <translation>編集尺</translation>
+        </message>
+        <message>
+            <source>Full source</source>
+            <translation>素材全尺</translation>
+        </message>
+        <message>
+            <source>Edit only follows the selected picture match. Full source plays unused frames in silence.</source>
+            <translation>編集尺では選んだ候補の順に再生します。素材全尺では未使用部分は無音です。</translation>
+        </message>
+        <message>
+            <source>Step audio</source>
+            <translation>コマ音</translation>
+        </message>
+        <message>
+            <source>Setup</source>
+            <translation>設定</translation>
+        </message>
+        <message>
+            <source>Edit audio settings</source>
+            <translation>編集音声チェックの設定</translation>
+        </message>
+        <message>
+            <source>End edit audio review</source>
+            <translation>編集音声チェックを終了</translation>
+        </message>
+        <message>
+            <source>Edit audio</source>
+            <translation>編集音声</translation>
+        </message>
+        <message>
+            <source>Choose TC</source>
+            <translation>TCを選択</translation>
+        </message>
+        <message>
+            <source>Original trim</source>
+            <translation>頭落とし維持</translation>
+        </message>
+        <message>
+            <source>Head</source>
+            <translation>頭合わせ</translation>
+        </message>
+        <message>
+            <source>Tail</source>
+            <translation>尻合わせ</translation>
+        </message>
+        <message>
+            <source>Offline edit</source>
+            <translation>旧編集を再現</translation>
+        </message>
+        <message>
+            <source>Manual start</source>
+            <translation>手動指定</translation>
+        </message>
+        <message>
+            <source>No edit audio</source>
+            <translation>編集音声なし</translation>
+        </message>
+        <message>
+            <source>Open a shot to match it to the edit.</source>
+            <translation>カット素材を開くと編集と照合します。</translation>
+        </message>
+        <message>
+            <source>Loading mix…</source>
+            <translation>音声読込中…</translation>
+        </message>
+        <message>
+            <source>No audio device</source>
+            <translation>音声出力なし</translation>
+        </message>
+        <message>
+            <source>Check match</source>
+            <translation>要確認</translation>
+        </message>
+        <message>
+            <source>%1 of %2 frames</source>
+            <translation>使用 %1 / 本編 %2コマ</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::EditReviewDialog</name>
+        <message>
+            <source>Edit Audio Review</source>
+            <translation>編集音声チェック</translation>
+        </message>
+        <message>
+            <source>Select picture EDLs and a guide movie or mix from the same edit. Shots match by production, episode and cut. Only playback is affected.</source>
+            <translation>同じ編集版の映像EDLと、ガイド動画またはミックス音源を選んでください。&#10;作品名、話数、カット番号で照合し、再生時だけ反映します。</translation>
+        </message>
+        <message>
+            <source>Picture EDLs</source>
+            <translation>映像EDL</translation>
+        </message>
+        <message>
+            <source>Guide / mix</source>
+            <translation>ガイド・音源</translation>
+        </message>
+        <message>
+            <source>Select EDLs…</source>
+            <translation>EDLを選択…</translation>
+        </message>
+        <message>
+            <source>Select audio…</source>
+            <translation>音源を選択…</translation>
+        </message>
+        <message>
+            <source>Edit fps</source>
+            <translation>編集fps</translation>
+        </message>
+        <message>
+            <source>Audio start TC</source>
+            <translation>音声の開始TC</translation>
+        </message>
+        <message>
+            <source>Embedded TC</source>
+            <translation>埋め込みTC</translation>
+        </message>
+        <message>
+            <source>Leader (frames)</source>
+            <translation>先頭の除外（コマ）</translation>
+        </message>
+        <message>
+            <source>Tail (frames)</source>
+            <translation>末尾の除外（コマ）</translation>
+        </message>
+        <message>
+            <source>Sync (48 kHz)</source>
+            <translation>同期調整（48 kHz）</translation>
+        </message>
+        <message>
+            <source>Samples. Positive selects later audio.</source>
+            <translation>単位はサンプル。正の値で後ろの音を使います。</translation>
+        </message>
+        <message>
+            <source>Play the edited range only</source>
+            <translation>編集尺だけを再生する</translation>
+        </message>
+        <message>
+            <source>Load setup…</source>
+            <translation>設定を開く…</translation>
+        </message>
+        <message>
+            <source>Save setup…</source>
+            <translation>設定を保存…</translation>
+        </message>
+        <message>
+            <source>Start review</source>
+            <translation>チェック開始</translation>
+        </message>
+        <message>
+            <source>Select V1, V2, … together</source>
+            <translation>V1、V2 などをまとめて選択</translation>
+        </message>
+        <message>
+            <source>Movie with audio or WAV</source>
+            <translation>音声入り動画またはWAV</translation>
+        </message>
+        <message>
+            <source>Choose picture EDLs</source>
+            <translation>映像EDLを選択</translation>
+        </message>
+        <message>
+            <source>Edit decision lists (*.edl)</source>
+            <translation>編集リスト (*.edl)</translation>
+        </message>
+        <message>
+            <source>Choose an audio source</source>
+            <translation>音源を選択</translation>
+        </message>
+        <message>
+            <source>Guide or mix (*.mov *.mp4 *.mxf *.mkv *.wav *.aif *.aiff *.m4a *.flac);;All files (*)</source>
+            <translation>ガイド動画・音源 (*.mov *.mp4 *.mxf *.mkv *.wav *.aif *.aiff *.m4a *.flac);;すべてのファイル (*)</translation>
+        </message>
+        <message>
+            <source>Checking edit and audio…</source>
+            <translation>編集と音声を確認中…</translation>
+        </message>
+        <message>
+            <source>Choose the EDLs and one audio source.</source>
+            <translation>映像EDLと音源1つを選んでください。</translation>
+        </message>
+        <message>
+            <source>Enter the source start timecode in the EDL clock (NDF).</source>
+            <translation>EDLと同じ基準で音源の開始TCを入力してください（NDF）。</translation>
+        </message>
+        <message>
+            <source>%1 cut occurrences  ·  TC %2  ·  NDF</source>
+            <translation>編集上の使用箇所 %1件  ·  TC %2  ·  NDF</translation>
+        </message>
+        <message>
+            <source>Guide is %1 fps. Verify the selected edit rate.</source>
+            <translation>ガイドは %1 fps です。編集fpsを確認してください。</translation>
+        </message>
+        <message>
+            <source>Load setup</source>
+            <translation>設定を開く</translation>
+        </message>
+        <message>
+            <source>Edit audio setup (*.atkmix)</source>
+            <translation>編集音声チェック設定 (*.atkmix)</translation>
+        </message>
+        <message>
+            <source>Invalid edit audio setup.</source>
+            <translation>編集音声チェックの設定が正しくありません。</translation>
+        </message>
+        <message>
+            <source>Save setup</source>
+            <translation>設定を保存</translation>
         </message>
     </context>
 </TS>

@@ -5,6 +5,7 @@
 #include "annotation/AnnotationTransform.h"
 #include "annotation/AnnotationTypes.h"
 #include "media/VideoFrame.h"
+#include "platform/VideoPresenter.h"
 #include "ui/DisplayColor.h"
 #include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
@@ -80,6 +81,14 @@ public:
     void setPrecisionDither(bool enabled);
     bool precisionDither() const { return m_precisionDither; }
     void setFrame(const media::VideoFrame& frame);
+    bool canPrepareFrame() const;
+    void prepareFrame(const media::VideoFrame& frame, platform::VideoPresenter::Time deadline);
+    void discardPreparedFrame() { m_presenter.discardPrepared(); }
+    void setPlayback(bool playing, platform::VideoPresenter::Time deadline = {})
+    {
+        if (!playing) m_stage = {};
+        m_presenter.setPlayback(playing, deadline);
+    }
 
     /// Source aspect ratio to preserve, accounting for non-square pixels.
     /// Defaults to the frame's own dimensions when not set.
@@ -212,6 +221,7 @@ public:
     void cancelTextEdit();
 
 signals:
+    void framePreparationRequested();
     void zoomChanged(qreal percent, bool fitMode);
     void activated();
     void footageOffsetRequested();
@@ -337,11 +347,20 @@ private:
     void updateWhileDrawing(const QRect& dirty);
 
     media::VideoFrame m_frame;
+    platform::VideoPresenter m_presenter{this};
+    struct {
+        QImage image;
+        qint64 index = -1;
+        qint64 key = 0;
+        QRectF counter;
+    } m_stage;
+    QRectF paintContent(QPainter& painter, const QRegion& region, const media::VideoFrame& frame,
+                        bool preparing);
     ViewerImagePainter m_picturePainter;
     QPointer<DisplayColor> m_displayColor;
     bool m_precisionDither = true;
     QBasicTimer m_precisionNotice;
-    const QImage& displayImage() const;
+    const QImage& displayImage(const media::VideoFrame& frame) const;
     bool m_paneB = false;
     DisplayMapping m_cachedMapping;
     State m_state = State::Empty;

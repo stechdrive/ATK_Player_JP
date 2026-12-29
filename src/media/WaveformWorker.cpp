@@ -39,6 +39,17 @@ void WaveformWorker::shutdown()
     m_reader->close();
 }
 
+void WaveformWorker::readEditAudio(const EditAudioRequest& request, quint64 generation)
+{
+    if (m_shuttingDown || generation != m_latestGeneration.load(std::memory_order_acquire)) return;
+    m_cancelled.store(false, std::memory_order_release);
+    const auto cancelled = [this, generation] {
+        return isCancelled() || generation != m_latestGeneration.load(std::memory_order_acquire);
+    };
+    const auto audio = EditAudio::read(request, cancelled);
+    if (!cancelled()) emit editAudioReady(audio, generation);
+}
+
 void WaveformWorker::analyse(const QString& filePath, quint64 sourceGeneration)
 {
     if (m_shuttingDown

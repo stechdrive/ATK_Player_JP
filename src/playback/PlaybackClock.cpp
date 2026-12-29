@@ -3,8 +3,27 @@
 #include "media/ffmpeg/FFmpegUtil.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace atk::playback {
+
+int64_t AudioPlaybackClock::renderedUs(int64_t wallUs, int64_t playedUs)
+{
+    if (playedUs <= 0) return 0;
+    // Estimate only the phase between two running clocks. Weight by time,
+    // not by how often a presenter requests a picture. This filters small
+    // timestamp fluctuations without smoothing across a device interruption.
+    const int64_t error = playedUs - wallUs - m_renderOffsetUs;
+    const auto dt = std::clamp<int64_t>(wallUs - m_lastWallUs, 0, 100'000);
+    m_lastWallUs = wallUs;
+    if (!m_renderStarted || std::abs(error) > 2'000) {
+        m_renderOffsetUs = playedUs - wallUs;
+        m_renderStarted = true;
+    } else {
+        m_renderOffsetUs += error * dt / (100'000 + dt);
+    }
+    return wallUs + m_renderOffsetUs;
+}
 
 int64_t AudioPlaybackClock::elapsedUs(int64_t wallUs, int64_t processedUs)
 {
@@ -36,6 +55,12 @@ int64_t AudioPlaybackClock::elapsedUs(int64_t wallUs, int64_t processedUs)
     return wallUs + m_correctionUs;
 }
 
+std::chrono::steady_clock::time_point PresentationInterval::deadline(
+    std::chrono::steady_clock::time_point sample, int64_t positionUs, double speed) const
+{
+    return sample - std::chrono::microseconds(std::llround(double(positionUs - startUs) / speed));
+}
+
 PresentationInterval presentationAt(int64_t positionUs, media::FrameRate rate,
                                     const media::MediaMetadata& metadata)
 {
@@ -50,12 +75,13 @@ PresentationInterval presentationAt(int64_t positionUs, media::FrameRate rate,
         const auto next = std::upper_bound(ticks.cbegin(), ticks.cend(), positionUs,
             [&](int64_t us, int64_t pts) { return us < timeUs(pts); });
         if (next != ticks.cend()) {
-            return {std::max<int64_t>(0, next - ticks.cbegin() - 1), timeUs(*next)};
+            const auto index = std::max<int64_t>(0, next - ticks.cbegin() - 1);
+            return {index, timeUs(*next), timeUs(ticks.at(index))};
         }
         const int64_t lastUs = timeUs(ticks.constLast());
         const int64_t endUs = metadata.durationUs > lastUs
             ? metadata.durationUs : lastUs + media::ffmpeg::frameIndexToMicroseconds(1, fps);
-        return {positionUs >= endUs ? ticks.size() : ticks.size() - 1, endUs};
+        return {positionUs >= endUs ? ticks.size() : ticks.size() - 1, endUs, lastUs};
     }
 
     // The nearest frame is useful when matching timestamps, but can be up to
@@ -64,7 +90,8 @@ PresentationInterval presentationAt(int64_t positionUs, media::FrameRate rate,
     if (frame > 0 && media::ffmpeg::frameIndexToMicroseconds(frame, fps) > positionUs) {
         --frame;
     }
-    return {frame, media::ffmpeg::frameIndexToMicroseconds(frame + 1, fps)};
+    return {frame, media::ffmpeg::frameIndexToMicroseconds(frame + 1, fps),
+            media::ffmpeg::frameIndexToMicroseconds(frame, fps)};
 }
 
 void PlaybackClock::setFrameRate(media::FrameRate rate)

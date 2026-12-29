@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/VideoFrame.h"
+#include "platform/VideoPresenter.h"
 #include "playback/CompareSession.h"
 #include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
@@ -21,6 +22,10 @@ public:
     bool supportsDisplayCorrection() const;
     void setFrameA(const media::VideoFrame& frame);
     void setFrameB(const media::VideoFrame& frame);
+    void setPlayback(bool playing, platform::VideoPresenter::Time deadline = {})
+    {
+        m_presenter.setPlayback(playing, deadline);
+    }
     void setMode(playback::CompareLayout mode);
     playback::CompareLayout mode() const { return m_mode; }
     void setWipePosition(int percent);
@@ -75,6 +80,7 @@ private:
     bool onFootageCounter(const QPointF& position) const;
     media::VideoFrame m_frameA;
     media::VideoFrame m_frameB;
+    platform::VideoPresenter m_presenter{this};
     QImage m_composite;
     QPointer<DisplayColor> m_displayColor;
     ViewerImagePainter m_picturePainter;

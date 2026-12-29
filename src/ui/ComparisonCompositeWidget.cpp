@@ -89,7 +89,10 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
     painter.fillRect(rect(), m_videoOnlyPresentation ? Qt::black : theme::viewerBackground());
     const bool managed = m_displayColor && m_displayColor->enabled() && supportsDisplayCorrection();
     if (m_composite.isNull()) {
-        if (!m_frameA.isValid() && !m_frameB.isValid()) return;
+        if (!m_frameA.isValid() && !m_frameB.isValid()) {
+            m_presenter.present(painter, false);
+            return;
+        }
         const int amount = m_mode == playback::CompareLayout::Blend ? m_blendAmount : m_wipePosition;
         // Put both takes in the same SDR space before measuring a difference.
         // Display-specific RGB must never enter the compositor or the export.
@@ -99,7 +102,10 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
             return frame.image;
         };
         m_composite = compositeImages(input(m_frameA, false), input(m_frameB, true), m_mode, amount);
-        if (m_composite.isNull()) return;
+        if (m_composite.isNull()) {
+            m_presenter.present(painter, false);
+            return;
+        }
     }
     const QRectF image = m_transform.imageRect();
     const auto mapping = managed
@@ -126,6 +132,7 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
         painter.drawText(rect().adjusted(10, 8, -10, -8), Qt::AlignTop | Qt::AlignRight,
                          tr("FLIPPED H"));
     }
+    m_presenter.present(painter, true);
 }
 
 void ComparisonCompositeWidget::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); syncTransform(); }

@@ -1655,8 +1655,12 @@ bool MediaDecoder::decodeToFrame(int64_t index, std::optional<int64_t> seekFrom,
         std::min(m_keyframeInterval, kMaxForwardDecode));
     // The fast path may give up and seek directly to target. It cannot be
     // used when playback needs an earlier packet for audio overlap.
-    if (!seekFrom && target >= m_nextVideoFrameIndex
-        && target - m_nextVideoFrameIndex <= sequentialWindow) {
+    // Draining a threaded decoder can queue the last several pictures in
+    // one pass. The conversion cursor has then reached EOF, even though
+    // nextVideoFrame() can still deliver them without another seek.
+    const auto nextIndex = m_pendingVideo.empty() ? m_nextVideoFrameIndex
+                                                 : m_pendingVideo.front().frameIndex;
+    if (!seekFrom && target >= nextIndex && target - nextIndex <= sequentialWindow) {
         // Walk the frames as they come rather than by m_nextVideoFrameIndex:
         // draining at the end of a file decodes several frames at once and
         // moves that counter past frames still waiting to be taken.

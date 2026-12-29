@@ -1,4 +1,5 @@
 #include "ui/MainWindow.h"
+#include "ui/EditReviewBar.h"
 
 #include "annotation/AnnotationStore.h"
 #include "playback/CompareSession.h"
@@ -237,6 +238,8 @@ void MainWindow::refreshFootageCounter()
         if (index < 0) return m_settings->footageOverlay();
         const auto& entry = m_project->entries().at(index);
         auto overlay = footageFor(entry);
+        if (m_playback->hasEditReview() && index == m_project->activeIndex())
+            overlay.leaderFrames = m_editReview->board();
         // Preview a private copy. Nothing is saved or recorded until Enter.
         if (m_footageDialog && m_footagePreviewSource == entry.id) {
             const auto marker = m_footageDialog->marker();

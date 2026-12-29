@@ -73,6 +73,7 @@ private slots:
     void playbackSpeedChangesTheClockRate();
     void audioPrerollDoesNotAdvancePictures();
     void audioClockFollowsDeviceDrift();
+    void renderClockPreservesStartupAndFiltersTimestampNoise();
     void blockedDisplayDoesNotCountDeviceStarvationAsPlayback();
     void playbackUsesPresentationBoundaries();
     void variablePlaybackUsesRecordedIntervals();
@@ -96,6 +97,26 @@ void TestPlaybackController::audioPrerollDoesNotAdvancePictures()
         QCOMPARE(presentationAt(third, rate, metadata).frame, 2);
         // A short audio track must not pin the rest of the video at EOF.
         QCOMPARE(clock.elapsedUs(1'085'000, 80'000 + lead) - third, 1'000'000);
+    }
+}
+
+void TestPlaybackController::renderClockPreservesStartupAndFiltersTimestampNoise()
+{
+    for (int64_t start : {3'000, 13'000, 47'000}) {
+        atk::playback::AudioPlaybackClock clock;
+        QCOMPARE(clock.renderedUs(start - 1, 0), 0);
+        QCOMPARE(clock.renderedUs(start + 5'000, 5'000), 5'000);
+        // A 200 ppm device-rate difference and sub-ms timestamp noise.
+        // Asking again at one instant must not drag the clock forwards.
+        for (int64_t n = 1; n < 30'000; ++n) {
+            const auto wall = start + 5'000 + n * 20'000;
+            const auto played = wall - start + n * 4;
+            const auto jitter = n % 2 ? -550 : 550;
+            const auto now = clock.renderedUs(wall, played + jitter);
+            QVERIFY(qAbs(now - played) < 150);
+            QCOMPARE(clock.renderedUs(wall, played + jitter), now);
+        }
+        QCOMPARE(clock.renderedUs(start + 600'250'000, 600'140'000), 600'140'000);
     }
 }
 
@@ -145,6 +166,7 @@ void TestPlaybackController::playbackUsesPresentationBoundaries()
             QCOMPARE(before.frame, frame - 1);
             QCOMPARE(before.nextUs, pts);
             QCOMPARE(presentationAt(pts, rate, metadata).frame, frame);
+            QCOMPARE(presentationAt(pts, rate, metadata).startUs, pts);
         }
     }
 }
@@ -167,6 +189,15 @@ void TestPlaybackController::variablePlaybackUsesRecordedIntervals()
     QCOMPARE(at(170'000).frame, 3);
     QCOMPARE(at(249'999).nextUs, 250'000);
     QCOMPARE(at(250'000).frame, 4);
+
+    using namespace std::chrono;
+    const auto sample = steady_clock::time_point{} + seconds(5);
+    QCOMPARE(at(49'999).startUs, 0);
+    QCOMPARE(at(149'999).startUs, 50'000);
+    QCOMPARE(at(249'999).startUs, 170'000);
+    QVERIFY(at(157'000).deadline(sample, 157'000, 1.0) == sample - 7ms);
+    QVERIFY(at(157'000).deadline(sample, 157'000, 0.5) == sample - 14ms);
+    QVERIFY(at(157'000).deadline(sample, 157'000, 2.0) == sample - 3500us);
 }
 
 void TestPlaybackController::playbackSpeedSnapsAndSteps()

@@ -66,6 +66,7 @@ class BrushSizePill;
 class ReviewHeaderBar;
 class ReviewLibraryPage;
 class CompareBar;
+class EditReviewBar;
 class ComparisonCompositeWidget;
 class DisplayColor;
 class FootageMarkerDialog;
@@ -380,6 +381,7 @@ private:
     void previewOfflineFrame(qint64 frame);
     void removeShownContent(const annotation::FrameAnnotation& content);
     void refreshViewerAnnotations();
+    bool canPreparePlayback() const;
     void applyAnnotationTool(const annotation::AnnotationToolSettings& settings);
     /// View aids: tracing paper (percent, 0 = off) and ghosting. Each updates
     /// the viewer, the toolbar, the menu check and the saved settings.
@@ -519,6 +521,7 @@ private:
     ViewerWidget* m_viewer = nullptr;
     ViewerWidget* m_viewerB = nullptr;
     CompareBar* m_compareBar = nullptr;
+    EditReviewBar* m_editReview = nullptr;
     QWidget* m_compareHost = nullptr;
     QSplitter* m_compareSplitter = nullptr;
     ComparisonCompositeWidget* m_compareComposite = nullptr;

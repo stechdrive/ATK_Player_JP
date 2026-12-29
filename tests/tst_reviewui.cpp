@@ -421,6 +421,7 @@ void TestReviewUi::guideChaptersAndLinks()
     auto* field = guide.findChild<QLineEdit*>(QStringLiteral("GuideSearch"));
     QVERIFY(contents && reader && field);
     const QStringList chapters = {QStringLiteral("start"), QStringLiteral("play"), QStringLiteral("counter"),
+        QStringLiteral("edit-audio"),
         QStringLiteral("audio"), QStringLiteral("range"), QStringLiteral("images"), QStringLiteral("library"),
         QStringLiteral("playlist"), QStringLiteral("rename"), QStringLiteral("notes"), QStringLiteral("merge"),
         QStringLiteral("retake"), QStringLiteral("draw"),
@@ -428,7 +429,8 @@ void TestReviewUi::guideChaptersAndLinks()
         QStringLiteral("portable"), QStringLiteral("keys"), QStringLiteral("faq")};
     QCOMPARE(contents->count(), chapters.size());
     const QString text = reader->toPlainText();
-    for (const auto& word : {"音声スクラブ", "担当者リストで一括リネーム", "01_山田_葵.mov",
+    for (const auto& word : {"編集音声チェック", "旧編集を再現", ".atkmix", "音声スクラブ",
+                             "担当者リストで一括リネーム", "01_山田_葵.mov",
                              "レビュー統合と記入者管理", "レビュー情報を統合", "C001_T1.mp4", "記入者ごとにPDFを分ける",
                              "リテイク表用にコピー", "次の未判定へ", "C023_T02.mp4", "R内容だけコピー",
                              "このカットの異なるtakeを1行にまとめる", "表示中の記入者", "記入者別の配置",

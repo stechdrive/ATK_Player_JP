@@ -4,6 +4,7 @@
 
 #include <QElapsedTimer>
 
+#include <chrono>
 #include <cstdint>
 
 namespace atk::playback {
@@ -14,6 +15,9 @@ namespace atk::playback {
 class AudioPlaybackClock {
 public:
     int64_t elapsedUs(int64_t wallUs, int64_t processedUs);
+    /// Unlike block counts, a hardware position is already relative to
+    /// sample zero at the output. Preserve its startup delay.
+    int64_t renderedUs(int64_t wallUs, int64_t playedUs);
 
 private:
     int64_t m_lastWallUs = 0;
@@ -21,6 +25,8 @@ private:
     int64_t m_leadUs = 0;
     int64_t m_correctionUs = 0;
     int m_initialReports = 0;
+    int64_t m_renderOffsetUs = 0;
+    bool m_renderStarted = false;
 };
 
 /// The picture whose presentation interval contains a playback position, and
@@ -28,6 +34,12 @@ private:
 struct PresentationInterval {
     int64_t frame;
     int64_t nextUs;
+    int64_t startUs;
+
+    /// Map the beginning of this picture to the same monotonic timeline
+    /// as the output device, before GUI wake-up and paint jitter.
+    std::chrono::steady_clock::time_point deadline(std::chrono::steady_clock::time_point sample,
+                                                   int64_t positionUs, double speed) const;
 };
 
 PresentationInterval presentationAt(int64_t positionUs, media::FrameRate rate,

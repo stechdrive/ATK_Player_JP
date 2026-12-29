@@ -8,6 +8,9 @@
 
 class QAudioSink;
 class QIODevice;
+class QTimer;
+
+namespace atk::platform { class ClockedAudioStream; }
 
 namespace atk::audio {
 
@@ -19,8 +22,9 @@ class AudioRingBuffer;
 /// The position report is the important part. When a file has audio, audio is
 /// the synchronisation master: it cannot be stretched or skipped without being
 /// audible, whereas a video frame shown a moment late is not. Video is
-/// therefore paced by the device. PlaybackController accounts for any
-/// initially queued audio and interpolates the block-based position reports.
+/// therefore paced by the device. For scheduled presentation, prefer the
+/// device's render position. PlaybackController compensates for any initial
+/// queue and interpolates block-based reports on the Qt fallback.
 ///
 /// Lives on the UI thread and pulls from a ring buffer the decode thread fills.
 class AudioOutput : public QObject {
@@ -46,7 +50,10 @@ public:
 
     /// Begins pulling from the ring buffer. `startPtsUs` is the media timestamp
     /// the first buffered sample corresponds to, and anchors the audio clock.
-    void start(int64_t startPtsUs);
+    void start(int64_t startPtsUs, bool requestRenderClock = false);
+
+    /// True if positionUs() excludes the PCM still awaiting playback.
+    bool hasRenderClock() const { return m_stream != nullptr; }
 
     /// Stops output and discards anything queued in the device.
     void stop();
@@ -57,7 +64,7 @@ public:
 
     bool isRunning() const { return m_running; }
 
-    /// Media position processed by the sink, including any device lead, in µs.
+    /// Media position in µs. Only the Qt fallback can include a device lead.
     /// Returns -1 when no meaningful position exists yet.
     int64_t positionUs() const;
 
@@ -100,7 +107,10 @@ private:
 
     std::shared_ptr<AudioRingBuffer> m_buffer;
     std::unique_ptr<QAudioSink> m_sink;
-    /// Owned by the sink once start() hands it over.
+    std::unique_ptr<platform::ClockedAudioStream> m_stream;
+    QByteArray m_deviceId;
+    QTimer* m_refill = nullptr;
+    /// Owned here. The active output borrows it until stop().
     QIODevice* m_device = nullptr;
 
     media::AudioFormat m_format;

@@ -208,6 +208,17 @@ Double-click the picture to enter or leave Video Full Screen. Double-clicking
 the footage counter opens its editor. In drawing mode the middle button only
 pans and left clicks stay with the drawing tools. Use `Ctrl+0` to fit the image.
 
+On Windows, playback uses the display's refresh cycle when available. A
+24 fps clip on a 60 Hz screen normally holds each picture for two or three
+refreshes. The player does not generate intermediate pictures. Pausing and
+stepping still show individual source frames. If synchronized output is
+unavailable, playback continues in the regular viewer.
+
+On supported Windows systems, when you play a single clip with sound at
+normal speed, the player draws the next frame in advance and times its
+display to the audio device's playback position. A/B comparison and visible
+annotations use the regular drawing path.
+
 **Saving**: the **Save** and **Save As** buttons at the top right, beside
 Export, save the review project (`Ctrl+S` / `Ctrl+Shift+S`).
 
@@ -245,6 +256,37 @@ the full-screen modes, work as before.
 
 Frame stepping (`Left` / `Right`), in and out points (`I` / `O`), bookmarks (`B`)
 and A/B comparison work as described in the README.
+
+### Checking individual takes against the edit
+
+Open **Edit > Set Up Edit Audio Review**. Select the picture EDL tracks
+together, then a guide movie with sound or a mixed audio file from the same
+edit. Extract any mix inside an AAF first. Set the edit rate, the non-drop
+record timecode of the first picture or audio sample, and the number of
+leader and tail frames. A positive sync adjustment selects later audio,
+in samples at 48 kHz. Save the setup as an `.atkmix` file and drop it on
+the player to review its settings again. It includes absolute paths to the
+EDLs and guide. Per-take choices last only until you change clips.
+
+**Start review** matches constant-rate movies by production, episode and
+cut. For example, `AN-02_007_S1_F048.mov` and `AN-02_007_T3_F024.mp4`
+share a cut. The F suffix counts all frames in each file. If the shot occurs
+more than once in the edit, choose a record timecode.
+
+Press `Alt+,` or `Alt+.` to compare picture matches. A composite may already
+incorporate the gaps removed from the pencil test. Check the continuous
+choices first. **Offline edit** follows the earlier jumps and repeats where
+the media permits them. **Manual start** counts from 1 after the leader.
+The bar flags overlaps, repeats, speed changes and other uncertain matches.
+It does not render effects.
+
+**Edit only** plays the selection in record order. **Full source** follows
+the movie, leaving unused frames silent and mapping repeats to their first
+use. The strip and waveform show the source ranges. REC shows the current
+record timecode. Use normal speed to hear the mix, or enable **Step audio**
+to check individual pictures. A/B comparison temporarily uses its own audio.
+The review affects playback only. Project markers, annotations and exports
+keep their original timing and audio.
 
 ## 5. Notes, drawings and status
 
@@ -499,6 +541,8 @@ back to the standard choices for one export.
 | Review Library | `Ctrl+Shift+H` |
 | New Review from Folder | `Ctrl+Shift+N` |
 | Play / Pause | `Space` |
+| Toggle Edit Audio Review | `Ctrl+Alt+M` |
+| Previous / next picture match | `Alt+,` / `Alt+.` |
 | Previous / Next Frame | `Left` / `Right` |
 | Loop on/off | `L` |
 | Set in point / out point | `[` / `]` |

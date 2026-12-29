@@ -2,6 +2,7 @@
 
 #include "annotation/AnnotationHold.h"
 #include "media/MediaMetadata.h"
+#include "timeline/EditReview.h"
 #include "ui/TimelineWheel.h"
 
 #include <QElapsedTimer>
@@ -45,6 +46,8 @@ public:
     /// Waveform to draw. Not owned; the controller keeps it alive and calls
     /// refreshWaveform() as analysis delivers more. Passing nullptr hides it.
     void setWaveform(const media::WaveformData* waveform);
+    void setEditPath(const timeline::EditPath& path) { m_editPath = path; m_editSpan = -1; update(); }
+    void setEditPosition(qint64 offset);
 
     /// Media duration, needed to map waveform time onto the track. The waveform
     /// is indexed by media time while the track is indexed by frame, and those
@@ -212,6 +215,8 @@ private:
 
     timeline::TimelineModel* m_model = nullptr;
     const media::WaveformData* m_waveform = nullptr;
+    timeline::EditPath m_editPath;
+    qint64 m_editSpan = -1;
     int64_t m_mediaDurationUs = -1;
     int64_t m_waveformTimeOffsetUs = 0;
     bool m_scrubbing = false;

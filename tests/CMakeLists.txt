@@ -16,6 +16,7 @@ set(ATK_TEST_SOURCES
     tst_waveformdata.cpp
     tst_timelinemodel.cpp
     tst_playbackcontroller.cpp
+    tst_refreshcadence.cpp
     tst_playbackrange.cpp
     tst_bookmark.cpp
     tst_commanddefinitions.cpp
@@ -60,6 +61,7 @@ set(ATK_UI_TEST_SOURCES
     tst_updates.cpp
     tst_reviewui.cpp
     tst_edl.cpp
+    tst_editreview.cpp
     tst_footagemarkers.cpp
     tst_bookmarkeditor.cpp
     tst_timelinewidgets.cpp
@@ -134,7 +136,7 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
 
     if(test_name STREQUAL "tst_reviewui" OR test_name STREQUAL "tst_footagemarkers"
        OR test_name STREQUAL "tst_retakesheetui"
-       OR test_name STREQUAL "tst_edl"
+       OR test_name STREQUAL "tst_edl" OR test_name STREQUAL "tst_editreview"
        OR test_name STREQUAL "tst_playbackinteraction" OR test_name STREQUAL "tst_bookmarkeditor"
        OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
        OR test_name STREQUAL "tst_comparison" OR test_name STREQUAL "tst_mediainformation"
@@ -155,7 +157,7 @@ foreach(test_source IN LISTS ATK_TEST_SOURCES ATK_FFMPEG_TEST_SOURCES ATK_UI_TES
     endif()
 
     if(test_name STREQUAL "tst_reviewui" OR test_name STREQUAL "tst_footagemarkers"
-       OR test_name STREQUAL "tst_edl"
+       OR test_name STREQUAL "tst_edl" OR test_name STREQUAL "tst_editreview"
        OR test_name STREQUAL "tst_playlistend" OR test_name STREQUAL "tst_videofullscreen"
        OR test_name STREQUAL "tst_comparison" OR test_name STREQUAL "tst_mediainformation"
        OR test_name STREQUAL "tst_annotationworkflow" OR test_name STREQUAL "tst_playlistpanel"

@@ -53,6 +53,7 @@
 #include "ui/StatusInfoBar.h"
 #include "ui/Theme.h"
 #include "ui/TimelineWidget.h"
+#include "ui/EditReviewBar.h"
 #include "ui/TimelineRangeSlider.h"
 #include "ui/TransportControls.h"
 #include "ui/ViewerWidget.h"
@@ -206,6 +207,16 @@ QString mediaFileFilter()
 }
 
 using media::isSupportedMediaPath;
+
+QString droppedMixSetup(const QMimeData* mime)
+{
+    if (!mime || !mime->hasUrls()) return {};
+    const auto urls = mime->urls();
+    if (urls.size() != 1 || !urls.first().isLocalFile()) return {};
+    const auto path = urls.first().toLocalFile();
+    return path.endsWith(QStringLiteral(".atkmix"), Qt::CaseInsensitive) && QFileInfo(path).isFile()
+        ? path : QString{};
+}
 
 QStringList droppedEdls(const QMimeData* mime)
 {
@@ -450,6 +461,9 @@ void MainWindow::buildWidgets()
     compareLayout->addWidget(m_compareComposite, 1);
     m_compareHost->hide();
 
+    m_editReview = new EditReviewBar(m_playback.get(), m_settings.get(),
+                                     m_commands->action(CommandId::ToggleFrameStepAudio), central);
+    column->addWidget(m_editReview);
     m_timelineWidget = new TimelineWidget(central);
     m_timelineWidget->setObjectName(QStringLiteral("TimelineWidget"));
     m_timelineWidget->setModel(m_timeline.get());
@@ -879,6 +893,7 @@ void MainWindow::connectSignals()
     });
     refreshFootageCounter();
     connect(m_timeline.get(), &timeline::TimelineModel::frameRateChanged, this, [this] {
+        m_viewer->discardPreparedFrame();
         refreshPlaybackSpeed();
         refreshFootageCounter();
     });
@@ -929,10 +944,22 @@ void MainWindow::connectSignals()
 
     // Decoded frames reach the viewer through the controller, so the viewer
     // never talks to the decoder and never decodes inside a paint event.
+    connect(m_viewer, &ViewerWidget::framePreparationRequested, this, [this] {
+        if (!canPreparePlayback()) return;
+        const auto picture = m_playback->upcomingPicture();
+        if (picture.frame.isValid()) m_viewer->prepareFrame(picture.frame, picture.deadline);
+    });
     connect(m_playback.get(), &playback::PlaybackController::frameChanged,
             this, [this](const media::VideoFrame& frame) {
+                if (m_playback->isPlaying()) {
+                    const auto deadline = m_playback->frameDeadline();
+                    m_viewer->setPlayback(true, deadline);
+                    m_viewerB->setPlayback(true, deadline);
+                    m_compareComposite->setPlayback(true, deadline);
+                }
                 syncDisplayInputs();
                 m_viewer->setFrame(frame);
+                if (!m_playback->isPlaying()) m_playback->setFramePreparationEnabled(canPreparePlayback());
                 if (m_mediaInformationDialog)
                     m_mediaInformationDialog->setDecoder(frame.hardwareDecoder, frame.videoColor);
                 if (frame.frameIndex != m_displayedFrameIndex
@@ -1143,6 +1170,20 @@ void MainWindow::connectSignals()
 
     connect(m_playback.get(), &playback::PlaybackController::mediaOpened,
             this, &MainWindow::onMediaOpened);
+    connect(m_editReview, &EditReviewBar::controlsChanged, this, [this] {
+        auto* toggle = m_commands->action(CommandId::ToggleEditReview);
+        const QSignalBlocker blocker(toggle);
+        toggle->setChecked(m_editReview->enabled());
+        updateTransportEnabled();
+        refreshFootageCounter();
+    });
+    connect(m_playback.get(), &playback::PlaybackController::editReviewChanged, this, [this] {
+        m_timelineWidget->setEditPath(m_playback->editPath());
+        if (m_playback->editOnly()) m_timelineWidget->setEditPosition(m_playback->editPosition());
+    });
+    connect(m_playback.get(), &playback::PlaybackController::frameChanged, this, [this] {
+        if (m_playback->editOnly()) m_timelineWidget->setEditPosition(m_playback->editPosition());
+    });
 
     // The waveform lives in the controller and is repainted in place; only a
     // repaint request crosses to the widget, never a copy of the peaks.
@@ -1253,6 +1294,7 @@ void MainWindow::connectSignals()
     // Each clip keeps its own in/out marks.
     connect(m_timeline.get(), &timeline::TimelineModel::playbackRangeChanged, this,
             [this](const timeline::PlaybackRange& range) {
+                m_viewer->discardPreparedFrame();
                 syncInOutButtons();
                 if (m_restoringSourceState || m_project->activeIndex() < 0) return;
                 m_project->mutableEntries()[m_project->activeIndex()].playbackRange = range;
@@ -1292,6 +1334,8 @@ void MainWindow::connectSignals()
     };
     connect(m_timeline.get(), &timeline::TimelineModel::viewportChanged,
             this, refreshReviewFields);
+    connect(m_timeline.get(), &timeline::TimelineModel::viewportChanged,
+            m_viewer, &ViewerWidget::discardPreparedFrame);
     const auto centreStoppedReviewFrame = [this] {
         if (m_playback->isPlaying() || m_timeline->frameCount() <= 0) return;
         const qint64 start = m_timeline->viewport().startFrame();
@@ -1667,6 +1711,16 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::ImportEdl:
         importEdl();
         return;
+    case CommandId::ConfigureEditReview:
+        m_editReview->configure();
+        return;
+    case CommandId::ToggleEditReview:
+        m_editReview->setReviewEnabled(checked);
+        return;
+    case CommandId::PreviousEditChoice:
+    case CommandId::NextEditChoice:
+        m_editReview->cycle(id == CommandId::NextEditChoice ? 1 : -1);
+        return;
     case CommandId::Preferences:
         openPreferences();
         return;
@@ -2024,6 +2078,7 @@ void MainWindow::setCinemaMode(bool on)
         m_sourcesDock->show();
     }
     m_reviewRangeBar->setVisible(!on);
+    m_editReview->setVisible(m_editReview->enabled() && !on && !isComparisonActive());
     m_timelineWidget->setCompact(on);
 }
 
@@ -2041,12 +2096,24 @@ void MainWindow::saveApplicationLayout()
     m_settings->sync();
 }
 
+bool MainWindow::canPreparePlayback() const
+{
+    // Paired views and frame-specific drawings must continue to update
+    // atomically with their authoritative media and annotation state.
+    return !isComparisonActive() && m_annotationView.visible().isEmpty()
+        && m_viewer->canPrepareFrame();
+}
+
 void MainWindow::onPlayerStateChanged(playback::PlayerState state)
 {
     using playback::PlayerState;
 
     refreshUpdateNotice();
     m_transport->setPlaying(state == PlayerState::Playing);
+    m_viewer->setPlayback(state == PlayerState::Playing);
+    m_playback->setFramePreparationEnabled(canPreparePlayback());
+    m_viewerB->setPlayback(state == PlayerState::Playing);
+    m_compareComposite->setPlayback(state == PlayerState::Playing);
     updateTransportEnabled();
 
     switch (state) {
@@ -2123,6 +2190,10 @@ void MainWindow::updateTransportEnabled()
         m_commands->action(id)->setEnabled(m_displayColor && m_playback->hasMedia() && notErrored);
     m_commands->action(CommandId::ImportEdl)->setEnabled(enabled && m_playback->hasMedia()
         && m_playback->metadata().hasVideo && !m_playback->metadata().isStillImage);
+    for (auto id : {CommandId::ConfigureEditReview, CommandId::ToggleEditReview})
+        m_commands->action(id)->setEnabled(!isComparisonActive());
+    for (auto id : {CommandId::PreviousEditChoice, CommandId::NextEditChoice})
+        m_commands->action(id)->setEnabled(m_editReview->canCycle());
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset})
         m_commands->action(id)->setEnabled(m_playback->hasMedia() && notErrored);
     for (auto id : {CommandId::PreviousFootageMarker, CommandId::NextFootageMarker})
@@ -2313,6 +2384,7 @@ void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
 
     if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::SourceA)
         applyComparisonAudioMode(m_compare->audioMode());
+    if (m_editReview->enabled() && !isComparisonActive()) m_editReview->matchSource();
 
     updateTransportEnabled();
     updateWindowTitle();
@@ -4199,6 +4271,12 @@ void MainWindow::chooseReferenceImage()
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
+    if ((event->possibleActions() & Qt::CopyAction) && !isComparisonActive()
+        && !droppedMixSetup(event->mimeData()).isEmpty()) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        return;
+    }
     bool hasFolder = false;
     const auto paths = droppedMediaPaths(event->mimeData(), &hasFolder);
     if ((hasFolder || (m_viewer->annotateMode() && paths.size() == 1 && media::isStillImagePath(paths.first())))
@@ -4231,6 +4309,13 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
 {
+    const auto mix = droppedMixSetup(event->mimeData());
+    if (!mix.isEmpty() && !isComparisonActive() && (event->possibleActions() & Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        m_editReview->loadSetup(mix);
+        return;
+    }
     const auto edls = droppedEdls(event->mimeData());
     if (!edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
         event->acceptProposedAction();
@@ -4493,6 +4578,7 @@ void MainWindow::enterComparison()
         return;
     }
 
+    m_editReview->setSuspended(true);
     m_compare->setActive(true);
     m_compareComposite->setFrameA(m_playback->currentVideoFrame());
     m_compare->setAudioMode(playback::CompareAudioMode::SourceA);
@@ -4547,6 +4633,7 @@ void MainWindow::exitComparison()
     m_compareComposite->setFrameA({});
     m_compareComposite->setFrameB({});
     m_compare->setActive(false);
+    m_editReview->setSuspended(false);
     m_commands->action(CommandId::TogglePrecisionDither)->setEnabled(true);
     if (QAction* toggle = m_commands->action(CommandId::ToggleComparison)) {
         QSignalBlocker blocker(toggle); toggle->setChecked(false);

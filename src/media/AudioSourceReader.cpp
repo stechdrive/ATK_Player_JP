@@ -13,6 +13,7 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <numeric>
 #include <utility>
 
 namespace atk::media {
@@ -155,6 +156,42 @@ bool AudioSourceReader::openStream(QString* error)
     return true;
 }
 
+QString AudioSourceReader::startTimecode() const
+{
+    if (!m_open) return {};
+    const auto tc = [](const AVDictionary* tags) {
+        const auto* tag = av_dict_get(tags, "timecode", nullptr, 0);
+        return tag ? QString::fromUtf8(tag->value).trimmed() : QString{};
+    };
+    const auto* ctx = m_format_ctx.get();
+    const int video = av_find_best_stream(m_format_ctx.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    auto result = tc(ctx->streams[video >= 0 ? video : m_streamIndex]->metadata);
+    if (result.isEmpty()) result = tc(ctx->metadata);
+    for (unsigned i = 0; result.isEmpty() && i < ctx->nb_streams; ++i)
+        if (ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_DATA)
+            result = tc(ctx->streams[i]->metadata);
+    return result;
+}
+
+FrameRate AudioSourceReader::pictureRate() const
+{
+    if (!m_open) return {};
+    const int video = av_find_best_stream(m_format_ctx.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (video < 0) return {};
+    const auto fps = av_guess_frame_rate(m_format_ctx.get(), m_format_ctx->streams[video], nullptr);
+    return {fps.num, fps.den};
+}
+
+int64_t AudioSourceReader::pictureOffsetUs() const
+{
+    if (!m_open) return 0;
+    const int video = av_find_best_stream(m_format_ctx.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
+    if (video < 0) return 0;
+    const auto* stream = m_format_ctx->streams[video];
+    return stream->start_time == AV_NOPTS_VALUE ? 0
+        : ffmpeg::ptsToMicroseconds(stream->start_time, stream->time_base) - m_startTimeUs;
+}
+
 bool AudioSourceReader::configureResampler(QString* error)
 {
     AVChannelLayout outLayout{};
@@ -200,11 +237,12 @@ void AudioSourceReader::close()
     m_durationUs = -1;
     m_startTimeUs = 0;
     m_nextSample = AV_NOPTS_VALUE;
+    m_alignResampler = false;
     m_open = false;
     m_endOfStream = false;
 }
 
-bool AudioSourceReader::seekToMicroseconds(int64_t mediaUs, QString* error)
+bool AudioSourceReader::seekToMicroseconds(int64_t mediaUs, QString* error, bool alignResampler)
 {
     if (!m_open) {
         return false;
@@ -234,6 +272,7 @@ bool AudioSourceReader::seekToMicroseconds(int64_t mediaUs, QString* error)
         return false;
     }
     m_nextSample = AV_NOPTS_VALUE;
+    m_alignResampler = alignResampler;
     m_endOfStream = false;
     return true;
 }
@@ -242,11 +281,6 @@ bool AudioSourceReader::convertAudio(const AVFrame* frame, AudioChunk& out, QStr
 {
     // A null frame flushes the remaining resampler delay after the codec drains.
     const int inputCount = frame ? frame->nb_samples : 0;
-    const int maxOut = swr_get_out_samples(m_resampler.get(), inputCount);
-    if (maxOut < 0) {
-        if (error) *error = ffmpeg::errorString("swr_get_out_samples", maxOut);
-        return false;
-    }
     const AVRational samples{1, m_format.sampleRate};
     int64_t first = m_nextSample;
     if (frame) {
@@ -257,14 +291,38 @@ bool AudioSourceReader::convertAudio(const AVFrame* frame, AudioChunk& out, QStr
             // Output may start with samples retained from the previous packet.
             // Keep the PCM cursor across container rounding but preserve gaps.
             const auto start = stream->start_time == AV_NOPTS_VALUE ? 0 : stream->start_time;
-            const auto position = av_rescale_q(pts - start, stream->time_base, samples)
+            auto position = av_rescale_q(pts - start, stream->time_base, samples)
                 - swr_get_delay(m_resampler.get(), m_format.sampleRate);
+            // The first packet after a seek may start between output samples.
+            // Prime from the preceding common sample boundary (every 147
+            // input samples for 44.1 -> 48 kHz). Only discarded preroll
+            // contains this silence. Rounding a PTS alone loses the phase.
+            const int inputRate = m_codec->sample_rate;
+            if (m_alignResampler && first == AV_NOPTS_VALUE && inputRate > 0
+                && inputRate != m_format.sampleRate && pts > start) {
+                const auto inputPos = av_rescale_q(pts - start, stream->time_base, {1, inputRate});
+                const int period = inputRate / std::gcd(inputRate, m_format.sampleRate);
+                const int phase = int(inputPos % period);
+                if (phase > 0 && phase <= 8192) {
+                    const int result = swr_inject_silence(m_resampler.get(), phase);
+                    if (result < 0) {
+                        if (error) *error = ffmpeg::errorString("swr_inject_silence", result);
+                        return false;
+                    }
+                    position = av_rescale_q(inputPos - phase, {1, inputRate}, samples);
+                }
+            }
             const auto tolerance = std::max<int64_t>(1, av_rescale_q(1, stream->time_base, samples));
             if (first == AV_NOPTS_VALUE || position < first - tolerance || position > first + tolerance)
                 first = position;
         }
     }
     if (first == AV_NOPTS_VALUE) first = 0;
+    const int maxOut = swr_get_out_samples(m_resampler.get(), inputCount);
+    if (maxOut < 0) {
+        if (error) *error = ffmpeg::errorString("swr_get_out_samples", maxOut);
+        return false;
+    }
     QByteArray pcm(qsizetype(maxOut) * m_format.bytesPerFrame(), Qt::Uninitialized);
     auto* destination = reinterpret_cast<uint8_t*>(pcm.data());
     const auto input = frame ? const_cast<const uint8_t**>(frame->extended_data) : nullptr;

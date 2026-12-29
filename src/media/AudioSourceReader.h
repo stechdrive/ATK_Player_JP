@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/AudioBuffer.h"
+#include "media/MediaMetadata.h"
 #include "media/ffmpeg/FFmpegRaii.h"
 
 #include <QString>
@@ -63,10 +64,18 @@ public:
     /// and every scrub grain against the picture by a constant.
     int64_t startTimeUs() const { return m_startTimeUs; }
 
+    /// The guide's first picture and its position relative to audio sample 0.
+    /// For audio-only sources the timecode refers to sample 0.
+    QString startTimecode() const;
+    FrameRate pictureRate() const;
+    int64_t pictureOffsetUs() const;
+
     /// Positions the reader so the next read returns samples at or before
     /// `mediaUs`, flushing the decoder. Timestamps are media time, matching
     /// what the timeline and the video decoder use.
-    bool seekToMicroseconds(int64_t mediaUs, QString* error);
+    /// With alignResampler, supply preroll and discard it before use. The
+    /// first resampled packet then shares the full-file sample grid.
+    bool seekToMicroseconds(int64_t mediaUs, QString* error, bool alignResampler = false);
 
     /// Reads the next chunk of resampled interleaved PCM in stream order.
     /// Returns false at end of stream or on error.
@@ -105,6 +114,7 @@ private:
     int64_t m_durationUs = -1;
     int64_t m_startTimeUs = 0;
     int64_t m_nextSample = AV_NOPTS_VALUE;
+    bool m_alignResampler = false;
     bool m_open = false;
     bool m_endOfStream = false;
 };

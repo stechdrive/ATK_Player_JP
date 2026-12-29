@@ -230,6 +230,16 @@ void TimelineWidget::setWaveform(const media::WaveformData* waveform)
     update();
 }
 
+void TimelineWidget::setEditPosition(qint64 offset)
+{
+    if (m_editPath.spans.size() < 2) return;
+    const auto* span = m_editPath.spanAt(offset);
+    const auto start = span ? span->offset : -1;
+    if (start == m_editSpan) return;
+    m_editSpan = start;
+    refreshWaveform();
+}
+
 void TimelineWidget::setMediaDuration(int64_t durationUs)
 {
     if (m_mediaDurationUs == durationUs) {
@@ -400,9 +410,20 @@ void TimelineWidget::paintWaveform(QPainter& painter)
     painter.save();
     painter.setPen(Qt::NoPen);
 
+    const bool edited = m_model && !m_editPath.spans.isEmpty() && m_model->frameRate().isValid();
+    const double frameUs = edited ? 1'000'000.0 / m_model->frameRate().toDouble() : 0.0;
+    const double pixelWidth = std::max(0.000001, framePixelWidth());
     for (int x = band.left(); x <= band.right(); ++x) {
-        const int64_t startUs = mediaTimeForX(x) + m_waveformTimeOffsetUs;
-        const int64_t endUs = mediaTimeForX(x + 1) + m_waveformTimeOffsetUs;
+        int64_t startUs = mediaTimeForX(x) + m_waveformTimeOffsetUs;
+        int64_t endUs = mediaTimeForX(x + 1) + m_waveformTimeOffsetUs;
+        if (edited) {
+            const auto frame = frameForX(x);
+            const auto offset = m_editPath.offsetOf(frame, m_editSpan);
+            if (offset < 0) continue;
+            const auto fraction = 0.5 + (x - xForFrame(frame)) / pixelWidth;
+            startUs = qRound64((offset + std::clamp(fraction, 0.0, 1.0)) * frameUs);
+            endUs = startUs + std::max<qint64>(1, qRound64(frameUs / pixelWidth));
+        }
 
         if (endUs <= 0) {
             continue;
@@ -411,6 +432,7 @@ void TimelineWidget::paintWaveform(QPainter& painter)
         // Analysis fills in left to right, so the tail is simply not drawn yet
         // rather than being drawn as silence.
         if (startUs >= covered) {
+            if (edited) continue;
             break;
         }
 
@@ -429,7 +451,7 @@ void TimelineWidget::paintWaveform(QPainter& painter)
         const int top = centreY - up;
         const int height = std::max(1, up + down);
 
-        painter.fillRect(QRect(x, top, 1, height), theme::waveform());
+        painter.fillRect(QRect(x, top, 1, height), edited ? theme::accent() : theme::waveform());
     }
 
     painter.restore();
@@ -449,6 +471,15 @@ void TimelineWidget::paintTrack(QPainter& painter)
     if (!m_model || m_model->viewport().visibleFrameCount() <= 1) return;
     const auto& viewport = m_model->viewport();
     const double pixelsPerFrame = framePixelWidth();
+
+    for (const auto& span : m_editPath.spans) {
+        const auto first = std::max<qint64>(viewport.startFrame(), span.source);
+        const auto last = std::min<qint64>(viewport.endFrame(), span.source + span.length - 1);
+        if (first > last) continue;
+        const int left = std::max(track.left(), xForFrame(first) - qRound(pixelsPerFrame * 0.5));
+        const int right = std::min(track.right(), xForFrame(last) + qRound(pixelsPerFrame * 0.5));
+        painter.fillRect(QRect(left, track.top() + 1, right - left + 1, 3), theme::accent());
+    }
 
     // A subtle frame cell makes the displayed frame unambiguous at animation
     // review zoom levels without turning the ruler into a checkerboard.

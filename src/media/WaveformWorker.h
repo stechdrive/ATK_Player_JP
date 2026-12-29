@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/WaveformData.h"
+#include "media/EditAudio.h"
 
 #include <QObject>
 #include <QString>
@@ -62,11 +63,14 @@ public:
 public slots:
     /// Scans `filePath`, emitting peaks tagged with `sourceGeneration`.
     void analyse(const QString& filePath, quint64 sourceGeneration);
+    void readEditAudio(const atk::media::EditAudioRequest& request, quint64 generation);
 
     /// Releases the reader on the owning thread, before the thread is joined.
     void shutdown();
 
 signals:
+    void editAudioReady(const atk::media::EditAudio& audio, quint64 generation);
+
     /// A run of level-0 buckets, continuing from whatever was emitted before.
     void peaksReady(const QVector<atk::media::WaveformPeak>& peaks, quint64 sourceGeneration);
 

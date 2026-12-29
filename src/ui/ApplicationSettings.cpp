@@ -172,6 +172,16 @@ void ApplicationSettings::setEdlLeaderFrames(int frames)
     m_settings->setValue(QStringLiteral("footage/edlLeaderFrames"), frames);
 }
 
+QByteArray ApplicationSettings::lastEditReview() const
+{
+    return m_settings->value(QStringLiteral("review/editAudioProfile")).toByteArray();
+}
+
+void ApplicationSettings::setLastEditReview(const QByteArray& profile)
+{
+    m_settings->setValue(QStringLiteral("review/editAudioProfile"), profile);
+}
+
 FootageOverlay ApplicationSettings::footageOverlay() const
 {
     FootageOverlay settings;

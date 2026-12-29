@@ -2,6 +2,7 @@
 
 #include "media/AudioBuffer.h"
 #include "media/DecodeGeneration.h"
+#include "media/EditAudio.h"
 #include "media/FrameCache.h"
 #include "media/PlaybackQueue.h"
 #include "media/WaveformData.h"
@@ -9,8 +10,10 @@
 #include "media/ImageSource.h"
 #include "media/VideoFrame.h"
 #include "playback/PlaybackClock.h"
+#include "timeline/EditReview.h"
 
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -195,6 +198,17 @@ public:
     quint64 comparisonAudioGeneration() const { return m_compareAudioGeneration; }
     qint64 lastComparisonAudioTargetUs() const { return m_lastCompareAudioTargetUs; }
 
+    // Edit review keeps project markers, drawing addresses and cached frames
+    // in source coordinates. Only the transport and MIX use the edit clock.
+    void setEditReview(media::EditAudioRequest request, const timeline::EditPath& path, bool editOnly);
+    void clearEditReview();
+    bool hasEditReview() const { return !m_edit.path.spans.isEmpty(); }
+    bool editAudioPending() const { return m_edit.loading; }
+    const media::EditAudio& editAudio() const { return m_edit.audio; }
+    const timeline::EditPath& editPath() const { return m_edit.path; }
+    bool editOnly() const { return hasEditReview() && m_edit.only; }
+    qint64 editPosition() const { return m_edit.path.offsetOf(currentFrame(), editOnly() ? m_edit.position : -1); }
+
     // --- State ------------------------------------------------------------
     PlayerState state() const { return m_state; }
     bool isPlaying() const { return m_state == PlayerState::Playing; }
@@ -207,6 +221,16 @@ public:
 
     /// The most recently displayed frame. Invalid before the first decode.
     const media::VideoFrame& currentVideoFrame() const { return m_currentFrame; }
+    std::chrono::steady_clock::time_point frameDeadline() const { return m_frameDeadline; }
+
+    /// A presenter with a free buffer may request the next decoded picture.
+    /// This never consumes the queue or moves the transport.
+    struct UpcomingPicture {
+        media::VideoFrame frame;
+        std::chrono::steady_clock::time_point deadline;
+    };
+    void setFramePreparationEnabled(bool enabled) { m_prepareFrames = enabled; }
+    UpcomingPicture upcomingPicture();
 
     /// Frames the display loop had to skip because they had not decoded in
     /// time. Diagnostic only; never incremented while stepping.
@@ -227,6 +251,7 @@ signals:
 
     /// More waveform peaks are available, or the waveform was cleared.
     void waveformChanged();
+    void editReviewChanged();
     void waveformSourceChanged(qint64 timeOffsetUs, quint64 waveformGeneration);
 
     /// True while background waveform analysis is running, so the UI can say so
@@ -287,6 +312,7 @@ signals:
 
     // To the waveform thread.
     void requestWaveform(const QString& filePath, quint64 sourceGeneration);
+    void requestEditAudio(const atk::media::EditAudioRequest& request, quint64 generation);
 
     // To the scrub-audio thread.
     void requestScrubSource(const QString& filePath, int sampleRate, int channelCount,
@@ -340,7 +366,7 @@ private:
     int displayIntervalMs() const;
 
     /// Displays `frame` and updates the timeline playhead.
-    void presentFrame(media::VideoFrame frame);
+    void presentFrame(media::VideoFrame frame, std::chrono::steady_clock::time_point deadline = {});
 
     /// Moves to `frame` without playing: cache lookup, else a decode request.
     void seekAndShow(int64_t frame, bool keepPlaying);
@@ -359,6 +385,16 @@ private:
     void cancelReviewAudio();
     qint64 comparisonProviderTimeUs(qint64 sourceATimeUs) const;
     void restartSelectedAudioAt(qint64 sourceATimeUs);
+    void detachEditReview(bool restorePrimary);
+    void acceptEditAudio(const media::EditAudio& audio, quint64 generation);
+    void playEdit();
+    static int64_t monotonicNowNs();
+    void tickEdit();
+    void prefetchEdit();
+    void fillEditAudio();
+    void reviewEditAudio(qint64 frame, bool backwards, bool scrub);
+    qint64 editSourceAt(qint64 position) const;
+    int64_t playbackFirstFrame() const;
 
     void startWaveformAnalysis(const QString& filePath, bool sourceHasAudio,
                                qint64 timeOffsetUs, quint64 selectionGeneration);
@@ -397,6 +433,19 @@ private:
     quint64 m_compareAudioGeneration = 0;
     qint64 m_lastCompareAudioTargetUs = -1;
 
+    struct EditState {
+        media::EditAudio audio;
+        timeline::EditPath path;
+        bool only = false;
+        bool loading = false;
+        bool playWhenReady = false;
+        qint64 position = -1;
+        qint64 navigation = -1;
+        qint64 end = 0;
+        qint64 audioCursor = 0;
+        QSet<qint64> requested;
+    } m_edit;
+
     // --- Video ------------------------------------------------------------
     /// Shared with the worker. Bumped here, read there.
     std::shared_ptr<media::DecodeGenerations> m_generations;
@@ -408,6 +457,8 @@ private:
     /// media/PlaybackQueue.h.
     media::PlaybackQueue m_queue;
     media::VideoFrame m_currentFrame;
+    std::chrono::steady_clock::time_point m_frameDeadline{};
+    bool m_prepareFrames = false;
     QTimer* m_displayTimer = nullptr;
     QTimer* m_navigationTimer = nullptr;
 
@@ -473,8 +524,11 @@ private:
     /// backwards sound like the line rather than like a different one.
     int64_t m_lastScrubAudioFrame = -1;
     bool m_scrubAudioReversed = false;
-    std::deque<int64_t> m_navigationDecodeTargets;
-    std::deque<media::VideoFrame> m_navigationPresentationFrames;
+    struct NavigationTarget { int64_t source; qint64 editOffset; };
+    struct NavigationFrame { media::VideoFrame picture; qint64 editOffset; };
+    std::deque<NavigationTarget> m_navigationDecodeTargets;
+    std::deque<NavigationFrame> m_navigationPresentationFrames;
+    qint64 m_navigationEditOffset = -1;
     bool m_navigationDecodeInFlight = false;
     int64_t m_navigationDecodeTarget = -1;
     quint64 m_navigationRequestGeneration = 0;

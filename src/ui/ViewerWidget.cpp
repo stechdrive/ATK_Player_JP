@@ -94,6 +94,7 @@ ViewerWidget::ViewerWidget(QWidget* parent)
     setAttribute(Qt::WA_OpaquePaintEvent, true);
     setAutoFillBackground(false);
     setMinimumSize(320, 180);
+    m_presenter.onBufferAvailable([this] { emit framePreparationRequested(); });
     setFocusPolicy(Qt::StrongFocus);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_transform.setDevicePixelRatio(devicePixelRatioF());
@@ -115,13 +116,60 @@ void ViewerWidget::setPrecisionDither(bool enabled)
     update();
 }
 
-const QImage& ViewerWidget::displayImage() const
+const QImage& ViewerWidget::displayImage(const media::VideoFrame& frame) const
 {
-    if (m_precisionDither && m_frame.reviewSignal != media::ReviewSignal::Unsupported
-        && m_frame.preciseImage.format() == QImage::Format_RGBX64
-        && m_frame.preciseImage.size() == m_frame.image.size())
-        return m_frame.preciseImage;
-    return m_frame.image;
+    if (m_precisionDither && frame.reviewSignal != media::ReviewSignal::Unsupported
+        && frame.preciseImage.format() == QImage::Format_RGBX64
+        && frame.preciseImage.size() == frame.image.size())
+        return frame.preciseImage;
+    return frame.image;
+}
+
+bool ViewerWidget::canPrepareFrame() const
+{
+    return m_presenter.canPrepare() && !m_annotateMode && !m_fastAnnotations && !m_textEdit
+        && !m_tracingPaperPercent && m_ghosts.isEmpty() && m_annotationFrame.items.isEmpty();
+}
+
+void ViewerWidget::prepareFrame(const media::VideoFrame& frame, platform::VideoPresenter::Time deadline)
+{
+    if (!canPrepareFrame() || !frame.isValid() || !m_frame.isValid() || m_state != State::Loaded
+        || frame.sourceGeneration != m_frame.sourceGeneration || frame.image.size() != m_frame.image.size())
+        return;
+
+    // Use the same rasterizer, viewport and physical pixel grid as paintEvent.
+    // Only the native output may consume this buffer. In particular render(),
+    // grabs, editing and the counter hit target still refer to m_frame.
+    const auto dpr = devicePixelRatioF();
+    const QSize pixels = (QSizeF(size()) * dpr).toSize();
+    // Retain a one-pixel inset so half-pixel origins round on the positive
+    // side, just as they do in the host's backing store.
+    const QPointF origin = QPointF(mapTo(window(), QPoint())) * dpr;
+    const auto phase = origin - QPointF(origin.toPoint());
+    const QPoint inset = phase.isNull() ? QPoint() : QPoint(1, 1);
+    const auto storage = pixels + QSize(inset.x(), inset.y());
+    if (m_stage.image.size() != storage)
+        m_stage.image = QImage(storage, QImage::Format_RGB32);
+    if (m_stage.image.isNull()) return;
+    m_stage.image.setDevicePixelRatio(dpr);
+    QPainter painter(&m_stage.image);
+    // QWidget paints into the host at a possibly fractional device origin.
+    // The native child starts at the rounded pixel. Preserve the difference,
+    // including for glyph rasterization and an over-zoomed counter.
+    painter.setWindow(rect());
+    painter.setViewport(rect());
+    painter.translate((phase + inset) / dpr);
+    painter.setFont(font());
+    const auto counter = paintContent(painter, rect(), frame, true);
+    painter.end();
+    if (m_presenter.prepare(m_stage.image, QRect(inset, pixels), deadline)) {
+        m_stage.index = frame.frameIndex;
+        m_stage.key = displayImage(frame).cacheKey();
+        m_stage.counter = counter;
+        qCDebug(log::ui) << "Viewer prepared frame" << frame.frameIndex << "ahead us"
+            << std::chrono::duration_cast<std::chrono::microseconds>(
+                deadline - std::chrono::steady_clock::now()).count();
+    }
 }
 
 void ViewerWidget::setDisplayColor(DisplayColor* color, bool paneB)
@@ -150,6 +198,11 @@ void ViewerWidget::setFrame(const media::VideoFrame& frame)
     m_errorMessage.clear();
     syncTransformSource();
     qCDebug(log::ui) << "Viewer update frame" << frame.frameIndex;
+    if (m_presenter.commit(m_stage.index == frame.frameIndex
+                           && m_stage.key == displayImage(frame).cacheKey())) {
+        m_footageBounds = m_stage.counter;
+        return;
+    }
     update();
 }
 
@@ -332,47 +385,47 @@ void ViewerWidget::notifyNavigationChanged()
     emit zoomChanged(m_transform.zoomRatio() * 100.0, m_transform.isFit());
 }
 
-void ViewerWidget::paintEvent(QPaintEvent* event)
+QRectF ViewerWidget::paintContent(QPainter& painter, const QRegion& region,
+                                  const media::VideoFrame& frame, bool preparing)
 {
-    QElapsedTimer paintTimer;
-    paintTimer.start();
-    QPainter painter(this);
     // An explicit clip lets the annotation renderer limit its work to the
     // area being repainted (a few pixels around the pen while drawing).
-    painter.setClipRegion(event->region());
+    painter.setClipRegion(region);
     const QColor background = m_videoOnlyPresentation ? QColor(Qt::black) : theme::viewerBackground();
     const QRectF target = m_transform.imageRect();
-    if (m_state == State::Loaded && m_frame.isValid() && !m_frame.image.hasAlphaChannel()
+    if (m_state == State::Loaded && frame.isValid() && !frame.image.hasAlphaChannel()
         && m_transform.zoomRatio() < 1.0 && target.width() > 2 && target.height() > 2) {
         // Avoid clearing several megapixels that the opaque picture will
         // overwrite. Leave a margin for rounding on fractional-DPI displays.
         const QRect interior = target.toAlignedRect().adjusted(1, 1, -1, -1);
-        for (const QRect& exposed : event->region().subtracted(interior))
+        for (const QRect& exposed : region.subtracted(interior))
             painter.fillRect(exposed, background);
     } else {
-        painter.fillRect(event->rect(), background);
+        painter.fillRect(region.boundingRect(), background);
     }
 
-    m_footageBounds = {};
+    QRectF counter;
     switch (m_state) {
     case State::Loaded: {
-        if (!m_frame.isValid()) break;
+        if (!frame.isValid()) break;
         DisplayMapping mapping;
         if (m_displayColor && m_displayColor->enabled()) {
             mapping = m_displayColor->mapping(DisplayColor::nativeViewport(this),
-                                             m_displayColor->curveFor(m_frame.reviewSignal, m_paneB));
+                                             m_displayColor->curveFor(frame.reviewSignal, m_paneB));
         }
         if (m_annotateMode || m_tracingPaperPercent > 0) {
             paintCachedPicture(painter, target, background, mapping);
         } else {
-            m_picturePainter.drawForDisplay(painter, target, displayImage(), m_transform.zoomRatio(),
+            m_picturePainter.drawForDisplay(painter, target, displayImage(frame), m_transform.zoomRatio(),
                                             m_flipHorizontal, size(), mapping);
         }
         // Keep the unmirrored counter above tracing paper, outside both
         // caches. Ink, reference images and editing controls go on top.
-        m_footageBounds = m_footage.paint(painter, target, m_frame.frameIndex, m_footageRate);
-        paintAnnotations(painter, target);
-        paintBrushCursor(painter);
+        counter = m_footage.paint(painter, target, frame.frameIndex, m_footageRate);
+        if (!preparing) {
+            paintAnnotations(painter, target);
+            paintBrushCursor(painter);
+        }
         break;
     }
 
@@ -406,9 +459,9 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
                          tr("FLIPPED H"));
     }
     if (m_textEditor && m_textEditor->isVisible()) paintEditorOutline(painter, *m_textEditor);
-    if (m_precisionNotice.isActive() && m_frame.isValid()) {
+    if (m_precisionNotice.isActive() && frame.isValid()) {
         const auto notice = !m_precisionDither ? tr("Standard display")
-            : displayImage().format() == QImage::Format_RGBX64
+            : displayImage(frame).format() == QImage::Format_RGBX64
                 ? tr("High precision + dithering") : tr("Standard display (no high-precision frame)");
         const QFontMetrics fm(painter.font());
         const QRect box(16, 24, std::min(width() - 32, fm.horizontalAdvance(notice) + 24), fm.height() + 14);
@@ -416,6 +469,17 @@ void ViewerWidget::paintEvent(QPaintEvent* event)
         painter.setPen(theme::textPrimary());
         painter.drawText(box, Qt::AlignCenter, fm.elidedText(notice, Qt::ElideRight, box.width() - 12));
     }
+    return counter;
+}
+
+void ViewerWidget::paintEvent(QPaintEvent* event)
+{
+    QElapsedTimer paintTimer;
+    paintTimer.start();
+    QPainter painter(this);
+    m_footageBounds = paintContent(painter, event->region(), m_frame, false);
+    m_presenter.present(painter, m_state == State::Loaded && m_frame.isValid()
+                                    && !m_annotateMode && !m_fastAnnotations && !m_textEdit);
     // Leave at least as long for pen input as the last repaint took, so input
     // never queues up behind painting however heavy the brush.
     if (m_strokePaintTimer.isActive())
@@ -685,7 +749,8 @@ void ViewerWidget::setAnnotationFrame(const annotation::FrameAnnotation& frame)
     if (m_selectedItemId && !findItem(m_selectedItemId)) setSelectionId(0);
     else if (m_selectedItemId && !sameItems) emit annotationSelectionChanged(); // undo/redo of style
     if (m_hiddenItemId != hiddenBefore || !(sameItems || appended)) ++m_annotationGeneration;
-    updateWhileDrawing(rect()); // the eraser sends a new frame per pen sample
+    if (!sameItems || !frame.items.isEmpty() || m_hiddenItemId != hiddenBefore || m_annotateMode)
+        updateWhileDrawing(rect()); // the eraser sends a new frame per pen sample
 }
 
 void ViewerWidget::setGhostFrames(qint64 centerFrame, const QVector<annotation::GhostFrame>& ghosts)
@@ -1789,7 +1854,7 @@ void ViewerWidget::paintCachedPicture(QPainter& painter, const QRectF& target, c
     const QSize pixelSize = (QSizeF(size()) * dpr).toSize();
     const bool smooth = m_transform.zoomRatio() <= 1.0;
     if (m_pictureCache.size() != pixelSize || !qFuzzyCompare(m_pictureCache.devicePixelRatio(), dpr)
-        || m_pictureCacheKey != displayImage().cacheKey() || m_pictureCacheTarget != target
+        || m_pictureCacheKey != displayImage(m_frame).cacheKey() || m_pictureCacheTarget != target
         || m_cachedMapping != mapping
         || m_pictureCacheFlipped != m_flipHorizontal || m_pictureCacheTrace != m_tracingPaperPercent
         || m_pictureCacheSmooth != smooth || m_pictureCacheBackground != background.rgba()) {
@@ -1797,13 +1862,13 @@ void ViewerWidget::paintCachedPicture(QPainter& painter, const QRectF& target, c
         m_pictureCache.setDevicePixelRatio(dpr);
         m_pictureCache.fill(background);
         QPainter cache(&m_pictureCache);
-        m_picturePainter.drawForDisplay(cache, target, displayImage(), m_transform.zoomRatio(),
+        m_picturePainter.drawForDisplay(cache, target, displayImage(m_frame), m_transform.zoomRatio(),
                                         m_flipHorizontal, size(), mapping);
         // Tracing paper sits over the picture and under the drawings.
         if (m_tracingPaperPercent > 0)
             cache.fillRect(target, QColor(255, 255, 255, m_tracingPaperPercent * 255 / 100));
         cache.end();
-        m_pictureCacheKey = displayImage().cacheKey();
+        m_pictureCacheKey = displayImage(m_frame).cacheKey();
         m_cachedMapping = mapping;
         m_pictureCacheTarget = target;
         m_pictureCacheFlipped = m_flipHorizontal;

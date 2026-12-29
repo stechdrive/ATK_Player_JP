@@ -27,6 +27,7 @@ set(ATK_CORE_SOURCES
     media/WaveformData.cpp
     media/WaveformWorker.cpp
     media/FrameAudioRange.cpp
+    media/EditAudio.cpp
     media/ScrubAudioWorker.cpp
     media/CompareAudioWorker.cpp
     audio/ScrubAudioEngine.cpp
@@ -42,6 +43,7 @@ set(ATK_CORE_SOURCES
 
     playback/PlaybackClock.cpp
     playback/PlaybackController.cpp
+    playback/PlaybackEditReview.cpp
     playback/ComparisonCompositor.cpp
 
     annotation/AnnotationImage.cpp
@@ -61,6 +63,7 @@ set(ATK_CORE_SOURCES
 
     timeline/Bookmark.cpp
     timeline/Edl.cpp
+    timeline/EditReview.cpp
     timeline/CutName.cpp
     timeline/EdlPlan.cpp
     timeline/FootageMarkers.cpp
@@ -120,6 +123,7 @@ set(ATK_CORE_HEADERS
     media/WaveformData.h
     media/WaveformWorker.h
     media/FrameAudioRange.h
+    media/EditAudio.h
     media/ScrubAudioWorker.h
     media/CompareAudioWorker.h
     audio/ScrubAudioEngine.h
@@ -136,6 +140,7 @@ set(ATK_CORE_HEADERS
 
     playback/PlaybackClock.h
     playback/PlaybackController.h
+    playback/EditMix.h
     playback/ComparisonCompositor.h
 
     annotation/AnnotationImage.h
@@ -155,6 +160,7 @@ set(ATK_CORE_HEADERS
 
     timeline/Bookmark.h
     timeline/Edl.h
+    timeline/EditReview.h
     timeline/CutName.h
     timeline/FootageMarkers.h
     timeline/PlaybackRange.h
@@ -192,6 +198,7 @@ set(ATK_CORE_HEADERS
     playback/CompareSession.h
     playback/CompareVideoLane.h
 
+    platform/ClockedAudioStream.h
     platform/PlatformInfo.h
     platform/VideoDevice.h
 )
@@ -199,7 +206,8 @@ set(ATK_CORE_HEADERS
 # Exactly one platform implementation is compiled. Adding a platform means
 # adding a file here and nothing else.
 if(WIN32)
-    list(APPEND ATK_CORE_SOURCES platform/windows/PlatformInfo_Windows.cpp
+    list(APPEND ATK_CORE_SOURCES platform/windows/ClockedAudioStream_Windows.cpp
+                                 platform/windows/PlatformInfo_Windows.cpp
                                  platform/windows/VideoDevice_Windows.cpp)
 elseif(APPLE)
     list(APPEND ATK_CORE_SOURCES platform/macos/PlatformInfo_Mac.cpp)
@@ -228,6 +236,8 @@ target_link_libraries(atk_core
         Qt6::Network
     PRIVATE
         ${FFMPEG_LIBRARIES}
+        $<$<PLATFORM_ID:Windows>:ole32>
+        $<$<PLATFORM_ID:Windows>:uuid>
 )
 
 # Public media headers expose FFmpeg handles. Treat vendor headers as system

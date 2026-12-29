@@ -4,12 +4,14 @@
 
 #include "audio/AudioRingBuffer.h"
 #include "core/Logging.h"
+#include "platform/ClockedAudioStream.h"
 
 #include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSink>
 #include <QIODevice>
 #include <QMediaDevices>
+#include <QTimer>
 
 #include <algorithm>
 #include <cstring>
@@ -90,7 +92,19 @@ private:
 AudioOutput::AudioOutput(std::shared_ptr<AudioRingBuffer> buffer, QObject* parent)
     : QObject(parent)
     , m_buffer(std::move(buffer))
+    , m_refill(new QTimer(this))
 {
+    m_refill->setInterval(20);
+    m_refill->setTimerType(Qt::PreciseTimer);
+    connect(m_refill, &QTimer::timeout, this, [this] {
+        if (!m_stream || m_stream->refill()) return;
+        m_refill->stop();
+        m_stream.reset();
+        m_running = false;
+        m_startPtsUs = -1;
+        emit deviceError(QCoreApplication::translate("AudioOutput", "Audio device error (%1)")
+                             .arg(static_cast<int>(QAudio::IOError)));
+    });
 }
 
 AudioOutput::~AudioOutput()
@@ -101,6 +115,7 @@ AudioOutput::~AudioOutput()
 bool AudioOutput::open(int preferredSampleRate, int preferredChannelCount)
 {
     stop();
+    m_sink.reset();
 
     const QAudioDevice device = QMediaDevices::defaultAudioOutput();
     if (device.isNull()) {
@@ -133,6 +148,7 @@ bool AudioOutput::open(int preferredSampleRate, int preferredChannelCount)
     }
 
     m_sink = std::make_unique<QAudioSink>(device, format);
+    m_deviceId = device.id();
 
     m_format.sampleRate = format.sampleRate();
     m_format.channelCount = format.channelCount();
@@ -159,7 +175,7 @@ bool AudioOutput::open(int preferredSampleRate, int preferredChannelCount)
     return true;
 }
 
-void AudioOutput::start(int64_t startPtsUs)
+void AudioOutput::start(int64_t startPtsUs, bool requestRenderClock)
 {
     if (!m_sink) {
         return;
@@ -168,6 +184,8 @@ void AudioOutput::start(int64_t startPtsUs)
     // A fresh start() rather than resume(): it discards whatever the device
     // still had queued, which is exactly what must happen after a seek so no
     // audio from the old position is heard.
+    m_refill->stop();
+    m_stream.reset();
     m_sink->stop();
 
     auto* device = new RingBufferDevice(m_buffer, this);
@@ -177,13 +195,24 @@ void AudioOutput::start(int64_t startPtsUs)
     m_device = device;
 
     m_startPtsUs = startPtsUs;
-    m_sink->start(m_device);
+    if (requestRenderClock) {
+        m_stream = platform::ClockedAudioStream::start(
+            m_deviceId, m_format, *device, m_muted ? 0.f : float(m_volume));
+    }
+    if (m_stream) {
+        qCDebug(log::playback) << "Using audio render clock";
+        m_refill->start();
+    } else {
+        m_sink->start(m_device);
+    }
     m_running = true;
     applyVolume();
 }
 
 void AudioOutput::stop()
 {
+    m_refill->stop();
+    m_stream.reset();
     if (m_sink) {
         m_sink->stop();
     }
@@ -202,7 +231,10 @@ void AudioOutput::stop()
 void AudioOutput::pause()
 {
     if (m_sink && m_running) {
-        m_sink->suspend();
+        if (m_stream) {
+            m_refill->stop();
+            m_stream->suspend(true);
+        } else m_sink->suspend();
         m_running = false;
     }
 }
@@ -210,7 +242,10 @@ void AudioOutput::pause()
 void AudioOutput::resume()
 {
     if (m_sink && !m_running && m_device != nullptr) {
-        m_sink->resume();
+        if (m_stream) {
+            m_stream->suspend(false);
+            m_refill->start();
+        } else m_sink->resume();
         m_running = true;
     }
 }
@@ -240,6 +275,10 @@ int64_t AudioOutput::positionUs() const
     // monotonic clock, so video plays even if audio never arrives.
     if (device->consumedBytes() <= 0) {
         return -1;
+    }
+    if (m_stream) {
+        const auto elapsed = m_stream->elapsedUs();
+        return elapsed >= 0 ? m_startPtsUs + elapsed : -1;
     }
 
     // Qt reports how much audio the device has actually processed since
@@ -293,6 +332,7 @@ void AudioOutput::setMuted(bool muted)
 
 void AudioOutput::applyVolume()
 {
+    if (m_stream) m_stream->setGain(m_muted ? 0.f : float(m_volume));
     if (m_sink) {
         m_sink->setVolume(m_muted ? 0.0 : m_volume);
     }

@@ -22,6 +22,7 @@ struct EdlEvent {
     bool title = false;
     bool filler = false;
     bool retimed = false;
+    bool composite = false;
 };
 
 struct EdlRow {
@@ -62,6 +63,7 @@ public:
     static Edl read(const QStringList& paths, media::FrameRate rate);
     const QString& error() const { return m_error; }
     const QStringList& files() const { return m_files; }
+    const QVector<EdlEvent>& events() const { return m_events; }
     qint64 firstCut() const;
     EdlPlan plan(qint64 origin, qint64 frameCount, int board, bool oneBased,
                  const FootageMarkers& existing) const;

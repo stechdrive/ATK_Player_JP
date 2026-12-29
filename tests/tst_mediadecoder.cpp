@@ -644,6 +644,15 @@ void TestMediaDecoder::nearbyForwardRequestAvoidsSeek()
     QVERIFY2(decoder.frameAtIndex(15, frame, &error), qPrintable(error));
     QCOMPARE(frame.frameIndex, qint64(15));
     QCOMPARE(decoder.seekOperationCount(), seeksBeforeLocalMove);
+
+    // Decoder drain can queue several pictures while returning only the
+    // first one. Consecutive review requests must consume all of them.
+    for (int64_t i = 16; i < decoder.metadata().frameCount; ++i) {
+        QVERIFY2(decoder.frameAtIndex(i, frame, &error), qPrintable(error));
+        QCOMPARE(frame.frameIndex, i);
+        QVERIFY(frame.isValid());
+    }
+    QCOMPARE(decoder.seekOperationCount(), seeksBeforeLocalMove);
 }
 
 void TestMediaDecoder::forwardJumpWithinTheKeyframeSpacingDecodesOn()

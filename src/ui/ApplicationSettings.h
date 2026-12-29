@@ -63,6 +63,8 @@ public:
     void setFootageOverlay(const FootageOverlay& options);
     int edlLeaderFrames() const;
     void setEdlLeaderFrames(int frames);
+    QByteArray lastEditReview() const;
+    void setLastEditReview(const QByteArray& profile);
     bool hardwareDecodingEnabled() const;
     void setHardwareDecodingEnabled(bool enabled);
     bool displayColorEnabled() const;

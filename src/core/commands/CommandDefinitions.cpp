@@ -49,6 +49,10 @@ constexpr std::array kCommands{
     // Edit
     CommandDefinition{ CommandId::Preferences,        "edit.preferences",      QT_TRANSLATE_NOOP("Command", "Preferences..."),       C::Edit,     "Ctrl+K",       false },
     CommandDefinition{ CommandId::ImportEdl,          "edit.importEdl",        QT_TRANSLATE_NOOP("Command", "Create Footage Markers from EDL..."), C::Edit, nullptr, false },
+    CommandDefinition{ CommandId::ConfigureEditReview,"edit.configureEditReview", QT_TRANSLATE_NOOP("Command", "Set Up Edit Audio Review..."), C::Edit, nullptr, false },
+    CommandDefinition{ CommandId::ToggleEditReview,   "edit.toggleEditReview", QT_TRANSLATE_NOOP("Command", "Edit Audio Review"), C::Edit, "Ctrl+Alt+M", true },
+    CommandDefinition{ CommandId::PreviousEditChoice, "edit.previousEditChoice", QT_TRANSLATE_NOOP("Command", "Previous Picture Match"), C::Edit, "Alt+,", false },
+    CommandDefinition{ CommandId::NextEditChoice,     "edit.nextEditChoice", QT_TRANSLATE_NOOP("Command", "Next Picture Match"), C::Edit, "Alt+.", false },
 
     // Drawing
     CommandDefinition{ CommandId::ToggleAnnotateMode, "draw.annotateMode",     QT_TRANSLATE_NOOP("Command", "Draw on Frame"),        C::Edit,     "D",            true  },

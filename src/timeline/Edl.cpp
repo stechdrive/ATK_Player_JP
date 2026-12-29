@@ -102,6 +102,9 @@ bool Edl::parseTrack(const QString& text, int track, const QString& name, media:
         if (line.startsWith(QLatin1Char('*'))) {
             if (!event) continue;
             if (title.match(line).hasMatch()) event->title = true;
+            if (line.contains(QStringLiteral("PICTUREINPICTURE"), Qt::CaseInsensitive)
+                || line.startsWith(QStringLiteral("*AVX"), Qt::CaseInsensitive))
+                event->composite = true;
             const auto match = clipName.match(line);
             if (match.hasMatch() && (match.captured(1).compare(QStringLiteral("TO"), Qt::CaseInsensitive) == 0)
                                       == (event->dissolve > 0))

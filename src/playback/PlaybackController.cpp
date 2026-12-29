@@ -59,15 +59,6 @@ constexpr int64_t kPerfReportIntervalNs = 1'000'000'000;
 constexpr int kNavigationPresentationIntervalMs = 16;
 constexpr std::size_t kNavigationPresentationCapacity = 4;
 
-int64_t monotonicNowNs()
-{
-    static QElapsedTimer timer;
-    if (!timer.isValid()) {
-        timer.start();
-    }
-    return timer.nsecsElapsed();
-}
-
 const char* stateName(PlayerState state)
 {
     switch (state) {
@@ -84,6 +75,12 @@ const char* stateName(PlayerState state)
 }
 
 } // namespace
+
+int64_t PlaybackController::monotonicNowNs()
+{
+    static const auto timer = [] { QElapsedTimer clock; clock.start(); return clock; }();
+    return timer.nsecsElapsed();
+}
 
 // ---------------------------------------------------------------------------
 // Construction
@@ -231,6 +228,10 @@ PlaybackController::PlaybackController(timeline::TimelineModel* timeline, QObjec
 
     connect(this, &PlaybackController::requestWaveform,
             m_waveformWorker, &media::WaveformWorker::analyse);
+    connect(this, &PlaybackController::requestEditAudio,
+            m_waveformWorker, &media::WaveformWorker::readEditAudio);
+    connect(m_waveformWorker, &media::WaveformWorker::editAudioReady,
+            this, &PlaybackController::acceptEditAudio);
     connect(m_waveformWorker, &media::WaveformWorker::peaksReady,
             this, &PlaybackController::onWaveformPeaks);
     connect(m_waveformWorker, &media::WaveformWorker::analysisFinished,
@@ -428,6 +429,13 @@ void PlaybackController::cancelReviewAudio()
 
 void PlaybackController::requestScrubAudioAt(int64_t frame)
 {
+    if (hasEditReview()) {
+        if (m_lastScrubAudioFrame >= 0 && frame != m_lastScrubAudioFrame)
+            m_scrubAudioReversed = frame < m_lastScrubAudioFrame;
+        m_lastScrubAudioFrame = frame;
+        reviewEditAudio(frame, m_scrubAudioReversed, true);
+        return;
+    }
     const bool selectedHasAudio = m_compareAudioOverride ? m_compareAudioAvailable : m_metadata.hasAudio;
     if (!m_audioScrubEnabled || !m_hasMedia || !selectedHasAudio) {
         qCDebug(log::playback) << "Scrub audio skipped: enabled" << m_audioScrubEnabled
@@ -465,6 +473,10 @@ void PlaybackController::requestScrubAudioAt(int64_t frame)
 
 void PlaybackController::requestFrameStepAudioAt(const media::VideoFrame& frame, bool backwards)
 {
+    if (hasEditReview()) {
+        reviewEditAudio(frame.frameIndex, backwards && m_reverseStepSound, false);
+        return;
+    }
     const bool hasAudio = m_compareAudioOverride ? m_compareAudioAvailable : m_metadata.hasAudio;
     if (!m_frameStepAudioEnabled || !m_hasMedia || !hasAudio || !m_scrubAudio
         || m_scrubAudio->isMuted() || m_scrubbing || isPlaying()) return;
@@ -664,6 +676,7 @@ void PlaybackController::haltPlaybackMachinery()
 void PlaybackController::openMedia(const QString& filePath,
                                    const media::ImageSourceOptions& still, media::VideoColorMode colorMode)
 {
+    detachEditReview(false);
     emit authoritativeNavigationStarted();
     cancelNavigation();
     cancelReviewAudio();
@@ -717,6 +730,7 @@ void PlaybackController::setVideoColorMode(media::VideoColorMode mode)
 
 void PlaybackController::closeMedia()
 {
+    detachEditReview(false);
     cancelReviewAudio();
     emit authoritativeNavigationStarted();
     cancelNavigation();
@@ -867,6 +881,7 @@ void PlaybackController::onWorkerFrameReady(const media::VideoFrame& frame,
     }
 
     ++m_decodedFrames;
+    const bool editLookahead = m_edit.requested.remove(frame.frameIndex) && isPlaying();
     m_cache.insert(frame);
 
     // The first real picture may carry an additional RGBX64 buffer. Include
@@ -883,7 +898,7 @@ void PlaybackController::onWorkerFrameReady(const media::VideoFrame& frame,
 
     // The displayed picture already has a strong reference in m_currentFrame.
     // Reserve every queue slot for the requested lookahead, especially at 4K.
-    if (frame.frameIndex > m_timeline->currentFrame()) {
+    if (editLookahead || frame.frameIndex > m_timeline->currentFrame()) {
         m_queue.insert(frame);
     }
 
@@ -957,6 +972,11 @@ void PlaybackController::onWorkerFrameFailed(qint64 frameIndex, const QString& m
         return;
     }
 
+    if (m_edit.requested.remove(frameIndex) && hasEditReview() && isPlaying()) {
+        pause();
+        emit errorOccurred(message);
+        return;
+    }
     if (m_scrubDecodeInFlight && requestGeneration == m_scrubRequestGeneration) {
         m_scrubDecodeInFlight = false;
         if (frameIndex != m_latestScrubFrame) {
@@ -1016,7 +1036,16 @@ void PlaybackController::finishPlayback()
         m_decodedFrames = 0;
         m_perfWindowStartNs = monotonicNowNs();
         m_cache.resetCounters();
-        restartPlaybackAtFrame(m_timeline->effectiveStartFrame());
+        if (hasEditReview()) {
+            m_edit.position = 0;
+            haltPlaybackMachinery();
+            m_queue.clear();
+            m_navigationFrame = playbackFirstFrame();
+            m_playbackReanchorInProgress = true;
+            seekAndShow(m_navigationFrame, true);
+        } else {
+            restartPlaybackAtFrame(m_timeline->effectiveStartFrame());
+        }
         return;
     }
 
@@ -1070,6 +1099,7 @@ void PlaybackController::restartPlaybackAtFrame(int64_t frame)
 
 void PlaybackController::onReviewRangeChanged()
 {
+    if (editOnly()) return;
     if (m_applyingReviewRange) return;
     if (m_state != PlayerState::Playing) {
         // Placeholder playback has no decoder or audio epoch to invalidate.
@@ -1091,6 +1121,13 @@ void PlaybackController::onReviewRangeChanged()
     const int64_t current = m_timeline->currentFrame();
     const int64_t start = m_timeline->effectiveStartFrame();
     const int64_t end = m_timeline->effectiveEndFrame();
+    if (hasEditReview() && current >= start && current <= end && m_edit.end != end + 1) {
+        // Refill the sink too. It may already contain frames after the new OUT.
+        pause();
+        m_playbackReanchorInProgress = true;
+        play();
+        return;
+    }
     if (current >= start && current <= end) return;
 
     if (m_loopEnabled || current < start) {
@@ -1122,6 +1159,14 @@ void PlaybackController::skipBySeconds(int seconds)
 {
     const media::FrameRate rate = effectiveFrameRate();
     if (!rate.isValid() || m_timeline->frameCount() <= 0) return;
+    if (editOnly()) {
+        const auto delta = qRound64(double(seconds) * rate.toDouble());
+        const auto target = std::clamp<qint64>(std::max<qint64>(0, editPosition()) + delta,
+                                              0, m_edit.path.length() - 1);
+        m_edit.position = target;
+        seekFrame(m_edit.path.sourceAt(target));
+        return;
+    }
     const int64_t currentUs = mediaTimeForFrame(m_timeline->currentFrame());
     const int64_t targetUs = currentUs + static_cast<int64_t>(seconds) * 1'000'000;
     const long double scaled = static_cast<long double>(targetUs) * rate.numerator
@@ -1133,7 +1178,7 @@ void PlaybackController::skipBySeconds(int seconds)
 void PlaybackController::onAudioPrimed(int bufferedMs, qint64 mediaOriginUs,
                                        quint64 requestGeneration)
 {
-    if (m_compareAudioOverride) return;
+    if (m_compareAudioOverride || hasEditReview()) return;
     if (!m_generations->isCurrentRequest(requestGeneration)
         || m_state != PlayerState::Playing) {
         return;
@@ -1171,7 +1216,7 @@ void PlaybackController::onAudioPrimed(int bufferedMs, qint64 mediaOriginUs,
     m_playbackEpochDirty = false;
     m_playbackReanchorInProgress = false;
     qCDebug(log::playback) << "Playback epoch media us" << m_playbackStartUs;
-    m_audioOutput->start(m_playbackStartUs);
+    m_audioOutput->start(m_playbackStartUs, m_prepareFrames);
     m_monotonicStartNs = monotonicNowNs();
     startDisplayTimer();
 }
@@ -1182,14 +1227,16 @@ void PlaybackController::onWorkerDecodeError(const QString& message)
     emit errorOccurred(message);
 }
 
-void PlaybackController::presentFrame(media::VideoFrame frame)
+void PlaybackController::presentFrame(media::VideoFrame frame, std::chrono::steady_clock::time_point deadline)
 {
     m_currentFrame = frame;
+    m_frameDeadline = deadline;
     ++m_presentedFrames;
 
     // Take the implicitly shared picture by value before releasing its slot.
     // The independent cache still serves backward steps.
-    m_queue.discardUpTo(frame.frameIndex + 1);
+    if (editOnly() && isPlaying()) m_queue.discardFrame(frame.frameIndex);
+    else m_queue.discardUpTo(frame.frameIndex + 1);
 
     m_timeline->setCurrentFrame(frame.frameIndex);
     emit frameChanged(frame);
@@ -1202,10 +1249,11 @@ void PlaybackController::presentNextNavigationFrame()
         return;
     }
 
-    media::VideoFrame frame = std::move(m_navigationPresentationFrames.front());
+    auto [frame, editOffset] = std::move(m_navigationPresentationFrames.front());
     m_navigationPresentationFrames.pop_front();
-    const bool backwards = frame.frameIndex < m_currentFrame.frameIndex;
-    const bool moved = frame.frameIndex != m_currentFrame.frameIndex;
+    const bool backwards = editOnly() ? editOffset < editPosition() : frame.frameIndex < m_currentFrame.frameIndex;
+    const bool moved = editOnly() ? editOffset != editPosition() : frame.frameIndex != m_currentFrame.frameIndex;
+    if (editOnly()) m_edit.position = editOffset;
     if (backwards && frame.frameIndex + 1 == m_currentFrame.frameIndex
         && m_currentFrame.ptsTicks > frame.ptsTicks && frame.ptsTicks != AV_NOPTS_VALUE) {
         frame.durationTicks = m_currentFrame.ptsTicks - frame.ptsTicks;
@@ -1229,6 +1277,7 @@ void PlaybackController::presentNextNavigationFrame()
 void PlaybackController::resetNavigationTarget()
 {
     m_navigationFrame = m_timeline ? m_timeline->currentFrame() : 0;
+    if (editOnly()) m_edit.navigation = editPosition();
 }
 
 bool PlaybackController::navigationIsActive() const
@@ -1340,6 +1389,9 @@ int64_t PlaybackController::masterPositionUs()
     if (usingAudioClock()) {
         const int64_t audioPosition = m_audioOutput->positionUs();
         if (audioPosition >= 0) {
+            if (m_audioOutput->hasRenderClock())
+                return m_playbackStartUs + m_audioClock.renderedUs(elapsedNs / 1000,
+                    audioPosition - m_playbackStartUs);
             return m_playbackStartUs + m_audioClock.elapsedUs(elapsedNs / 1000,
                 audioPosition - m_playbackStartUs);
         }
@@ -1352,6 +1404,34 @@ int64_t PlaybackController::masterPositionUs()
     return m_playbackStartUs + elapsedNs / 1000;
 }
 
+PlaybackController::UpcomingPicture PlaybackController::upcomingPicture()
+{
+    const auto rate = effectiveFrameRate();
+    if (!m_prepareFrames || !isPlaying() || !m_displayTimer->isActive() || !rate.isValid()
+        || !m_currentFrame.isValid() || m_playbackSpeed != 1.0 || m_compareAudioOverride)
+        return {};
+
+    // A processed block count can include queued samples. Without a
+    // render clock, keep using the established on-time painting path.
+    if (m_audioActive && m_audioOutput->isRunning() && !m_audioOutput->hasRenderClock())
+        return {};
+    const auto sample = std::chrono::steady_clock::now();
+    const auto positionUs = masterPositionUs();
+    if (positionUs <= m_playbackStartUs) return {};
+    const auto current = hasEditReview() ? m_edit.position : m_currentFrame.frameIndex;
+    const auto next = current + 1;
+    const auto last = hasEditReview() ? m_edit.end - 1 : effectiveLastFrame();
+    if (last >= 0 && next > last) return {};
+    const auto due = presentationAt(positionUs, rate, m_metadata);
+    if (current != due.frame || due.nextUs <= positionUs) return {};
+
+    const auto source = editSourceAt(next);
+    const auto* frame = m_queue.find(source);
+    if (!frame && hasEditReview()) frame = m_cache.find(source);
+    if (!frame) return {};
+    return {*frame, sample + std::chrono::microseconds(due.nextUs - positionUs)};
+}
+
 media::FrameRate PlaybackController::effectiveFrameRate() const
 {
     return m_timeline->frameRate();
@@ -1359,6 +1439,7 @@ media::FrameRate PlaybackController::effectiveFrameRate() const
 
 int64_t PlaybackController::effectiveLastFrame() const
 {
+    if (editOnly()) return m_edit.path.sourceAt(m_edit.path.length() - 1);
     return m_timeline->effectiveEndFrame();
 }
 
@@ -1402,11 +1483,16 @@ void PlaybackController::onDisplayTick()
         return;
     }
 
+    if (hasEditReview()) {
+        tickEdit();
+        return;
+    }
     const media::FrameRate rate = effectiveFrameRate();
     if (!rate.isValid()) {
         return;
     }
 
+    const auto sample = std::chrono::steady_clock::now();
     const int64_t positionUs = masterPositionUs();
     const auto due = presentationAt(positionUs, rate, m_metadata);
     const int64_t start = m_timeline->effectiveStartFrame();
@@ -1474,7 +1560,8 @@ void PlaybackController::onDisplayTick()
         if (m_currentFrame.isValid()) {
             m_droppedFrames += target - next;
         }
-        presentFrame(*frame);
+        presentFrame(*frame, target == due.frame ? due.deadline(sample, positionUs, m_playbackSpeed)
+                                                 : std::chrono::steady_clock::time_point{});
     } else {
         // Keep the current picture and check again before the next deadline.
         m_displayTimer->start(std::min(interval, 4));
@@ -1498,6 +1585,10 @@ void PlaybackController::play()
         return;
     }
 
+    if (hasEditReview()) {
+        playEdit();
+        return;
+    }
     int64_t from = m_timeline->currentFrame();
     const int64_t rangeStart = m_timeline->effectiveStartFrame();
     const int64_t rangeEnd = m_timeline->effectiveEndFrame();
@@ -1567,6 +1658,8 @@ void PlaybackController::play()
 
 void PlaybackController::pause()
 {
+    m_edit.playWhenReady = false;
+    if (hasEditReview() && m_state == PlayerState::Seeking) m_resumeAfterSeek = false;
     if (m_state != PlayerState::Playing) {
         return;
     }
@@ -1588,7 +1681,7 @@ void PlaybackController::pause()
 
 void PlaybackController::togglePlayPause()
 {
-    if (m_state == PlayerState::Playing) {
+    if (m_state == PlayerState::Playing || m_edit.playWhenReady) {
         pause();
     } else {
         play();
@@ -1597,6 +1690,8 @@ void PlaybackController::togglePlayPause()
 
 void PlaybackController::stop()
 {
+    m_edit.playWhenReady = false;
+    m_edit.position = 0;
     emit authoritativeNavigationStarted();
     cancelNavigation();
     haltPlaybackMachinery();
@@ -1608,7 +1703,7 @@ void PlaybackController::stop()
     m_scrubFinalPending = false;
     m_scrubDecodeInFlight = false;
 
-    const int64_t start = m_timeline->effectiveStartFrame();
+    const int64_t start = playbackFirstFrame();
     m_navigationFrame = start;
 
     if (inPlaceholderMode()) {
@@ -1627,8 +1722,8 @@ void PlaybackController::stop()
 
 void PlaybackController::seekAndShow(int64_t frame, bool keepPlaying)
 {
-    const int64_t start = m_timeline->viewport().startFrame();
-    const int64_t end = navigableLastFrame();
+    const int64_t start = editOnly() ? 0 : m_timeline->viewport().startFrame();
+    const int64_t end = editOnly() ? m_timeline->lastFrame() : navigableLastFrame();
     const int64_t target = std::clamp(frame, start, end < 0 ? frame : end);
 
     if (inPlaceholderMode()) {
@@ -1644,7 +1739,7 @@ void PlaybackController::seekAndShow(int64_t frame, bool keepPlaying)
         m_pendingSeekFrame = -1;
         presentFrame(*cached);
         emit requestPlayheadFrame(target);
-        if (m_state == PlayerState::Seeking) {
+        if (m_state == PlayerState::Seeking || (hasEditReview() && m_state == PlayerState::Ended)) {
             setState(PlayerState::Ready);
         }
         return;
@@ -1685,9 +1780,11 @@ void PlaybackController::seekFrame(int64_t frame)
     // The queue holds the future of the *old* position, so it goes. The cache
     // deliberately does not -- see below.
     m_queue.clear();
-    const int64_t end = navigableLastFrame();
-    m_navigationFrame = std::clamp(frame, m_timeline->viewport().startFrame(),
+    const int64_t end = editOnly() ? m_timeline->lastFrame() : navigableLastFrame();
+    const int64_t start = editOnly() ? 0 : m_timeline->viewport().startFrame();
+    m_navigationFrame = std::clamp(frame, start,
                                    end < 0 ? frame : end);
+    if (editOnly()) m_edit.navigation = m_edit.path.offsetOf(m_navigationFrame, m_edit.position);
 
     // The cache is deliberately *not* cleared here. Its frames still belong to
     // the open source, so they stay valid across a seek -- that is what makes
@@ -1702,6 +1799,8 @@ void PlaybackController::beginScrub()
 {
     cancelReviewAudio();
     cancelNavigation();
+    m_pendingSeekFrame = -1;
+    m_edit.playWhenReady = false;
     m_resumeAfterSeek = (m_state == PlayerState::Playing);
     haltPlaybackMachinery();
     m_generations->bumpRequest();
@@ -1828,7 +1927,7 @@ void PlaybackController::enqueueNavigationTarget(int64_t frame)
         }
     }
 
-    m_navigationDecodeTargets.push_back(frame);
+    m_navigationDecodeTargets.push_back({frame, editOnly() ? m_edit.navigation : -1});
     qCDebug(log::playback) << "Navigation accepted target" << frame
                            << "generation" << m_navigationRequestGeneration
                            << "outstanding" << m_navigationDecodeTargets.size()
@@ -1844,7 +1943,8 @@ void PlaybackController::dispatchNavigationDecode()
     }
 
     while (!m_navigationDecodeTargets.empty()) {
-        const int64_t target = m_navigationDecodeTargets.front();
+        const auto [target, editOffset] = m_navigationDecodeTargets.front();
+        m_navigationEditOffset = editOffset;
         m_navigationDecodeTargets.pop_front();
         if (const media::VideoFrame* cached = m_cache.find(target)) {
             qCDebug(log::playback) << "Navigation cache hit" << target;
@@ -1878,7 +1978,7 @@ void PlaybackController::enqueueNavigationPresentation(const media::VideoFrame& 
         m_navigationPresentationFrames.erase(
             std::next(m_navigationPresentationFrames.begin()));
     }
-    m_navigationPresentationFrames.push_back(frame);
+    m_navigationPresentationFrames.push_back({frame, m_navigationEditOffset});
     if (!m_navigationTimer->isActive()) {
         m_navigationTimer->start(kNavigationPresentationIntervalMs);
     }
@@ -1943,8 +2043,35 @@ void PlaybackController::stepBackward()
 void PlaybackController::stepByFrames(int delta)
 {
     if (delta == 0 || m_timeline->frameCount() <= 0) return;
+    m_edit.playWhenReady = false;
     if (m_state == PlayerState::Playing) pause();
     anchorNavigationToCurrentFrameIfIdle();
+    if (editOnly()) {
+        const auto& path = m_edit.path;
+        const auto from = path.offsetOf(m_navigationFrame, m_edit.navigation);
+        qint64 to = from + delta;
+        if (from < 0) {
+            // Jump to the next used picture when parked in a source gap.
+            to = delta > 0 ? path.length() - 1 : 0;
+            for (const auto& span : path.spans) {
+                if (delta > 0 && span.source > m_navigationFrame) {
+                    to = span.offset;
+                    break;
+                }
+                if (delta < 0 && span.source + span.length <= m_navigationFrame)
+                    to = span.offset + span.length - 1;
+            }
+        }
+        to = std::clamp<qint64>(to, 0, path.length() - 1);
+        if (from == to) return;
+        emit authoritativeNavigationStarted();
+        m_edit.navigation = to;
+        m_navigationFrame = path.sourceAt(to);
+        m_resumeAfterSeek = m_finishAfterSeek = false;
+        if (delta < -1 || delta > 1) m_navigationDecodeTargets.clear();
+        enqueueNavigationTarget(m_navigationFrame);
+        return;
+    }
 
     // Clamp the distance before adding it. Near an edge a five-frame step
     // reaches the last available picture, and a further press stays silent.
@@ -1971,11 +2098,13 @@ void PlaybackController::stepByFrames(int delta)
 
 void PlaybackController::goToStart()
 {
-    seekFrame(m_timeline->effectiveStartFrame());
+    m_edit.position = 0;
+    seekFrame(playbackFirstFrame());
 }
 
 void PlaybackController::goToEnd()
 {
+    if (editOnly()) m_edit.position = m_edit.path.length() - 1;
     // Play can still be preparing the first picture when End is pressed.
     const bool completePlayback = isPlaying() || (m_state == PlayerState::Seeking && m_resumeAfterSeek);
     seekFrame(effectiveLastFrame());
@@ -2106,6 +2235,7 @@ void PlaybackController::restartSelectedAudioAt(qint64 sourceATimeUs)
 void PlaybackController::setComparisonAudioSource(const QString& path, qint64 providerOriginUs,
                                                   qint64 compareOriginUs, bool sourceHasAudio)
 {
+    clearEditReview();
     const bool playing = isPlaying();
     const qint64 currentUs = playing ? masterPositionUs() : mediaTimeForFrame(currentFrame());
     if (m_audioOutput) m_audioOutput->stop();

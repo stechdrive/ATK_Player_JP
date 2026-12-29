@@ -21,6 +21,8 @@ set(ATK_UI_SOURCES
     ExportDialog.cpp
     ExportUi.cpp
     EdlImportDialog.cpp
+    EditReviewDialog.cpp
+    EditReviewBar.cpp
     FootageMarkerDialog.cpp
     FrameFieldStyle.cpp
     FrameNumberInput.cpp
@@ -88,6 +90,8 @@ set(ATK_UI_HEADERS
     ExportDialog.h
     ExportUi.h
     EdlImportDialog.h
+    EditReviewDialog.h
+    EditReviewBar.h
     FootageMarkerDialog.h
     FootageOverlay.h
     FrameFieldStyle.h
@@ -127,7 +131,10 @@ set(ATK_UI_HEADERS
 )
 
 if(WIN32)
-    list(APPEND ATK_UI_SOURCES ../platform/windows/DisplayProfile_Windows.cpp)
+    list(APPEND ATK_UI_SOURCES
+        ../platform/windows/DisplayProfile_Windows.cpp
+        ../platform/windows/VideoPresenter_Windows.cpp
+    )
 endif()
 
 add_library(atk_ui STATIC ${ATK_UI_SOURCES} ${ATK_UI_HEADERS})
@@ -138,6 +145,9 @@ target_link_libraries(atk_ui
         ATK::core
         Qt6::Widgets
 )
+if(WIN32)
+    target_link_libraries(atk_ui PRIVATE d3d11 dxgi)
+endif()
 
 # The Windows installer and build tree deliberately skip translation
 # deployment. Keep the Japanese UI (including standard dialogs) in resources.

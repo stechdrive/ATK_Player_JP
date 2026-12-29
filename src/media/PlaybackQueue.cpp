@@ -52,6 +52,14 @@ int PlaybackQueue::discardUpTo(int64_t frameIndex)
     return discarded;
 }
 
+void PlaybackQueue::discardFrame(int64_t frameIndex)
+{
+    const auto it = m_frames.find(frameIndex);
+    if (it == m_frames.end()) return;
+    m_usedBytes -= it->second.sizeInBytes();
+    m_frames.erase(it);
+}
+
 int64_t PlaybackQueue::firstFrame() const
 {
     return m_frames.empty() ? -1 : m_frames.begin()->first;

@@ -40,6 +40,9 @@ public:
     /// only ever holds the future. Returns how many were discarded.
     int discardUpTo(int64_t frameIndex);
 
+    /// A non-linear edit may still need a lower index later in the queue.
+    void discardFrame(int64_t frameIndex);
+
     /// Adds a frame. Frames from a different source generation are refused, for
     /// the same reason FrameCache refuses them.
     void insert(VideoFrame frame);

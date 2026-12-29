@@ -67,6 +67,7 @@ private slots:
     void commandDefinitionAndNoMediaState();
     void precisionStartsEnabledAfterTemporaryOverride();
     void enterExitPreservesPausedStateFrameSourceAndTransform();
+    void pauseAndStepReturnToThePresentedPicture();
     void shortcutAndEscapeSynchronizeAction();
     void reviewCurveShortcutsFollowTheClipInWindowAndFullscreen();
     void mouseControlsSurviveFullscreenAndComparison();
@@ -153,6 +154,41 @@ void TestVideoFullscreen::enterExitPreservesPausedStateFrameSourceAndTransform()
     QCOMPARE(viewer->transform().mode(), before.mode());
     QCOMPARE(viewer->transform().scale(), before.scale());
     QCOMPARE(viewer->transform().pan(), before.pan());
+}
+
+void TestVideoFullscreen::pauseAndStepReturnToThePresentedPicture()
+{
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    auto* viewer = window.viewerA();
+    auto* player = window.playbackController();
+    player->setMuted(true);
+    player->setFrameStepAudioEnabled(false);
+    QVERIFY(window.openProjectFile(writeProject(directory, 1)));
+    QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
+    window.enterVideoFullScreen();
+    QTRY_VERIFY(window.isVideoFullScreen());
+    player->play();
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() >= 8, 5000);
+    QVERIFY(player->isPlaying());
+    const auto frame = player->currentVideoFrame();
+    const auto picture = viewer->grab().toImage();
+    QVERIFY(!picture.isNull());
+    player->pause();
+    QCOMPARE(viewer->displayedFrameIndex(), frame.frameIndex);
+    QCOMPARE(player->currentVideoFrame().ptsTicks, frame.ptsTicks);
+    QCOMPARE(viewer->grab().toImage(), picture);
+    player->stepForward();
+    QTRY_COMPARE_WITH_TIMEOUT(viewer->displayedFrameIndex(), frame.frameIndex + 1, 5000);
+    player->stepBackward();
+    QTRY_COMPARE_WITH_TIMEOUT(viewer->displayedFrameIndex(), frame.frameIndex, 5000);
+    QCOMPARE(player->currentVideoFrame().ptsTicks, frame.ptsTicks);
+    QCOMPARE(player->currentVideoFrame().image, frame.image);
+    QCOMPARE(viewer->grab().toImage(), picture);
+    window.exitVideoFullScreen();
+    QCOMPARE(viewer->displayedFrameIndex(), frame.frameIndex);
+    QVERIFY(!player->isPlaying());
 }
 
 void TestVideoFullscreen::shortcutAndEscapeSynchronizeAction()

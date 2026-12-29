@@ -82,6 +82,7 @@ private slots:
     void explicitSeekResetsLogicalTarget();
     void realTimePlaybackCrossesLoopBoundary();
     void playbackAndResumeKeepConsecutiveFrames();
+    void preparingTheNextPictureNeverMovesThePlayhead();
     void blockedDisplayResumesFromFirstUnseenPicture();
     void frameStepAudioUsesExactTargetAndDirection();
     void variableRateStepsFollowDecodedPictures();
@@ -96,6 +97,58 @@ private slots:
     void shortRangeLoopsKeepSynchronizedEpoch();
     void playingRangeBookmarkActivationRestartsExactly();
 };
+
+void TestPlaybackInteraction::preparingTheNextPictureNeverMovesThePlayhead()
+{
+    using namespace std::chrono_literals;
+    Fixture fixture;
+    QVERIFY(fixture.open(QDir(QString::fromUtf8(ATK_TEST_MEDIA_DIR))
+                             .filePath(QStringLiteral("atk_export_23976_120f.mkv"))));
+    auto& player = fixture.playback;
+    QTRY_VERIFY_WITH_TIMEOUT(player.currentVideoFrame().isValid(), 5000);
+    player.setFramePreparationEnabled(true);
+    player.setLoopEnabled(false);
+    player.setPlaybackRange(0, 24);
+    QVERIFY(!player.upcomingPicture().frame.isValid());
+    int checked = 0;
+    bool atEnd = false;
+    connect(&player, &PlaybackController::frameChanged, this, [&](const auto& frame) {
+        if (!player.isPlaying()) return;
+        const auto next = player.upcomingPicture();
+        if (frame.frameIndex == 24) {
+            atEnd = true;
+            QVERIFY(!next.frame.isValid());
+        }
+        if (!next.frame.isValid()) return;
+        QCOMPARE(next.frame.frameIndex, frame.frameIndex + 1);
+        QCOMPARE(next.frame.sourceGeneration, frame.sourceGeneration);
+        QCOMPARE(player.currentVideoFrame().frameIndex, frame.frameIndex);
+        QCOMPARE(fixture.timeline.currentFrame(), frame.frameIndex);
+        const auto again = player.upcomingPicture();
+        if (!again.frame.isValid()) return;
+        QCOMPARE(again.frame.image.cacheKey(), next.frame.image.cacheKey());
+        if (player.frameDeadline() != std::chrono::steady_clock::time_point{}) {
+            const auto period = next.deadline - player.frameDeadline();
+            QVERIFY(period > 40ms && period < 43ms);
+            ++checked;
+        }
+    });
+    player.play();
+    QTRY_VERIFY_WITH_TIMEOUT(checked >= 2, 5000);
+    player.pause();
+    const auto paused = player.currentFrame();
+    QVERIFY(!player.upcomingPicture().frame.isValid());
+    player.stepBackward();
+    QTRY_COMPARE_WITH_TIMEOUT(player.currentFrame(), paused - 1, 5000);
+    player.seekFrame(19);
+    QTRY_COMPARE_WITH_TIMEOUT(player.currentFrame(), 19, 5000);
+    QVERIFY(!player.upcomingPicture().frame.isValid());
+    player.play();
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlayerState::Ended, 5000);
+    QVERIFY(atEnd);
+    QCOMPARE(player.currentFrame(), 24);
+    QVERIFY(!player.upcomingPicture().frame.isValid());
+}
 
 void TestPlaybackInteraction::pauseAfterPlaybackAnchorsFrameStep()
 {
