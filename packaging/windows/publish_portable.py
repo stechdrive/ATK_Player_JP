@@ -235,10 +235,15 @@ def verify_public(tag, commit, rid, hashes, notes):
 
 def prune(tag, rid, older):
     # Only previously inspected, unchanged JP release IDs qualify. Never delete tags.
+    def assets(item):
+        # Re-uploading a file under the same name gives it a new asset ID.
+        return {a["name"]: (a["id"], a["digest"], a["state"]) for a in item["assets"]}
+
     for old in older:
         same = api(f"/releases/{old['id']}")
         require(same["id"] == old["id"] and same["tag_name"] == old["tag_name"]
                 and same["updated_at"] == old["updated_at"] and not same["draft"] and managed(same)
+                and assets(same) == assets(old)
                 and version_key(same["tag_name"]) < version_key(tag) and same["id"] != rid
                 and api("/releases/latest")["id"] == rid, "Refusing to delete a changed release")
         api(f"/releases/{same['id']}", "--method", "DELETE")

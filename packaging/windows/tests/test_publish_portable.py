@@ -21,8 +21,8 @@ HASHES = {p.ZIP: "c" * 64, p.SUM: "d" * 64}
 def release(tag=TAG, rid=7, draft=False):
     return {"id": rid, "tag_name": tag, "target_commitish": SHA, "updated_at": "before",
             "draft": draft, "prerelease": False, "name": p.title(tag), "body": "notes",
-            "assets": [{"name": name, "state": "uploaded", "digest": "sha256:" + value}
-                       for name, value in HASHES.items()]}
+            "assets": [{"id": aid, "name": name, "state": "uploaded", "digest": "sha256:" + value}
+                       for aid, (name, value) in enumerate(HASHES.items(), rid * 10)]}
 
 
 class ArchiveTests(unittest.TestCase):
@@ -101,6 +101,7 @@ class ArchiveTests(unittest.TestCase):
 class PublishTests(unittest.TestCase):
     def setUp(self):
         self.old = release("0.6.1-jp.6", 6)
+        self.older = [self.old]
         self.current = release()
         stack = ExitStack()
         self.addCleanup(stack.close)
@@ -115,17 +116,20 @@ class PublishTests(unittest.TestCase):
         if not resource:
             return {"full_name": p.REPO, "visibility": "public", "fork": False}
         if resource.startswith("/git/ref/"):
+            self.assertFalse(args, "Tag and branch references must be read-only")
             return {"object": {"type": "commit", "sha": SHA}}
         if resource.startswith("/releases?"):
-            return [[self.current]] if self.deleted else [[self.current, self.old]]
+            return [[self.current], [item for item in self.older if item["id"] not in self.deleted]]
         if resource == "/releases/latest":
             return self.current
-        if resource == "/releases/6":
+        for item in self.older:
+            if resource != f"/releases/{item['id']}":
+                continue
             if args:
                 self.assertEqual(args, ("--method", "DELETE"))
                 self.assertEqual(self.download.call_count, 2)
-                self.deleted.append(6)
-            return self.old
+                self.deleted.append(item["id"])
+            return item
         self.fail(f"Unexpected API call: {resource}")
 
     def test_first_publication_uses_a_draft_then_verifies_downloads(self):
@@ -154,9 +158,15 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(self.download.call_count, 2)
         self.assertFalse(self.deleted)
 
-    def test_prune_after_both_public_downloads_only_and_keep_tags(self):
+    def test_prune_all_older_releases_after_both_public_downloads_and_keep_tags(self):
+        self.older.append(release("0.6.1-jp.5", 5))
         p.publish(TAG, Path(p.ZIP), HASHES, "notes")
-        self.assertEqual(self.deleted, [6])
+        self.assertCountEqual(self.deleted, [6, 5])
+        self.assertEqual(p.releases(), [self.current])
+        # Repeating a completed publish must leave the latest release alone.
+        self.invoke.side_effect = ["", SHA, "feature/test"]
+        p.publish(TAG, Path(p.ZIP), HASHES, "notes")
+        self.assertCountEqual(self.deleted, [6, 5])
 
     def test_download_mismatch_keeps_old_release(self):
         self.download.side_effect = lambda name: "bad"
@@ -181,6 +191,13 @@ class PublishTests(unittest.TestCase):
     def test_concurrent_edit_stops_deletion(self):
         with self.assertRaisesRegex(ValueError, "changed"):
             p.prune(TAG, 7, [dict(self.old, updated_at="earlier")])
+        self.assertFalse(self.deleted)
+
+    def test_replacing_an_asset_under_the_same_name_stops_deletion(self):
+        before = release("0.6.1-jp.6", 6)
+        self.old["assets"][0]["id"] += 100
+        with self.assertRaisesRegex(ValueError, "changed"):
+            p.prune(TAG, 7, [before])
         self.assertFalse(self.deleted)
 
 
