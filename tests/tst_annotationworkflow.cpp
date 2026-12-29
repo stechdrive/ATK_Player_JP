@@ -37,6 +37,7 @@
 #include <QFile>
 #include <QDir>
 #include <QDateTime>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QLineEdit>
@@ -123,6 +124,7 @@ private slots:
     void notesPanelExportsAReviewNotesPdf();
     void notesPdfCommentsAndDrawingTextAreIndependent();
     void notesPdfCounterFollowsViewerOnEachOpen();
+    void playlistPdfAsksWhereToSaveDrawings();
     void notesPdfsForPlaylistExportOnePerClip();
     void playlistPdfCombinesRowsAndStagesClipStarts();
     void notesComposerBelongsToTheFrame();
@@ -1066,6 +1068,95 @@ void TestAnnotationWorkflow::notesPdfCounterFollowsViewerOnEachOpen()
             QCOMPARE(settings.footageOverlay().visible, visible);
         }
         QCOMPARE(atk::ui::ApplicationSettings(ini).footageOverlay().visible, visible);
+    }
+}
+
+void TestAnnotationWorkflow::playlistPdfAsksWhereToSaveDrawings()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto start = dir.filePath(QStringLiteral("初期フォルダー"));
+    const auto out = dir.filePath(QStringLiteral("確認用 PDF"));
+    QVERIFY(QDir().mkpath(start) && QDir().mkpath(out));
+    const bool previous = qApp->testAttribute(Qt::AA_DontUseNativeDialogs);
+    qApp->setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto restore = qScopeGuard([previous] { qApp->setAttribute(Qt::AA_DontUseNativeDialogs, previous); });
+    atk::ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.resize(1200, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    QVERIFY(openAt(window, writeProject(dir), 30));
+    window.project()->setExportFolder(start);
+    auto* viewer = window.viewerA();
+    viewer->setFocus();
+    QTest::keyClick(viewer, Qt::Key_D);
+    QTRY_VERIFY(viewer->annotateMode());
+    drawStroke(viewer, {0.3, 0.4}, {0.6, 0.5});
+    QCOMPARE(viewer->annotationFrame().items.size(), 1);
+    auto* batch = command(window, "file.exportReviewNotesBatch");
+    QVERIFY(batch && batch->isEnabled());
+
+    for (int grouping : {0, 1}) {
+        int prompts = 0;
+        QTimer::singleShot(0, &window, [&] {
+            auto* modal = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(modal);
+            const auto close = qScopeGuard([modal] { if (modal->isVisible()) modal->reject(); });
+            auto* dialog = qobject_cast<atk::ui::BatchNotesPdfDialog*>(modal);
+            QVERIFY(dialog);
+            auto* layout = dialog->findChild<QComboBox*>(QStringLiteral("BatchNotesLayout"));
+            auto* submit = dialog->findChild<QPushButton*>(QStringLiteral("BatchNotesExport"));
+            QVERIFY(layout && submit && submit->isEnabled());
+            layout->setCurrentIndex(grouping);
+            dialog->setOpenFolderWhenDone(false);
+            const auto chosen = dialog->chosenClips();
+            QCOMPARE(chosen.size(), 1);
+
+            QTimer driver;
+            connect(&driver, &QTimer::timeout, dialog, [&] {
+                auto* child = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (!child || child == dialog) return;
+                const auto cancel = qScopeGuard([child] { if (child->isVisible()) child->reject(); });
+                auto* picker = qobject_cast<QFileDialog*>(child);
+                QVERIFY(picker);
+                ++prompts;
+                QCOMPARE(picker->fileMode(), QFileDialog::Directory);
+                QCOMPARE(picker->directory(), QDir(start));
+                if (prompts == 2) {
+                    picker->setDirectory(out);
+                    child->accept();
+                }
+            });
+            driver.start(20);
+            submit->click(); // Cancel the chooser, then retry with the same settings.
+            QCOMPARE(prompts, 1);
+            QVERIFY(dialog->isVisible() && !window.notesPdfBatchInProgress());
+            QCOMPARE(dialog->chosenClips(), chosen);
+            QCOMPARE(layout->currentIndex(), grouping);
+            QVERIFY(!dialog->openFolderWhenDone());
+            QVERIFY(dialog->folder().isEmpty());
+            if (grouping == 1) {
+                // Choosing in advance via Browse must not prompt again on export.
+                auto* browse = dialog->findChild<QPushButton*>(QStringLiteral("BatchNotesBrowse"));
+                QVERIFY(browse && browse->isVisible());
+                browse->click();
+                QCOMPARE(QDir(dialog->folder()), QDir(out));
+            }
+            submit->click();
+        });
+        batch->trigger();
+        QTRY_VERIFY_WITH_TIMEOUT(!window.notesPdfBatchInProgress(), 30000);
+        QCOMPARE(prompts, 2);
+        QCOMPARE(window.project()->exportFolder(), start);
+        QVERIFY(QDir(start).entryList(QDir::Files).isEmpty());
+        QVERIFY(window.lastNotesPdfBatchFailed().isEmpty());
+        QCOMPARE(window.lastNotesPdfBatchSaved().size(), 1);
+        const auto path = window.lastNotesPdfBatchSaved().first();
+        QCOMPARE(QFileInfo(path).absoluteDir(), QDir(out));
+        QCOMPARE(path.endsWith(QStringLiteral("_playlist_review_notes.pdf")), grouping == 1);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll().count("/Subtype /Image"), 1);
     }
 }
 

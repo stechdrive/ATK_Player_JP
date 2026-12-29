@@ -1911,12 +1911,16 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
             <translation>出力</translation>
         </message>
         <message>
+            <source>Choose a folder when exporting</source>
+            <translation>［PDFを書き出す］を押すと保存先を選べます</translation>
+        </message>
+        <message>
             <source>Browse…</source>
             <translation>参照…</translation>
         </message>
         <message>
             <source>Folder</source>
-            <translation>フォルダー</translation>
+            <translation>保存先フォルダー</translation>
         </message>
         <message>
             <source>Open the folder when it is done</source>

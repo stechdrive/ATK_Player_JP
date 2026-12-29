@@ -24,9 +24,9 @@ namespace atk::ui {
 // when comments or resolved notes make it eligible again.
 constexpr int kWasCheckedBeforeFilter = Qt::UserRole + 1;
 
-BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QString& folder,
+BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QString& initialFolder,
                                          int tracingPaperPercent, QWidget* parent)
-    : QDialog(parent), m_clips(std::move(clips))
+    : QDialog(parent), m_clips(std::move(clips)), m_initialFolder(initialFolder)
 {
     setObjectName(QStringLiteral("BatchNotesPdfDialog"));
     setWindowTitle(tr("Export Notes PDFs for Playlist"));
@@ -77,9 +77,11 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     where->setObjectName(QStringLiteral("ExportRow"));
     auto* whereRow = new QHBoxLayout(where);
     whereRow->setContentsMargins(0, 0, 0, 0);
-    m_folder = new QLineEdit(QDir::toNativeSeparators(folder), where);
+    m_folder = new QLineEdit(where);
     m_folder->setObjectName(QStringLiteral("BatchNotesFolder"));
+    m_folder->setPlaceholderText(tr("Choose a folder when exporting"));
     auto* browseButton = new QPushButton(tr("Browse…"), where);
+    browseButton->setObjectName(QStringLiteral("BatchNotesBrowse"));
     whereRow->addWidget(m_folder, 1);
     whereRow->addWidget(browseButton);
     exportui::addRow(output, this, tr("Folder"), where);
@@ -121,7 +123,6 @@ BatchNotesPdfDialog::BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QS
     });
     connect(m_list, &QListWidget::itemChanged, this, [this] { if (!m_refreshing) refresh(); });
     connect(m_content, &NotesPdfContent::filterChanged, this, &BatchNotesPdfDialog::refresh);
-    connect(m_folder, &QLineEdit::textChanged, this, &BatchNotesPdfDialog::refresh);
 
     // Every clip with something to list starts ticked.
     m_refreshing = true;
@@ -203,10 +204,23 @@ void BatchNotesPdfDialog::setVisibleReviewers(const annotation::AuthorFilter& vi
 void BatchNotesPdfDialog::setDefaults(const ApplicationSettings& settings) { m_content->setDefaults(settings); }
 void BatchNotesPdfDialog::setIncludeNoteText(bool include) { m_content->setIncludeNoteText(include); }
 bool BatchNotesPdfDialog::includeNoteText() const { return m_content->includeNoteText(); }
-void BatchNotesPdfDialog::browse()
+
+bool BatchNotesPdfDialog::browse()
 {
-    const QString path = QFileDialog::getExistingDirectory(this, tr("Export Notes PDFs to"), folder());
-    if (!path.isEmpty()) m_folder->setText(QDir::toNativeSeparators(path));
+    const QString current = folder();
+    const QString path = QFileDialog::getExistingDirectory(this, tr("Export Notes PDFs to"),
+                                                          current.isEmpty() ? m_initialFolder : current);
+    if (path.isEmpty()) return false;
+    m_folder->setText(QDir::toNativeSeparators(path));
+    return true;
+}
+
+void BatchNotesPdfDialog::accept()
+{
+    // Use the project folder only as the starting point for the picker.
+    if (chosenClips().isEmpty()) return;
+    if (folder().isEmpty() && !browse()) return;
+    QDialog::accept();
 }
 
 void BatchNotesPdfDialog::refresh()
@@ -265,7 +279,7 @@ void BatchNotesPdfDialog::refresh()
         summary += tr("  Skipping %1 unavailable clips. Their reviews stay in the project.").arg(unavailable);
     if (!changedLeaders().isEmpty()) summary += tr("  * Clip starts will be updated in the project.");
     m_summary->setText(summary);
-    m_export->setEnabled(chosen > 0 && !folder().isEmpty());
+    m_export->setEnabled(chosen > 0);
 }
 
 } // namespace atk::ui

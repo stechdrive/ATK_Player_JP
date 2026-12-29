@@ -37,7 +37,7 @@ class BatchNotesPdfDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QString& folder, int tracingPaperPercent = 0,
+    BatchNotesPdfDialog(QVector<BatchNotesClip> clips, const QString& initialFolder, int tracingPaperPercent = 0,
                         QWidget* parent = nullptr);
 
     /// The chosen clips, in playlist order.
@@ -54,14 +54,16 @@ public:
     void setVisibleReviewers(const annotation::AuthorFilter& visible);
     void setIncludeNoteText(bool include);
     bool includeNoteText() const;
+    void accept() override;
 
 private:
-    void browse();
+    bool browse();
     void refresh();
     void editLeaders();
     int framesFor(const BatchNotesClip& clip) const;
 
     QVector<BatchNotesClip> m_clips;
+    QString m_initialFolder;
     QListWidget* m_list = nullptr;
     QComboBox* m_layout = nullptr;
     QPushButton* m_leader = nullptr;
