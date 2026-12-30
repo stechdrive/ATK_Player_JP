@@ -34,7 +34,7 @@ constexpr auto maxOffset = 480000;
 
 struct Inspection {
     timeline::EditReview index;
-    media::EditAudioInfo audio;
+    media::EditAudioSelection source;
 };
 
 QString fpsLabel(media::FrameRate rate)
@@ -104,8 +104,8 @@ EditReviewDialog::EditReviewDialog(const EditReviewProfile& profile, QWidget* pa
         connect(b, &QPushButton::clicked, this, slot);
         return b;
     };
-    auto* description = label(tr("Select picture EDLs and a guide movie or mix from the same edit. "
-                                 "Shots match by production, episode and cut. Only playback is affected."));
+    auto* description = label(tr("Select the picture EDLs from one edit. ATK looks for a mix WAV first, "
+                                 "then an embedded AAF mix. Check the source and start TC before playback."));
     description->setWordWrap(true);
     layout->addWidget(description);
     auto* files = new QGridLayout;
@@ -116,14 +116,22 @@ EditReviewDialog::EditReviewDialog(const EditReviewProfile& profile, QWidget* pa
     files->addWidget(label(tr("Guide / mix")), 1, 0);
     m_files = label({});
     m_audio = label({});
+    m_audio->setObjectName(QStringLiteral("EditAudioSource"));
     for (auto* l : {m_files, m_audio}) {
         l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         l->setWordWrap(true);
     }
-    files->addWidget(m_files, 0, 1);
+    files->addWidget(m_files, 0, 1, 1, 2);
     files->addWidget(m_audio, 1, 1);
-    files->addWidget(button(tr("Select EDLs…"), &EditReviewDialog::chooseEdls), 0, 2);
-    files->addWidget(button(tr("Select audio…"), &EditReviewDialog::chooseGuide), 1, 2);
+    auto* choose = button(tr("Select EDLs…"), &EditReviewDialog::chooseEdls);
+    choose->setObjectName(QStringLiteral("EditChooseEdls"));
+    files->addWidget(choose, 0, 3);
+    m_find = button(tr("Auto"), [this] { selectEdit(m_edls); });
+    m_find->setObjectName(QStringLiteral("EditFindAudio"));
+    files->addWidget(m_find, 1, 2);
+    auto* audio = button(tr("Select audio…"), &EditReviewDialog::chooseGuide);
+    audio->setObjectName(QStringLiteral("EditChooseAudio"));
+    files->addWidget(audio, 1, 3);
     layout->addLayout(files);
 
     auto* form = new QGridLayout;
@@ -193,13 +201,24 @@ void EditReviewDialog::setFiles(const QStringList& edls, const QString& guide)
 {
     m_edls = edls;
     m_guide = guide;
+    m_auto = !edls.isEmpty() && guide.isEmpty();
+    if (!m_auto) m_supplied.clear();
+    m_find->setEnabled(!edls.isEmpty());
     QStringList filenames;
     for (const auto& file : edls) filenames << QFileInfo(file).fileName();
     m_files->setText(filenames.isEmpty() ? tr("Select V1, V2, … together") : filenames.join(QStringLiteral("  ·  ")));
     m_files->setToolTip(edls.join(QLatin1Char('\n')));
-    m_audio->setText(guide.isEmpty() ? tr("Movie with audio or WAV") : QFileInfo(guide).fileName());
+    m_audio->setText(guide.isEmpty() ? tr("WAV → AAF mix") : QFileInfo(guide).fileName());
     m_audio->setToolTip(guide);
     inspect();
+}
+
+void EditReviewDialog::selectEdit(const QStringList& edls, const QStringList& sources)
+{
+    m_origin->clear();
+    m_offset->setValue(0);
+    m_supplied = sources;
+    setFiles(edls, {});
 }
 
 void EditReviewDialog::setProfile(const EditReviewProfile& p)
@@ -228,14 +247,16 @@ void EditReviewDialog::chooseEdls()
 {
     const auto files = QFileDialog::getOpenFileNames(this, tr("Choose picture EDLs"),
         QFileInfo(m_edls.value(0, m_guide)).absolutePath(), tr("Edit decision lists (*.edl)"));
-    if (!files.isEmpty()) setFiles(files, m_guide);
+    if (files.isEmpty()) return;
+    if (m_edls.isEmpty() && !m_guide.isEmpty()) setFiles(files, m_guide);
+    else selectEdit(files);
 }
 
 void EditReviewDialog::chooseGuide()
 {
     const auto path = QFileDialog::getOpenFileName(this, tr("Choose an audio source"),
         QFileInfo(m_guide.isEmpty() ? m_edls.value(0) : m_guide).absolutePath(),
-        tr("Guide or mix (*.mov *.mp4 *.mxf *.mkv *.wav *.aif *.aiff *.m4a *.flac);;All files (*)"));
+        tr("Guide or mix (*.wav *.wave *.bwf *.aaf *.mov *.mp4 *.mxf *.mkv *.aif *.aiff *.m4a *.flac);;All files (*)"));
     if (path.isEmpty()) return;
     m_origin->clear();
     m_offset->setValue(0);
@@ -248,6 +269,7 @@ void EditReviewDialog::inspect()
     const auto p = profile();
     m_index = {};
     m_info = {};
+    m_notice.clear();
     m_pending = !m_guide.isEmpty() || !m_edls.isEmpty();
     refresh();
     if (!m_pending) return;
@@ -260,18 +282,41 @@ void EditReviewDialog::inspect()
         if (generation != m_generation) return;
         const auto result = watcher->result();
         m_index = result.index;
-        m_info = result.audio;
+        const auto& source = result.source;
+        m_guide = source.path;
+        m_info = source.info;
+        m_notice = source.notice;
+        if (!source.timecodeSource.isEmpty())
+            m_notice = tr("Start TC from %1. Check that both files use the same edit.")
+                .arg(QFileInfo(source.timecodeSource).fileName());
+        QString name = QFileInfo(m_guide).fileName();
+        if (!name.isEmpty()) {
+            const auto suffix = QFileInfo(name).suffix().toLower();
+            if (suffix == QLatin1String("aaf"))
+                name = tr("AAF mix  ·  %1").arg(name);
+            else if (suffix == QLatin1String("wav") || suffix == QLatin1String("wave") || suffix == QLatin1String("bwf"))
+                name = QStringLiteral("WAVE  ·  ") + name;
+            if (m_auto) name = tr("Auto  ·  %1").arg(name);
+        }
+        m_audio->setText(name.isEmpty() ? tr("WAV → AAF mix") : name);
+        m_audio->setToolTip(m_guide);
         m_pending = false;
         if (m_origin->text().trimmed().isEmpty()) m_origin->setText(m_info.timecode);
         refresh();
     });
     QPromise<Inspection> promise;
     watcher->setFuture(promise.future());
-    QThreadPool::globalInstance()->start([p, promise = std::move(promise)]() mutable {
+    QThreadPool::globalInstance()->start([p, automatic = m_auto, supplied = m_supplied,
+                                          promise = std::move(promise)]() mutable {
         promise.start();
         Inspection result;
         if (!p.edls.isEmpty()) result.index = timeline::EditReview::read(p.edls, p.rate);
-        if (!p.guide.isEmpty()) result.audio = media::EditAudioInfo::probe(p.guide);
+        if (automatic) {
+            result.source = media::EditAudioSelection::discover(p.edls, supplied);
+        } else if (!p.guide.isEmpty()) {
+            result.source.path = p.guide;
+            result.source.info = media::EditAudioInfo::probe(p.guide);
+        }
         promise.addResult(result);
         promise.finish();
     });
@@ -293,6 +338,8 @@ void EditReviewDialog::refresh()
     m_embedded->setEnabled(!m_info.timecode.isEmpty());
     m_embedded->setToolTip(m_info.timecode);
     auto summary = ready ? tr("%1 cut occurrences  ·  TC %2  ·  NDF").arg(m_index.count()).arg(p.startTC) : error;
+    if (ready && !m_notice.isEmpty() && (m_info.timecode.isEmpty() || p.startTC == m_info.timecode))
+        summary += QLatin1Char('\n') + m_notice;
     if (ready && m_info.pictureRate.isValid()
         && std::abs(m_info.pictureRate.toDouble() - p.rate.toDouble()) > 0.001)
         summary += QLatin1Char('\n') + tr("Guide is %1 fps. Verify the selected edit rate.").arg(fpsLabel(m_info.pictureRate));

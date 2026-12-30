@@ -200,7 +200,8 @@ public:
 
     // Edit review keeps project markers, drawing addresses and cached frames
     // in source coordinates. Only the transport and MIX use the edit clock.
-    void setEditReview(media::EditAudioRequest request, const timeline::EditPath& path, bool editOnly);
+    void setEditReview(media::EditAudioRequest request, const timeline::EditPath& path, bool editOnly,
+                       qint64 returningPosition = -1);
     void clearEditReview();
     bool hasEditReview() const { return !m_edit.path.spans.isEmpty(); }
     bool editAudioPending() const { return m_edit.loading; }

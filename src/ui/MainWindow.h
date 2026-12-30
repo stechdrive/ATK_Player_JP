@@ -327,6 +327,7 @@ private:
     bool selectComparisonSourceA(const QUuid& id);
     bool selectComparisonSourceB(const QUuid& id);
     void openComparisonSourceB();
+    void matchComparisonEdit();
     void synchronizeComparison(const media::VideoFrame& sourceAFrame);
     int defaultComparisonBIndex(int sourceAIndex) const;
     bool sourceUsableForComparison(int index) const;

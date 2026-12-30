@@ -27,7 +27,9 @@ set(ATK_CORE_SOURCES
     media/WaveformData.cpp
     media/WaveformWorker.cpp
     media/FrameAudioRange.cpp
+    media/AafMix.cpp
     media/EditAudio.cpp
+    media/EditAudioSelection.cpp
     media/ScrubAudioWorker.cpp
     media/CompareAudioWorker.cpp
     audio/ScrubAudioEngine.cpp
@@ -123,6 +125,7 @@ set(ATK_CORE_HEADERS
     media/WaveformData.h
     media/WaveformWorker.h
     media/FrameAudioRange.h
+    media/AafMix.h
     media/EditAudio.h
     media/ScrubAudioWorker.h
     media/CompareAudioWorker.h
@@ -199,6 +202,7 @@ set(ATK_CORE_HEADERS
     playback/CompareVideoLane.h
 
     platform/ClockedAudioStream.h
+    platform/CompoundStorage.h
     platform/PlatformInfo.h
     platform/VideoDevice.h
 )
@@ -207,6 +211,7 @@ set(ATK_CORE_HEADERS
 # adding a file here and nothing else.
 if(WIN32)
     list(APPEND ATK_CORE_SOURCES platform/windows/ClockedAudioStream_Windows.cpp
+                                 platform/windows/CompoundStorage_Windows.cpp
                                  platform/windows/PlatformInfo_Windows.cpp
                                  platform/windows/VideoDevice_Windows.cpp)
 elseif(APPLE)

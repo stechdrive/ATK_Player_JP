@@ -443,11 +443,21 @@ QRectF ViewerWidget::paintContent(QPainter& painter, const QRegion& region,
     }
 
     if (!m_videoOnlyPresentation && !m_cornerLabel.isEmpty()) {
-        painter.setPen(theme::textSecondary());
+        painter.save();
         QFont font = painter.font();
         font.setBold(true);
         painter.setFont(font);
-        painter.drawText(rect().adjusted(10, 8, -10, -8), Qt::AlignTop | Qt::AlignLeft, m_cornerLabel);
+        const auto metrics = painter.fontMetrics();
+        auto text = m_cornerLabel;
+        text.replace(QLatin1Char('\n'), QStringLiteral("   "));
+        text = metrics.elidedText(text, Qt::ElideRight, std::max(0, width() - 32));
+        const QRect badge(8, 7, metrics.horizontalAdvance(text) + 14, metrics.height() + 6);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(12, 15, 19, 185));
+        painter.drawRoundedRect(badge, 4, 4);
+        painter.setPen(Qt::white);
+        painter.drawText(badge, Qt::AlignCenter, text);
+        painter.restore();
     }
     if (!m_videoOnlyPresentation && m_flipHorizontal && m_state == State::Loaded) {
         // A mirrored picture must never be mistaken for the real one.

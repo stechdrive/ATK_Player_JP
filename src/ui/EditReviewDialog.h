@@ -34,6 +34,7 @@ class EditReviewDialog final : public QDialog {
 public:
     explicit EditReviewDialog(const EditReviewProfile& profile, QWidget* parent = nullptr);
     void setProfile(const EditReviewProfile& profile);
+    void selectEdit(const QStringList& edls, const QStringList& sources = {});
     void loadFile(const QString& path);
     EditReviewProfile profile() const;
     const timeline::EditReview& index() const { return m_index; }
@@ -49,6 +50,9 @@ private:
 
     QStringList m_edls;
     QString m_guide;
+    QStringList m_supplied;
+    QString m_notice;
+    bool m_auto = false;
     QLabel* m_files;
     QLabel* m_audio;
     QComboBox* m_rate;
@@ -61,6 +65,7 @@ private:
     QPushButton* m_apply;
     QPushButton* m_save;
     QPushButton* m_embedded;
+    QPushButton* m_find;
     quint64 m_generation = 0;
     bool m_pending = false;
     media::EditAudioInfo m_info;

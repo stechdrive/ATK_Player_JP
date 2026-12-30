@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 #include "core/Logging.h"
+#include "media/AafMix.h"
 #include "media/ImageSource.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 
@@ -67,11 +68,28 @@ bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format,
     m_format = format;
 
     AVFormatContext* raw = nullptr;
-    int result = avformat_open_input(&raw, filePath.toUtf8().constData(), nullptr, nullptr);
+    const AVInputFormat* input = nullptr;
+    if (filePath.endsWith(QStringLiteral(".aaf"), Qt::CaseInsensitive)) {
+        m_aaf = std::make_unique<AafMix>();
+        if (!m_aaf->open(filePath, error)) {
+            close();
+            return false;
+        }
+        input = av_find_input_format("wav");
+        raw = avformat_alloc_context();
+        if (!raw) {
+            close();
+            return false;
+        }
+        raw->pb = m_aaf->io();
+        raw->flags |= AVFMT_FLAG_CUSTOM_IO;
+    }
+    int result = avformat_open_input(&raw, m_aaf ? nullptr : filePath.toUtf8().constData(), input, nullptr);
     if (result < 0) {
         if (error) {
             *error = ffmpeg::errorString("avformat_open_input", result);
         }
+        close();
         return false;
     }
     m_format_ctx.reset(raw);
@@ -159,6 +177,7 @@ bool AudioSourceReader::openStream(QString* error)
 QString AudioSourceReader::startTimecode() const
 {
     if (!m_open) return {};
+    if (m_aaf) return m_aaf->timecode();
     const auto tc = [](const AVDictionary* tags) {
         const auto* tag = av_dict_get(tags, "timecode", nullptr, 0);
         return tag ? QString::fromUtf8(tag->value).trimmed() : QString{};
@@ -176,6 +195,7 @@ QString AudioSourceReader::startTimecode() const
 FrameRate AudioSourceReader::pictureRate() const
 {
     if (!m_open) return {};
+    if (m_aaf) return m_aaf->rate();
     const int video = av_find_best_stream(m_format_ctx.get(), AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     if (video < 0) return {};
     const auto fps = av_guess_frame_rate(m_format_ctx.get(), m_format_ctx->streams[video], nullptr);
@@ -232,6 +252,7 @@ void AudioSourceReader::close()
     m_resampler.reset();
     m_codec.reset();
     m_format_ctx.reset();
+    m_aaf.reset();
 
     m_streamIndex = -1;
     m_durationUs = -1;

@@ -4,10 +4,12 @@
 #include "media/MediaMetadata.h"
 #include "media/ImageSource.h"
 #include <QObject>
+#include <QSet>
 #include <QUuid>
 #include <memory>
 class QThread;
 namespace atk::media { class DecoderWorker; class MediaSource; }
+namespace atk::timeline { struct EditPath; }
 namespace atk::playback {
 
 class CompareVideoLane final : public QObject {
@@ -22,6 +24,7 @@ public:
     void close();
     void setVideoColorMode(media::VideoColorMode mode);
     void synchronizeTo(qint64 targetUs);
+    bool synchronizeToEdit(const timeline::EditPath& path, qint64 position, int offsetFrames);
     void synchronizeToSourceFrame(const media::VideoFrame& sourceAFrame,
                                   const media::MediaMetadata& sourceAMetadata,
                                   qint64 sourceARangeStartFrame,
@@ -67,7 +70,7 @@ private:
     qint64 m_presentedFrameIndex = -1;
     media::VideoFrame m_presentedFrame;
     qint64 m_pendingFrame = -1;
-    bool m_requestInFlight = false;
+    QSet<qint64> m_requested;
     bool m_ready = false;
 };
 } // namespace atk::playback

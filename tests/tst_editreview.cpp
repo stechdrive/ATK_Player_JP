@@ -1,5 +1,9 @@
+#include "AafFixture.h"
+#include "media/AafMix.h"
 #include "media/EditAudio.h"
 #include "media/MediaSource.h"
+#include "playback/CompareSession.h"
+#include "playback/CompareVideoLane.h"
 #include "playback/EditMix.h"
 #include "playback/PlaybackController.h"
 #include "project/Project.h"
@@ -17,6 +21,7 @@
 #include <QDropEvent>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -68,20 +73,69 @@ QAction* action(ui::MainWindow& window, const char* id)
     return window.findChild<QAction*>(QString::fromLatin1(id));
 }
 
+bool dropFiles(ui::MainWindow& window, const QList<QUrl>& urls)
+{
+    QMimeData mime;
+    mime.setUrls(urls);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+    constexpr QPointF pos(20, 20);
+#else
+    constexpr QPoint pos(20, 20);
+#endif
+    QDragEnterEvent enter(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &enter);
+    if (!enter.isAccepted()) return false;
+    QDropEvent drop(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window, &drop);
+    return drop.isAccepted() && drop.dropAction() == Qt::CopyAction;
+}
+
 } // namespace
 
 class TestEditReview final : public QObject {
     Q_OBJECT
 private slots:
+    void embeddedMix();
     void skipIsACandidate();
     void repeatsAndOccurrences();
     void tracksAndTransitions();
     void avidNamesAndMotion();
     void mismatchAndSetup();
+    void automaticAudio();
+    void dropEditBeforeOpeningTake();
+    void companionTakes();
     void sampleGridAndSilence();
     void playAndSwitch();
     void dropSetupAndRepeat();
 };
+
+void TestEditReview::embeddedMix()
+{
+    using namespace aaf_fixture;
+    QString error;
+    media::AafMix mix;
+    QVERIFY2(mix.open(document(), &error), qPrintable(error));
+    QCOMPARE(mix.timecode(), origin);
+    QCOMPARE(mix.rate(), rate);
+    auto* io = mix.io();
+    const qint64 size = 44 + 4 * samples;
+    QCOMPARE(avio_size(io), size);
+    const auto expected = QByteArray("LLRR").repeated(samples);
+    for (int offset : {0, 1, 2, 3, 86401, 21, 65000, 4 * samples - 7}) {
+        QCOMPARE(avio_seek(io, 44 + offset, SEEK_SET), qint64(44 + offset));
+        QByteArray bytes(127, Qt::Uninitialized);
+        const int n = avio_read(io, reinterpret_cast<uint8_t*>(bytes.data()), int(bytes.size()));
+        QVERIFY(n > 0);
+        QCOMPARE(bytes.left(n), expected.mid(offset, 127));
+    }
+    for (const auto fault : {Fault::BrokenReference, Fault::Trim, Fault::MultiClip,
+                             Fault::BadLength, Fault::Truncated}) {
+        media::AafMix invalid;
+        error.clear();
+        QVERIFY(!invalid.open(document(fault), &error));
+        QVERIFY(!error.isEmpty());
+    }
+}
 
 void TestEditReview::skipIsACandidate()
 {
@@ -237,6 +291,106 @@ void TestEditReview::mismatchAndSetup()
     QVERIFY(!index.match(movie, 8, 0).error.isEmpty());
 }
 
+void TestEditReview::automaticAudio()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const auto files = QStringList{track(temp)};
+    using Selection = media::EditAudioSelection;
+    QVERIFY(!Selection::discover(files).info.error.isEmpty());
+    const auto aaf = track(temp, "Not a compound document", QStringLiteral("show.aaf"));
+    const auto invalid = Selection::discover(files);
+    QCOMPARE(invalid.path, aaf);
+    QVERIFY(!invalid.info.error.isEmpty());
+    QVERIFY(QDir(temp.path()).mkdir(QStringLiteral("Audio")));
+    const auto wave = temp.filePath(QStringLiteral("Audio/SHOW_FullMix.WAVE"));
+    QVERIFY(QFile::copy(guide, wave));
+    auto selected = Selection::discover(files, {aaf});
+    QCOMPARE(selected.path, wave);
+    QVERIFY(selected.info.error.isEmpty());
+    QVERIFY(selected.timecodeSource.isEmpty());
+    const auto other = temp.filePath(QStringLiteral("other_fullmix.wav"));
+    QVERIFY(QFile::copy(guide, other));
+    selected = Selection::discover(files);
+    QVERIFY(selected.path.isEmpty());
+    QVERIFY(!selected.info.error.isEmpty());
+    QCOMPARE(Selection::discover(files, {other, aaf}).path, other);
+    ui::EditReviewDialog dialog({files, guide, rate, origin});
+    dialog.selectEdit(files, {aaf, wave});
+    QTRY_COMPARE(dialog.profile().guide, wave);
+    QVERIFY(dialog.profile().startTC.isEmpty());
+    QVERIFY(!dialog.findChild<QPushButton*>(QStringLiteral("EditApply"))->isEnabled());
+    dialog.setProfile({files, other, rate, origin});
+    QTRY_VERIFY(dialog.findChild<QPushButton*>(QStringLiteral("EditApply"))->isEnabled());
+    QCOMPARE(dialog.profile().guide, other);
+}
+
+void TestEditReview::dropEditBeforeOpeningTake()
+{
+    QTemporaryDir dir;
+    const auto edl = track(dir, "TITLE: TEST\nFCM: NON-DROP FRAME\n"
+        "001 012_T1.MOV V C 00:00:00:00 00:00:00:12 01:00:00:06 01:00:00:18\n");
+    const auto aaf = track(dir, "No embedded mix", QStringLiteral("show.aaf"));
+    const auto wave = dir.filePath(QStringLiteral("mix.wav"));
+    const auto movie = dir.filePath(QStringLiteral("012_T2.mp4"));
+    QVERIFY(!edl.isEmpty() && !aaf.isEmpty());
+    QVERIFY(QFile::copy(guide, wave));
+    QVERIFY(QFile::copy(source, movie));
+
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    auto* player = window.playbackController();
+    player->setVolume(0);
+    QVERIFY(dropFiles(window, {QUrl::fromLocalFile(edl), QUrl::fromLocalFile(aaf), QUrl::fromLocalFile(wave)}));
+    auto* dialog = window.findChild<ui::EditReviewDialog*>();
+    QVERIFY(dialog);
+    auto* fps = dialog->findChild<QComboBox*>(QStringLiteral("EditRate"));
+    auto* tc = dialog->findChild<QLineEdit*>(QStringLiteral("EditOrigin"));
+    auto* leader = dialog->findChild<QSpinBox*>(QStringLiteral("EditLeader"));
+    auto* start = dialog->findChild<QPushButton*>(QStringLiteral("EditApply"));
+    QVERIFY(fps && tc && leader && start);
+    fps->setCurrentText(QStringLiteral("24"));
+    leader->setValue(0);
+    QTRY_COMPARE(dialog->profile().guide, wave);
+    QVERIFY(tc->text().isEmpty() && !start->isEnabled());
+    tc->setText(origin);
+    QTRY_VERIFY(start->isEnabled());
+    start->click();
+    QVERIFY(!player->hasMedia());
+
+    window.openMediaFile(movie);
+    QTRY_VERIFY(player->hasEditReview() && !player->editAudioPending());
+    QVERIFY2(!player->editAudio().pcm.isEmpty(), qPrintable(player->editAudio().error));
+    QCOMPARE(player->editAudio().request.firstFrame, 6);
+    QCOMPARE(player->editAudio().request.frames, 12);
+    QCOMPARE(player->editPath().sourceAt(0), 0);
+}
+
+void TestEditReview::companionTakes()
+{
+    QTemporaryDir dir;
+    const auto index = timeline::EditReview::read({track(dir)}, rate);
+    const auto a = clip(QStringLiteral("AN-02_007_T1_F048.mov"));
+    const auto b = clip(QStringLiteral("AN-02_007_T2_F048.mp4"));
+    const auto finished = clip(QStringLiteral("AN-02_007_T3_F024.mp4"), 24);
+    const auto match = index.match(a, 8, 0);
+    QCOMPARE(match.choices.size(), 3);
+    const auto offline = match.choices.last().path;
+    QCOMPARE(offline.sourceAt(8), 20);
+    QCOMPARE(index.companionPath(a, b, match, offline, 8, 0), offline);
+    const auto manual = match.continuous(7, 8);
+    QCOMPARE(index.companionPath(a, b, match, manual, 8, 0), manual);
+    const auto continuous = index.companionPath(a, finished, match, offline, 8, 0);
+    QCOMPARE(continuous.sourceAt(8), 16);
+    QCOMPARE(continuous.length(), offline.length());
+    for (const auto& name : {QStringLiteral("AN-03_007_T1.mov"), QStringLiteral("AN-02_008_T1.mov"),
+                             QStringLiteral("AN-02_007_T1_F012.mov"), QStringLiteral("unrelated.mov")})
+        QVERIFY(index.companionPath(a, clip(name), match, offline, 8, 0).spans.isEmpty());
+    auto vfr = b;
+    vfr.variableTimingHint = true;
+    QVERIFY(index.companionPath(a, vfr, match, offline, 8, 0).spans.isEmpty());
+}
+
 void TestEditReview::sampleGridAndSilence()
 {
     const auto active = [] { return false; };
@@ -385,6 +539,13 @@ void TestEditReview::playAndSwitch()
     QCOMPARE(shown.indexOf(20), shown.indexOf(15) + 1);
     for (auto frame : shown) QVERIFY(frame < 16 || frame >= 20);
     player->setLoopEnabled(true);
+    // Space while the first picture of the next pass is still in flight
+    // must cancel automatic resumption, not start the loop again.
+    player->play();
+    QCOMPARE(player->state(), PlayerState::Seeking);
+    player->togglePlayPause();
+    QTRY_COMPARE(player->state(), PlayerState::Ready);
+    QCOMPARE(player->currentFrame(), 8);
     frames.clear();
     player->play();
     QTRY_VERIFY(frames.size() >= 20);
@@ -426,6 +587,9 @@ void TestEditReview::dropSetupAndRepeat()
         QVERIFY(QFile::copy(source, movie));
         list.addSource(std::make_shared<media::MediaSource>(movie));
     }
+    const auto second = dir.filePath(QStringLiteral("AN-02_007_T4_F048.mp4"));
+    QVERIFY(QFile::copy(source, second));
+    list.addSource(std::make_shared<media::MediaSource>(second));
     list.setActiveIndex(0);
     const auto projectPath = dir.filePath(QStringLiteral("demo.atkproj"));
     QVERIFY(project::ProjectSerializer::save(list, projectPath).ok);
@@ -441,19 +605,7 @@ void TestEditReview::dropSetupAndRepeat()
     QVERIFY(window.openProjectFile(projectPath));
     QTRY_VERIFY(player->hasMedia() && player->currentVideoFrame().isValid());
 
-    QMimeData mime;
-    mime.setUrls({QUrl::fromLocalFile(settings)});
-#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
-    constexpr QPointF pos(20, 20);
-#else
-    constexpr QPoint pos(20, 20);
-#endif
-    QDragEnterEvent enter(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&window, &enter);
-    QVERIFY(enter.isAccepted());
-    QDropEvent drop(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(&window, &drop);
-    QVERIFY(drop.isAccepted());
+    QVERIFY(dropFiles(window, {QUrl::fromLocalFile(settings)}));
     auto* dialog = window.findChild<ui::EditReviewDialog*>();
     QVERIFY(dialog);
     auto* start = dialog->findChild<QPushButton*>(QStringLiteral("EditApply"));
@@ -505,12 +657,58 @@ void TestEditReview::dropSetupAndRepeat()
     player->pause();
     auto* comparison = action(window, "view.toggleComparison");
     QVERIFY(comparison && comparison->isEnabled());
+    const auto pcm = player->editAudio().pcm;
+    QVERIFY(!pcm.isEmpty());
+    const auto originalPosition = player->editPosition();
     comparison->trigger();
     QVERIFY(window.isComparisonActive());
-    QVERIFY(!player->hasEditReview());
-    QVERIFY(!action(window, "edit.configureEditReview")->isEnabled());
+    QVERIFY(player->hasEditReview());
+    QVERIFY(action(window, "edit.configureEditReview")->isEnabled());
+    QCOMPARE(player->editPosition(), originalPosition);
+    QCOMPARE(window.compareSession()->audioMode(), playback::CompareAudioMode::EditMix);
+    QCOMPARE(window.compareSession()->sourceBId(), window.project()->entries().at(3).id);
+    QTRY_VERIFY(window.compareVideoLane()->isReady());
+    auto* review = window.findChild<ui::EditReviewBar*>();
+    QVERIFY(review && review->isVisible());
+    QTRY_COMPARE(review->companionPath(), player->editPath());
+    review->cycle(-1);
+    QTRY_COMPARE(player->editPath().spans.size(), 2);
+    player->seekFrame(15);
+    QTRY_COMPARE(player->currentFrame(), 15);
+    QTRY_COMPARE(window.compareVideoLane()->presentedFrameIndex(), 15);
+    QSignalSpy presentedB(window.compareVideoLane(), &playback::CompareVideoLane::frameChanged);
+    player->stepForward();
+    QTRY_COMPARE(player->currentFrame(), 20);
+    QTRY_COMPARE(window.compareVideoLane()->presentedFrameIndex(), 20);
+    // Speculative pictures must not appear ahead of the selected frame.
+    for (const auto& event : presentedB)
+        QCOMPARE(qvariant_cast<media::VideoFrame>(event.first()).frameIndex, 20);
+    QCOMPARE(player->editPosition(), 8);
+    QCOMPARE(player->editAudio().pcm, pcm);
+    auto* nudge = window.findChild<QSpinBox*>(QStringLiteral("CompareBOffsetFrames"));
+    QVERIFY(nudge);
+    nudge->setValue(1);
+    QTRY_COMPARE(window.compareVideoLane()->presentedFrameIndex(), 21);
+    QCOMPARE(player->editPosition(), 8);
+    QCOMPARE(player->editAudio().pcm, pcm);
+    nudge->setValue(0);
+    auto* audio = window.findChild<QComboBox*>(QStringLiteral("CompareAudioMode"));
+    QVERIFY(audio);
+    audio->setCurrentIndex(audio->findData(int(playback::CompareAudioMode::SourceB)));
+    QTRY_VERIFY(player->hasComparisonAudioOverride() && !player->hasEditReview());
+    audio->setCurrentIndex(audio->findData(int(playback::CompareAudioMode::EditMix)));
+    QTRY_VERIFY(!player->hasComparisonAudioOverride() && player->hasEditReview() && !player->editAudioPending());
+    QCOMPARE(player->editAudio().pcm, pcm);
+    QCOMPARE(player->editPath().spans.size(), 2);
+    QTRY_COMPARE(player->editPosition(), 8);
+    player->play();
+    QTRY_VERIFY(player->isPlaying() && player->editPosition() > 0);
+    player->pause();
+    const auto prior = player->editPosition();
     comparison->trigger();
     QTRY_VERIFY(!window.isComparisonActive() && player->hasEditReview() && !player->editAudioPending());
+    QCOMPARE(player->editPosition(), prior);
+    QCOMPARE(player->editAudio().pcm, pcm);
     player->play();
     QTRY_VERIFY(window.project()->activeIndex() == 2 && occurrence->isVisible());
     player->pause();

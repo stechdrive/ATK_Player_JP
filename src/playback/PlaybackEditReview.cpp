@@ -45,7 +45,7 @@ QByteArray editMixBlock(const media::EditAudio& audio, const timeline::EditPath&
 }
 
 void PlaybackController::setEditReview(media::EditAudioRequest request,
-                                       const timeline::EditPath& path, bool only)
+                                       const timeline::EditPath& path, bool only, qint64 returningPosition)
 {
     if (!m_hasMedia || m_state == PlayerState::Loading || m_compareAudioOverride
         || m_metadata.variableTimingHint || !m_metadata.hasExactFrameCount()
@@ -80,8 +80,12 @@ void PlaybackController::setEditReview(media::EditAudioRequest request,
     const bool sameInterval = previous == request && m_edit.audio.error.isEmpty();
     const bool keepPosition = hasEditReview() && previous.rate == request.rate
         && previous.firstFrame == request.firstFrame && prior >= 0 && prior < request.frames;
-    const auto offset = keepPosition ? prior : 0;
-    const auto target = only || keepPosition
+    // After monitoring A, B or an external file, rejoin the mix at the
+    // displayed picture. The previous record position disambiguates repeats.
+    const auto rejoin = !hasEditReview() && returningPosition >= 0
+        ? path.offsetOf(currentFrame(), returningPosition) : -1;
+    const auto offset = keepPosition ? prior : std::max<qint64>(0, rejoin);
+    const auto target = only || keepPosition || rejoin >= 0
         ? path.sourceAt(offset) : m_timeline->effectiveStartFrame();
     m_edit.path = path;
     m_edit.only = only;

@@ -77,13 +77,13 @@ CompareBar::CompareBar(CommandRegistry* commands, QWidget* parent) : QWidget(par
     aLabel->setFixedWidth(12); bLabel->setFixedWidth(12);
     layout->addWidget(aLabel);
     m_sourceA = new QComboBox(this); m_sourceA->setObjectName(QStringLiteral("CompareSourceA"));
-    m_sourceA->setMinimumWidth(76); m_sourceA->setMaximumWidth(110);
+    m_sourceA->setMinimumWidth(76); m_sourceA->setMaximumWidth(260);
     m_sourceA->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_sourceA->setToolTip(tr("Source A")); m_sourceA->setAccessibleName(tr("Source A"));
     layout->addWidget(m_sourceA, 1);
     layout->addWidget(bLabel);
     m_sourceB = new QComboBox(this); m_sourceB->setObjectName(QStringLiteral("CompareSourceB"));
-    m_sourceB->setMinimumWidth(76); m_sourceB->setMaximumWidth(110);
+    m_sourceB->setMinimumWidth(76); m_sourceB->setMaximumWidth(260);
     m_sourceB->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     m_sourceB->setToolTip(tr("Source B")); m_sourceB->setAccessibleName(tr("Source B"));
     layout->addWidget(m_sourceB, 1);
@@ -94,6 +94,7 @@ CompareBar::CompareBar(CommandRegistry* commands, QWidget* parent) : QWidget(par
     m_audioMode->addItem(tr("A"), static_cast<int>(playback::CompareAudioMode::SourceA));
     m_audioMode->addItem(tr("B"), static_cast<int>(playback::CompareAudioMode::SourceB));
     m_audioMode->addItem(tr("External"), static_cast<int>(playback::CompareAudioMode::External));
+    m_audioMode->addItem(tr("Edit audio"), static_cast<int>(playback::CompareAudioMode::EditMix));
     m_audioMode->setToolTip(tr("Comparison Audio Source"));
     m_audioMode->setAccessibleName(tr("Comparison Audio Source"));
     layout->addWidget(m_audioMode);

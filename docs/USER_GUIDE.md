@@ -259,18 +259,34 @@ and A/B comparison work as described in the README.
 
 ### Checking individual takes against the edit
 
-Open **Edit > Set Up Edit Audio Review**. Select the picture EDL tracks
-together, then a guide movie with sound or a mixed audio file from the same
-edit. Extract any mix inside an AAF first. Set the edit rate, the non-drop
-record timecode of the first picture or audio sample, and the number of
-leader and tail frames. A positive sync adjustment selects later audio,
-in samples at 48 kHz. Save the setup as an `.atkmix` file and drop it on
+1. Drop the picture EDLs (V1, V2, …) together with the mix WAV or an AAF
+   containing the mix from the same edit. Add the shot movies separately.
+2. Check the audio filename, edit frame rate and **Audio start TC**. This
+   is the non-drop record timecode at the very start of the audio, including
+   any countdown. A WAV takes priority over an embedded AAF mix.
+3. Enter the number of leader and tail frames in the shot movies. Use zero
+   for a movie with no leader or tail. Select **Play the edited range only**
+   and click **Start review**.
+4. Add the shots to the playlist. Select a take, press `Enter` to open it,
+   check the cut and green range, and press `Space` to play or pause.
+
+Dropping EDLs alone is for importing markers. To search for nearby audio,
+open **Edit > Set Up Edit Audio Review** and select the EDLs. **Auto**
+checks the EDL folder, nearby audio bins and the corresponding dated media
+folder for a mix WAV first, then a continuous embedded PCM mix in the AAF.
+For multiple mixes, a linked AAF or a session with separate stems, use
+**Select audio** to choose the correct mix or a guide movie with sound.
+On Windows the AAF reader supports one embedded PCM WAVE or a stereo pair
+of mono WAVEs from one master, starting at zero with no intervening edits.
+
+A positive sync adjustment selects later audio, in samples at 48 kHz.
+Save the setup as an `.atkmix` file and drop it on
 the player to review its settings again. It includes absolute paths to the
 EDLs and guide. Per-take choices last only until you change clips.
 
-**Start review** matches constant-rate movies by production, episode and
-cut. For example, `AN-02_007_S1_F048.mov` and `AN-02_007_T3_F024.mp4`
-share a cut. The F suffix counts all frames in each file. If the shot occurs
+Use constant-rate movies at the edit rate. The production, episode and
+cut must match the EDL clip name. For example, `012_T1.mov` and `012_T2.mp4`
+share a cut. An optional F suffix counts all frames in each file. If the shot occurs
 more than once in the edit, choose a record timecode.
 
 Press `Alt+,` or `Alt+.` to compare picture matches. A composite may already
@@ -284,9 +300,20 @@ It does not render effects.
 the movie, leaving unused frames silent and mapping repeats to their first
 use. The strip and waveform show the source ranges. REC shows the current
 record timecode. Use normal speed to hear the mix, or enable **Step audio**
-to check individual pictures. A/B comparison temporarily uses its own audio.
-The review affects playback only. Project markers, annotations and exports
-keep their original timing and audio.
+to check individual pictures.
+
+Add both takes to the playlist, open the earlier take, then choose
+**View > A/B Comparison**. With review
+enabled, ATK prefers another take of the same shot for B. **Edit audio**
+plays one mix for both pictures. Check the A/B sync indicator and B's
+range. Both follow the same REC timecode even when their source ranges
+differ. If B cannot be matched, only A follows the edit. Change B or
+check the picture match before judging sync. The comparison audio menu
+also lets you listen to A, B or an external file.
+
+Review only affects playback. Markers, annotations and export ranges keep
+their original timing. To export a comparison, select A, B or external
+audio. With **Edit audio** selected the export uses A's original audio.
 
 ## 5. Notes, drawings and status
 

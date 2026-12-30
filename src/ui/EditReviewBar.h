@@ -20,15 +20,19 @@ public:
 
     void configure();
     void loadSetup(const QString& path);
+    void selectEdit(const QStringList& edls, const QStringList& sources);
     void setReviewEnabled(bool enabled);
     void setSuspended(bool suspended);
+    void setCompanion(const media::MediaMetadata* movie);
+    const timeline::EditPath& companionPath() const { return m_companion; }
     void matchSource(int occurrence = -1);
     void cycle(int direction);
-    bool enabled() const { return m_enabled; }
+    bool enabled() const { return m_enabled && !m_suspended; }
     bool canCycle() const;
     int board() const { return m_profile.board; }
 
 signals:
+    void reviewStarting();
     void controlsChanged();
 
 private:
@@ -43,6 +47,10 @@ private:
     EditReviewProfile m_profile;
     timeline::EditReview m_index;
     timeline::EditMatch m_match;
+    timeline::EditPath m_companion;
+    QString m_comparisonNote;
+    QString m_matchedSource;
+    qint64 m_returnPosition = -1;
     bool m_enabled = false;
     bool m_suspended = false;
     QPointer<EditReviewDialog> m_dialog;

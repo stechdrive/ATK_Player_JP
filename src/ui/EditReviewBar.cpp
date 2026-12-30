@@ -137,14 +137,18 @@ void EditReviewBar::fitDetails()
 
 void EditReviewBar::loadSetup(const QString& path)
 {
-    if (m_suspended) return;
     configure();
     if (m_dialog) m_dialog->loadFile(path);
 }
 
+void EditReviewBar::selectEdit(const QStringList& edls, const QStringList& sources)
+{
+    configure();
+    if (m_dialog) m_dialog->selectEdit(edls, sources);
+}
+
 void EditReviewBar::configure()
 {
-    if (m_suspended) return;
     if (m_dialog) {
         m_dialog->raise();
         m_dialog->activateWindow();
@@ -165,6 +169,8 @@ void EditReviewBar::configure()
     connect(dialog, &QDialog::accepted, this, [this, dialog] {
         m_index = dialog->index();
         m_profile = dialog->profile();
+        m_matchedSource.clear();
+        m_returnPosition = -1;
         m_settings->setLastEditReview(m_profile.serialize());
         setReviewEnabled(true);
     });
@@ -179,18 +185,38 @@ void EditReviewBar::setReviewEnabled(bool enabled)
         emit controlsChanged();
         return;
     }
+    if (enabled) emit reviewStarting();
+    m_suspended = false;
     m_enabled = enabled;
-    setVisible(m_enabled && !m_suspended);
-    matchSource();
+    setVisible(m_enabled);
+    if (enabled && !m_matchedSource.isEmpty() && m_matchedSource == m_player->metadata().filePath)
+        applyChoice();
+    else matchSource();
 }
 
 void EditReviewBar::setSuspended(bool suspended)
 {
     if (m_suspended == suspended) return;
+    if (suspended) m_returnPosition = m_player->editPosition();
     m_suspended = suspended;
     setVisible(m_enabled && !m_suspended);
-    if (m_enabled) matchSource();
+    if (m_enabled && !suspended) setReviewEnabled(true);
+    else if (m_enabled) matchSource();
     else emit controlsChanged();
+}
+
+void EditReviewBar::setCompanion(const media::MediaMetadata* movie)
+{
+    m_companion = {};
+    m_comparisonNote.clear();
+    if (movie && enabled() && m_player->hasEditReview()) {
+        m_companion = m_index.companionPath(m_player->metadata(), *movie, m_match, m_player->editPath(),
+                                            m_profile.board, m_profile.tail);
+        m_comparisonNote = m_companion.spans.isEmpty()
+            ? tr("A audio only · B is not matched to the edit")
+            : tr("A/B sync  ·  B %1").arg(m_companion.label(m_profile.board));
+    }
+    refreshStatus();
 }
 
 bool EditReviewBar::canCycle() const
@@ -209,6 +235,11 @@ void EditReviewBar::cycle(int direction)
 
 void EditReviewBar::matchSource(int occurrence)
 {
+    if (!m_player->hasMedia() || m_player->state() == playback::PlayerState::Loading
+        || m_player->state() == playback::PlayerState::Error) {
+        m_matchedSource.clear();
+        m_returnPosition = -1;
+    }
     if (!m_enabled || m_suspended) {
         m_player->clearEditReview();
         emit controlsChanged();
@@ -222,6 +253,7 @@ void EditReviewBar::matchSource(int occurrence)
     if (m_player->hasMedia() && m_player->state() != playback::PlayerState::Loading
         && m_player->state() != playback::PlayerState::Error) {
         m_match = m_index.match(m_player->metadata(), m_profile.board, m_profile.tail, occurrence);
+        m_matchedSource = m_player->metadata().filePath;
     }
     m_cut->setText(m_match.cut.isEmpty() ? tr("Edit audio") : m_match.cut);
     m_occurrence->setVisible(m_match.occurrences.size() > 1);
@@ -269,7 +301,8 @@ void EditReviewBar::applyChoice()
                                  : m_match.choices.at(index).path;
         const auto origin = timeline::timecode::toFrame(m_profile.startTC, m_profile.rate);
         m_player->setEditReview({m_profile.guide, m_profile.rate, shot->in - origin,
-                                 path.length(), m_profile.offset48k, {}}, path, m_profile.editOnly);
+                                 path.length(), m_profile.offset48k, {}}, path, m_profile.editOnly,
+                                std::exchange(m_returnPosition, -1));
         m_choice->setToolTip(m_choice->currentText());
     }
     refreshStatus();
@@ -303,6 +336,10 @@ void EditReviewBar::refreshStatus()
         color = m_match.needsReview || !m_player->hasAudioOutput() ? theme::playhead() : theme::accent();
         const auto trim = m_player->editPath().sourceAt(0) - m_profile.board;
         QStringList parts = m_match.notes;
+        if (!m_comparisonNote.isEmpty()) {
+            parts.prepend(m_comparisonNote);
+            if (m_companion.spans.isEmpty()) color = theme::playhead();
+        }
         if (shot->underlyingOut > shot->out && shot->underlyingOut - shot->in == m_match.body)
             parts << tr("Upper %1 / lower %2 frames").arg(shot->out - shot->in).arg(m_match.body);
         parts << tr("%1 of %2 frames").arg(m_player->editPath().length()).arg(m_match.body);

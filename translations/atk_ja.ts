@@ -2418,6 +2418,10 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
     <context>
         <name>atk::ui::CompareBar</name>
         <message>
+            <source>Edit audio</source>
+            <translation>編集音声</translation>
+        </message>
+        <message>
             <source>SOURCES</source>
             <translation>素材</translation>
         </message>
@@ -6750,6 +6754,22 @@ Latest release: %2</source>
     <context>
         <name>EditAudio</name>
         <message>
+            <source>Cannot identify one continuous embedded PCM mix in this AAF. Select a mix WAV or a guide movie.</source>
+            <translation>このAAFから一本の連続した内蔵PCM音声を特定できません。MIXのWAVEか音声入りのガイド動画を選んでください。</translation>
+        </message>
+        <message>
+            <source>Several sources found. Select the mix for this edit.</source>
+            <translation>音源の候補が複数あります。［音源を選択］で同じ編集版のMIXを指定してください。</translation>
+        </message>
+        <message>
+            <source>WAV unavailable. Using the embedded AAF mix.</source>
+            <translation>WAVEを読み込めないため、AAF内蔵のMIXを使います。</translation>
+        </message>
+        <message>
+            <source>No mix found. Select a WAV, an embedded AAF or a guide movie.</source>
+            <translation>音源が見つかりません。WAVE、音声内蔵AAF、ガイド動画のいずれかを選んでください。</translation>
+        </message>
+        <message>
             <source>Cannot read guide audio.</source>
             <translation>ガイド音声を読み込めません。</translation>
         </message>
@@ -6764,6 +6784,14 @@ Latest release: %2</source>
     </context>
     <context>
         <name>atk::ui::EditReviewBar</name>
+        <message>
+            <source>A audio only · B is not matched to the edit</source>
+            <translation>Aの編集音声のみ・Bは編集に未同期</translation>
+        </message>
+        <message>
+            <source>A/B sync  ·  B %1</source>
+            <translation>A/B同期  ·  B %1</translation>
+        </message>
         <message>
             <source>Frame in edit / duration and current record timecode</source>
             <translation>編集尺内のコマ番号／使用尺と、現在の編集TC</translation>
@@ -6876,12 +6904,28 @@ Latest release: %2</source>
     <context>
         <name>atk::ui::EditReviewDialog</name>
         <message>
+            <source>Auto</source>
+            <translation>自動検索</translation>
+        </message>
+        <message>
+            <source>AAF mix  ·  %1</source>
+            <translation>AAF内蔵MIX  ·  %1</translation>
+        </message>
+        <message>
+            <source>Auto  ·  %1</source>
+            <translation>自動  ·  %1</translation>
+        </message>
+        <message>
+            <source>Start TC from %1. Check that both files use the same edit.</source>
+            <translation>開始TCは %1 から取得しました。同じ編集版か確認してください。</translation>
+        </message>
+        <message>
             <source>Edit Audio Review</source>
             <translation>編集音声チェック</translation>
         </message>
         <message>
-            <source>Select picture EDLs and a guide movie or mix from the same edit. Shots match by production, episode and cut. Only playback is affected.</source>
-            <translation>同じ編集版の映像EDLと、ガイド動画またはミックス音源を選んでください。&#10;作品名、話数、カット番号で照合し、再生時だけ反映します。</translation>
+            <source>Select the picture EDLs from one edit. ATK looks for a mix WAV first, then an embedded AAF mix. Check the source and start TC before playback.</source>
+            <translation>同じ編集版の映像EDLをまとめて選びます。WAVEを優先し、なければAAF内蔵のMIXを探します。&#10;音源と開始TCを確認してから、チェックを始めてください。</translation>
         </message>
         <message>
             <source>Picture EDLs</source>
@@ -6948,8 +6992,8 @@ Latest release: %2</source>
             <translation>V1、V2 などをまとめて選択</translation>
         </message>
         <message>
-            <source>Movie with audio or WAV</source>
-            <translation>音声入り動画またはWAV</translation>
+            <source>WAV → AAF mix</source>
+            <translation>WAVE → AAF内蔵MIX</translation>
         </message>
         <message>
             <source>Choose picture EDLs</source>
@@ -6964,8 +7008,8 @@ Latest release: %2</source>
             <translation>音源を選択</translation>
         </message>
         <message>
-            <source>Guide or mix (*.mov *.mp4 *.mxf *.mkv *.wav *.aif *.aiff *.m4a *.flac);;All files (*)</source>
-            <translation>ガイド動画・音源 (*.mov *.mp4 *.mxf *.mkv *.wav *.aif *.aiff *.m4a *.flac);;すべてのファイル (*)</translation>
+            <source>Guide or mix (*.wav *.wave *.bwf *.aaf *.mov *.mp4 *.mxf *.mkv *.aif *.aiff *.m4a *.flac);;All files (*)</source>
+            <translation>音源・ガイド動画 (*.wav *.wave *.bwf *.aaf *.mov *.mp4 *.mxf *.mkv *.aif *.aiff *.m4a *.flac);;すべてのファイル (*)</translation>
         </message>
         <message>
             <source>Checking edit and audio…</source>

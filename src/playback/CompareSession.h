@@ -10,7 +10,7 @@ namespace atk::playback {
 
 enum class CompareLayout { SideBySide, Stacked, Wipe, Blend, Difference };
 enum class ComparePane { A, B };
-enum class CompareAudioMode { SourceA, SourceB, External };
+enum class CompareAudioMode { SourceA, SourceB, External, EditMix };
 
 class CompareSession : public QObject {
     Q_OBJECT

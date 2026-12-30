@@ -218,17 +218,25 @@ QString droppedMixSetup(const QMimeData* mime)
         ? path : QString{};
 }
 
-QStringList droppedEdls(const QMimeData* mime)
+struct DroppedEdit {
+    QStringList edls;
+    QStringList sources;
+};
+
+DroppedEdit droppedEdit(const QMimeData* mime)
 {
-    QStringList files;
+    DroppedEdit files;
     if (!mime) return files;
     for (const auto& url : mime->urls()) {
         const QFileInfo file(url.toLocalFile());
-        if (!url.isLocalFile() || file.suffix().compare(QStringLiteral("edl"), Qt::CaseInsensitive) != 0
+        const auto ext = file.suffix().toLower();
+        if (!url.isLocalFile() || (ext != QLatin1String("edl") && ext != QLatin1String("aaf")
+            && ext != QLatin1String("wav") && ext != QLatin1String("wave") && ext != QLatin1String("bwf"))
             || !file.isFile()) return {};
-        files << file.absoluteFilePath();
+        if (ext == QLatin1String("edl")) files.edls << file.absoluteFilePath();
+        else files.sources << file.absoluteFilePath();
     }
-    return files;
+    return files.edls.isEmpty() ? DroppedEdit{} : files;
 }
 
 /// Check only the top-level URLs on drag enter. Never scan during a drag.
@@ -1170,7 +1178,21 @@ void MainWindow::connectSignals()
 
     connect(m_playback.get(), &playback::PlaybackController::mediaOpened,
             this, &MainWindow::onMediaOpened);
+    connect(m_editReview, &EditReviewBar::reviewStarting, this, [this] {
+        if (!isComparisonActive()) return;
+        m_compare->setAudioMode(playback::CompareAudioMode::EditMix);
+        if (m_playback->hasComparisonAudioOverride()) {
+            m_playback->clearComparisonAudioSource();
+            m_playback->clearComparisonWaveformSource(m_compare->generation());
+        }
+    });
     connect(m_editReview, &EditReviewBar::controlsChanged, this, [this] {
+        if (isComparisonActive()) {
+            if (!m_editReview->enabled() && m_compare->audioMode() == playback::CompareAudioMode::EditMix)
+                m_compare->setAudioMode(playback::CompareAudioMode::SourceA);
+            matchComparisonEdit();
+            refreshComparisonUi();
+        }
         auto* toggle = m_commands->action(CommandId::ToggleEditReview);
         const QSignalBlocker blocker(toggle);
         toggle->setChecked(m_editReview->enabled());
@@ -2078,7 +2100,7 @@ void MainWindow::setCinemaMode(bool on)
         m_sourcesDock->show();
     }
     m_reviewRangeBar->setVisible(!on);
-    m_editReview->setVisible(m_editReview->enabled() && !on && !isComparisonActive());
+    m_editReview->setVisible(m_editReview->enabled() && !on);
     m_timelineWidget->setCompact(on);
 }
 
@@ -2191,7 +2213,7 @@ void MainWindow::updateTransportEnabled()
     m_commands->action(CommandId::ImportEdl)->setEnabled(enabled && m_playback->hasMedia()
         && m_playback->metadata().hasVideo && !m_playback->metadata().isStillImage);
     for (auto id : {CommandId::ConfigureEditReview, CommandId::ToggleEditReview})
-        m_commands->action(id)->setEnabled(!isComparisonActive());
+        m_commands->action(id)->setEnabled(true);
     for (auto id : {CommandId::PreviousEditChoice, CommandId::NextEditChoice})
         m_commands->action(id)->setEnabled(m_editReview->canCycle());
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset})
@@ -2382,9 +2404,9 @@ void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
     }
     m_statusInfo->setMediaInfo(metadata.fileName, metadata.hasExactFrameCount());
 
-    if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::SourceA)
+    if (m_editReview->enabled()) m_editReview->matchSource();
+    else if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::SourceA)
         applyComparisonAudioMode(m_compare->audioMode());
-    if (m_editReview->enabled() && !isComparisonActive()) m_editReview->matchSource();
 
     updateTransportEnabled();
     updateWindowTitle();
@@ -3561,7 +3583,10 @@ exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath) const
         spec.sourceBOffsetUs = m_compare->sourceBOffsetUs();
         spec.wipePosition = m_compare->wipePosition();
         spec.blendAmount = m_compare->blendAmount();
-        spec.audioMode = m_compare->audioMode();
+        // Edit audio and the inferred trims are review-only, just as in
+        // single-source playback. Never export a guide or stale external file.
+        spec.audioMode = m_compare->audioMode() == playback::CompareAudioMode::EditMix
+            ? playback::CompareAudioMode::SourceA : m_compare->audioMode();
         spec.externalAudioPath = m_compare->externalAudioPath();
         spec.externalAudioOffsetUs = m_compare->externalAudioOffsetUs();
     }
@@ -4271,8 +4296,9 @@ void MainWindow::chooseReferenceImage()
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    if ((event->possibleActions() & Qt::CopyAction) && !isComparisonActive()
-        && !droppedMixSetup(event->mimeData()).isEmpty()) {
+    const auto edit = droppedEdit(event->mimeData());
+    if ((event->possibleActions() & Qt::CopyAction)
+        && (!droppedMixSetup(event->mimeData()).isEmpty() || !edit.sources.isEmpty())) {
         event->setDropAction(Qt::CopyAction);
         event->accept();
         return;
@@ -4283,7 +4309,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event)
         && (event->possibleActions() & Qt::CopyAction)) {
         event->setDropAction(Qt::CopyAction);
         event->accept();
-    } else if (!hasFolder && (!paths.isEmpty() || (!droppedEdls(event->mimeData()).isEmpty()
+    } else if (!hasFolder && (!paths.isEmpty() || (!edit.edls.isEmpty()
                && m_commands->action(CommandId::ImportEdl)->isEnabled()))) {
         event->acceptProposedAction();
     } else event->ignore();
@@ -4310,16 +4336,22 @@ void MainWindow::dropEvent(QDropEvent* event)
 void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
 {
     const auto mix = droppedMixSetup(event->mimeData());
-    if (!mix.isEmpty() && !isComparisonActive() && (event->possibleActions() & Qt::CopyAction)) {
+    if (!mix.isEmpty() && (event->possibleActions() & Qt::CopyAction)) {
         event->setDropAction(Qt::CopyAction);
         event->accept();
         m_editReview->loadSetup(mix);
         return;
     }
-    const auto edls = droppedEdls(event->mimeData());
-    if (!edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
+    const auto edit = droppedEdit(event->mimeData());
+    if (!edit.sources.isEmpty() && (event->possibleActions() & Qt::CopyAction)) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+        m_editReview->selectEdit(edit.edls, edit.sources);
+        return;
+    }
+    if (!edit.edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
         event->acceptProposedAction();
-        importEdl(edls);
+        importEdl(edit.edls);
         return;
     }
     bool hasFolder = false;
@@ -4570,7 +4602,19 @@ void MainWindow::enterComparison()
     if (m_viewer->annotateMode()) setAnnotateMode(false);
     if (isVideoFullScreen()) exitVideoFullScreen();
     const int a = m_project->activeIndex();
-    const int b = defaultComparisonBIndex(a);
+    int b = defaultComparisonBIndex(a);
+    if (m_editReview->enabled() && sourceUsableForComparison(a) && b >= 0) {
+        const auto& entries = m_project->entries();
+        const auto& current = entries.at(a).source->filePath();
+        for (int i = 1; i < entries.size(); ++i) {
+            const int candidate = int((a + i) % entries.size());
+            if (sourceUsableForComparison(candidate)
+                && timeline::EditReview::sameShot(current, entries.at(candidate).source->filePath())) {
+                b = candidate;
+                break;
+            }
+        }
+    }
     if (!sourceUsableForComparison(a) || b < 0
         || !m_compare->setSources(m_project->entries().at(a).id, m_project->entries().at(b).id)) {
         if (toggle) { QSignalBlocker blocker(toggle); toggle->setChecked(false); }
@@ -4578,10 +4622,10 @@ void MainWindow::enterComparison()
         return;
     }
 
-    m_editReview->setSuspended(true);
     m_compare->setActive(true);
     m_compareComposite->setFrameA(m_playback->currentVideoFrame());
-    m_compare->setAudioMode(playback::CompareAudioMode::SourceA);
+    m_compare->setAudioMode(m_editReview->enabled() ? playback::CompareAudioMode::EditMix
+                                                    : playback::CompareAudioMode::SourceA);
     m_compare->setActivePane(playback::ComparePane::A);
     m_centralLayout->removeWidget(m_viewer);
     m_compareSplitter->insertWidget(0, m_viewer);
@@ -4597,14 +4641,18 @@ void MainWindow::enterComparison()
             [this](bool loading) { if (loading) m_viewerB->setLoading(); });
     connect(m_compareLane.get(), &playback::CompareVideoLane::readyChanged, this,
             [this](bool ready) {
-                if (!ready || !m_compareLane) return;
+                if (!m_compareLane) return;
+                if (!ready) {
+                    m_editReview->setCompanion(nullptr);
+                    return;
+                }
                 const auto& metadata = m_compareLane->metadata();
-                refreshFootageCounter();
                 m_viewerB->setSourceAspectRatio(metadata.resolution.height() > 0
                     ? static_cast<double>(metadata.resolution.width()) * metadata.pixelAspectRatio
                         / metadata.resolution.height() : 0.0);
                 m_viewerB->resetNavigationToFit();
-                synchronizeComparison(m_playback->currentVideoFrame());
+                matchComparisonEdit();
+                refreshFootageCounter();
             });
     connect(m_compareLane.get(), &playback::CompareVideoLane::errorOccurred, this,
             [this](const QString& message) { m_viewerB->setError(message); });
@@ -4620,7 +4668,8 @@ void MainWindow::exitComparison()
     if (!isComparisonActive()) return;
     if (isVideoFullScreen()) exitVideoFullScreen();
     m_playback->clearComparisonAudioSource();
-    m_playback->clearComparisonWaveformSource(m_compare->generation());
+    if (!m_playback->hasEditReview())
+        m_playback->clearComparisonWaveformSource(m_compare->generation());
     m_compareLane.reset();
     m_compareHost->hide();
     m_centralLayout->removeWidget(m_compareHost);
@@ -4633,6 +4682,7 @@ void MainWindow::exitComparison()
     m_compareComposite->setFrameA({});
     m_compareComposite->setFrameB({});
     m_compare->setActive(false);
+    m_editReview->setCompanion(nullptr);
     m_editReview->setSuspended(false);
     m_commands->action(CommandId::TogglePrecisionDither)->setEnabled(true);
     if (QAction* toggle = m_commands->action(CommandId::ToggleComparison)) {
@@ -4723,11 +4773,22 @@ void MainWindow::openComparisonSourceB()
     m_compareLane->open(entry.id, entry.source, start, end);
 }
 
+void MainWindow::matchComparisonEdit()
+{
+    const bool ready = m_compareLane && m_compareLane->isReady()
+        && m_compareLane->sourceId() == m_compare->sourceBId();
+    m_editReview->setCompanion(ready ? &m_compareLane->metadata() : nullptr);
+    if (ready) synchronizeComparison(m_playback->currentVideoFrame());
+}
+
 void MainWindow::synchronizeComparison(const media::VideoFrame& sourceAFrame)
 {
     if (!isComparisonActive() || !m_compareLane || !sourceAFrame.isValid()) return;
     const int bIndex = m_project->indexForId(m_compare->sourceBId());
     if (!sourceUsableForComparison(bIndex)) return;
+    if (m_compare->audioMode() == playback::CompareAudioMode::EditMix && m_playback->hasEditReview()
+        && m_compareLane->synchronizeToEdit(m_editReview->companionPath(), m_playback->editPosition(),
+                                           framesForOffsetUs(m_compare->sourceBOffsetUs()))) return;
     m_compareLane->synchronizeToSourceFrame(
         sourceAFrame, m_playback->metadata(), m_timeline->effectiveStartFrame(),
         m_compare->sourceBOffsetUs());
@@ -4790,14 +4851,14 @@ void MainWindow::setExternalAudioOffsetFrames(int frames)
 
 void MainWindow::reanchorComparisonFollowers(bool waveformMappingOnly)
 {
-    Q_UNUSED(waveformMappingOnly);
     if (!isComparisonActive()) return;
     const auto mode = m_compare->audioMode();
-    if (mode == playback::CompareAudioMode::SourceA) return;
+    if (mode != playback::CompareAudioMode::SourceB && mode != playback::CompareAudioMode::External)
+        return;
     QString path; qint64 providerOriginUs = 0; bool hasAudio = false;
     if (mode == playback::CompareAudioMode::SourceB) {
         const int index = m_project->indexForId(m_compare->sourceBId());
-        if (index < 0) return;
+        if (!sourceUsableForComparison(index)) return;
         const auto& entry = m_project->entries().at(index);
         path = entry.source ? entry.source->filePath() : QString();
         hasAudio = entry.source && entry.source->metadata().hasAudio;
@@ -4812,41 +4873,35 @@ void MainWindow::reanchorComparisonFollowers(bool waveformMappingOnly)
     const qint64 masterOriginUs = playback::CompareSession::frameTimeUs(
         m_timeline->effectiveStartFrame(), m_playback->metadata().frameRate);
     m_playback->setComparisonAudioSource(path, providerOriginUs, masterOriginUs, hasAudio);
-    m_playback->updateComparisonWaveformMapping(providerOriginUs - masterOriginUs,
-                                                m_compare->generation());
+    if (waveformMappingOnly) {
+        m_playback->updateComparisonWaveformMapping(providerOriginUs - masterOriginUs,
+                                                    m_compare->generation());
+    } else {
+        m_playback->setComparisonWaveformSource(path, hasAudio, providerOriginUs,
+                                                masterOriginUs, m_compare->generation());
+    }
 }
 
 void MainWindow::applyComparisonAudioMode(playback::CompareAudioMode mode)
 {
     if (!isComparisonActive()) return;
+    if (mode == playback::CompareAudioMode::EditMix) {
+        // reviewStarting commits the change only after a usable setup is
+        // accepted. Cancelling the dialog leaves the old provider intact.
+        if (!m_editReview->enabled()) m_editReview->setReviewEnabled(true);
+        refreshComparisonUi();
+        return;
+    }
+    const bool resume = m_editReview->enabled() && m_playback->isPlaying();
     m_compare->setAudioMode(mode);
+    if (m_editReview->enabled()) m_editReview->setSuspended(true);
     if (mode == playback::CompareAudioMode::SourceA) {
         m_playback->clearComparisonAudioSource();
         m_playback->clearComparisonWaveformSource(m_compare->generation());
     } else {
-        QString path; qint64 providerOriginUs = 0; bool hasAudio = false;
-        if (mode == playback::CompareAudioMode::SourceB) {
-            const int index = m_project->indexForId(m_compare->sourceBId());
-            if (index >= 0) {
-                const auto& entry = m_project->entries().at(index);
-                path = entry.source ? entry.source->filePath() : QString();
-                hasAudio = entry.source && entry.source->metadata().hasAudio;
-                const qint64 startFrame = entry.playbackRange.enabled
-                    ? entry.playbackRange.startFrame : 0;
-                providerOriginUs = playback::CompareSession::frameTimeUs(
-                    startFrame, entry.source->metadata().frameRate) + m_compare->sourceBOffsetUs();
-            }
-        } else {
-            path = m_compare->externalAudioPath();
-            hasAudio = !path.isEmpty();
-            providerOriginUs = m_compare->externalAudioOffsetUs();
-        }
-        const qint64 masterOriginUs = playback::CompareSession::frameTimeUs(
-            m_timeline->effectiveStartFrame(), m_playback->metadata().frameRate);
-        m_playback->setComparisonAudioSource(path, providerOriginUs, masterOriginUs, hasAudio);
-        m_playback->setComparisonWaveformSource(path, hasAudio, providerOriginUs,
-                                                masterOriginUs, m_compare->generation());
+        reanchorComparisonFollowers(false);
     }
+    if (resume && !m_playback->isPlaying()) m_playback->play();
     refreshComparisonUi();
 }
 

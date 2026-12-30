@@ -25,7 +25,7 @@ EditAudioInfo EditAudioInfo::probe(const QString& path)
     QString error;
     if (!reader.open(path, {48000, 2, 2}, &error))
         return {{}, {}, error.isEmpty() ? QCoreApplication::translate("EditAudio", "Cannot read guide audio.") : error};
-    return {reader.startTimecode(), reader.pictureRate(), {}};
+    return {reader.startTimecode(), reader.pictureRate(), {}, reader.durationUs()};
 }
 
 qint64 EditAudio::sampleAt(qint64 relativeFrame) const

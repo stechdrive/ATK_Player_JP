@@ -227,6 +227,35 @@ EditReview EditReview::read(const QStringList& paths, media::FrameRate rate)
     return result;
 }
 
+bool EditReview::sameShot(const QString& a, const QString& b)
+{
+    const auto key = parseName(a).key;
+    return !key.isEmpty() && key == parseName(b).key;
+}
+
+EditPath EditReview::companionPath(const media::MediaMetadata& a, const media::MediaMetadata& b,
+                                   const EditMatch& primary, const EditPath& selected, int board, int tail) const
+{
+    if (!primary.occurrence() || selected.spans.isEmpty() || !sameShot(a.fileName, b.fileName)) return {};
+    const auto other = match(b, board, tail, primary.selected);
+    if (!other.error.isEmpty() || !other.occurrence()
+        || primary.occurrence()->in != other.occurrence()->in) return {};
+    // Equal-length takes share even a manual start or a repeated drawing.
+    // With different handles, prefer the same editorial choice on B. A
+    // finished take may already contain the offline jump, so align it by
+    // its own record path rather than applying A's source trim a second time.
+    if (primary.body == other.body && selected.validFor(board, b.frameCount - tail)) return selected;
+    for (const auto& choice : primary.choices) {
+        if (choice.path != selected) continue;
+        for (const auto& candidate : other.choices)
+            if (candidate.kind == choice.kind && candidate.path.length() == selected.length())
+                return candidate.path;
+    }
+    if (!other.choices.isEmpty() && other.choices.first().path.length() == selected.length())
+        return other.choices.first().path;
+    return {};
+}
+
 EditMatch EditReview::match(const media::MediaMetadata& movie, int board, int tail, int occurrence) const
 {
     EditMatch match;

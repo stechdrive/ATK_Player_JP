@@ -2,6 +2,7 @@
 #include "media/DecoderWorker.h"
 #include "media/MediaSource.h"
 #include "playback/CompareSession.h"
+#include "timeline/EditReview.h"
 #include <QMetaObject>
 #include <QThread>
 #include <algorithm>
@@ -21,10 +22,10 @@ CompareVideoLane::CompareVideoLane(QObject* parent)
     connect(m_worker, &media::DecoderWorker::mediaOpened, this, &CompareVideoLane::onOpened);
     connect(m_worker, &media::DecoderWorker::mediaOpenFailed, this, &CompareVideoLane::onOpenFailed);
     connect(m_worker, &media::DecoderWorker::frameReady, this, &CompareVideoLane::onFrameReady);
-    connect(m_worker, &media::DecoderWorker::frameFailed, this, [this](qint64, const QString& message, quint64 generation) {
+    connect(m_worker, &media::DecoderWorker::frameFailed, this, [this](qint64 frame, const QString& message, quint64 generation) {
         if (!m_generations->isCurrentRequest(generation)) return;
-        m_requestInFlight = false;
-        emit errorOccurred(message);
+        m_requested.remove(frame);
+        if (frame == m_pendingFrame) emit errorOccurred(message);
     });
     m_thread->start();
 }
@@ -53,7 +54,7 @@ void CompareVideoLane::setVideoColorMode(media::VideoColorMode mode)
     if (!m_ready || m_metadata.isStillImage || m_metadata.isImageSequence) return;
     const qint64 target = m_pendingFrame;
     m_cache.clear();
-    m_requestInFlight = false;
+    m_requested.clear();
     m_pendingFrame = -1;
     emit requestVideoColorMode(mode);
     if (target >= 0) requestTargetFrame(target);
@@ -62,7 +63,7 @@ void CompareVideoLane::close()
 {
     m_generations->bumpSource(); emit requestClose(); m_cache.clear(); m_metadata = {}; m_sourceId = {};
     m_presentedPtsUs = -1; m_presentedFrameIndex = -1; m_presentedFrame = {};
-    m_pendingFrame = -1; m_requestInFlight = false;
+    m_pendingFrame = -1; m_requested.clear();
     if (m_ready) { m_ready = false; emit readyChanged(false); }
 }
 void CompareVideoLane::onOpened(const media::MediaMetadata& metadata, quint64 sourceGeneration)
@@ -96,6 +97,34 @@ void CompareVideoLane::synchronizeTo(qint64 targetUs)
     requestTargetFrame(targetFrame(m_latestTargetUs));
 }
 
+bool CompareVideoLane::synchronizeToEdit(const timeline::EditPath& path, qint64 position, int offsetFrames)
+{
+    if (!m_ready || position < 0 || position >= path.length() || m_metadata.frameCount <= 0) return false;
+    // The edit path includes the leader and trim already. Applying the
+    // playlist's IN here would introduce a second, unrelated offset.
+    const auto frameAt = [&](qint64 offset) {
+        return std::clamp<qint64>(path.sourceAt(offset) + offsetFrames, 0, m_metadata.frameCount - 1);
+    };
+    const auto target = frameAt(position);
+    m_latestTargetUs = CompareSession::frameTimeUs(target, m_metadata.frameRate);
+    requestTargetFrame(target);
+    // Pre-decode the next pictures on B's own edit path. They go into the
+    // existing bounded cache, never onto the screen ahead of A. This also
+    // primes the first step when the comparison opens paused.
+    const auto bytes = m_presentedFrame.isValid() ? m_presentedFrame.sizeInBytes()
+        : qint64(m_metadata.resolution.width()) * m_metadata.resolution.height() * 8;
+    const auto ahead = bytes > 0 ? std::min<qint64>(2, m_cache.budgetBytes() / bytes) : 0;
+    for (int i = 1; i <= ahead && position + i < path.length() && m_requested.size() < 3; ++i) {
+        const auto next = frameAt(position + i);
+        // Touch in presentation order. With RGB32 + RGBX64 only two HD
+        // pictures fit: keep the next one newer than the one just shown.
+        if (next == target || m_requested.contains(next) || m_cache.find(next)) continue;
+        m_requested.insert(next);
+        emit requestFrame(next, m_generations->currentRequest());
+    }
+    return true;
+}
+
 void CompareVideoLane::synchronizeToSourceFrame(
     const media::VideoFrame& sourceAFrame, const media::MediaMetadata& sourceAMetadata,
     qint64 sourceARangeStartFrame, qint64 sourceBOffsetUs)
@@ -110,30 +139,26 @@ void CompareVideoLane::synchronizeToSourceFrame(
 
 void CompareVideoLane::requestTargetFrame(qint64 frame)
 {
-    if (m_requestInFlight && frame != m_pendingFrame) {
-        // Mapping changes are authoritative immediately. Supersede the old
-        // decode so its frame cannot flash after an offset edit.
-        m_generations->bumpRequest();
-        m_requestInFlight = false;
-        m_pendingFrame = -1;
-    }
-    if (m_requestInFlight) return;
-    if (frame == m_pendingFrame && m_presentedPtsUs >= 0) return;
+    if (frame == m_pendingFrame && frame == m_presentedFrameIndex) return;
+    m_pendingFrame = frame;
+    if (m_requested.contains(frame)) return;
     if (const media::VideoFrame* cached = m_cache.find(frame)) {
-        m_pendingFrame = frame; m_presentedPtsUs = cached->ptsUs;
+        m_presentedPtsUs = cached->ptsUs;
         m_presentedFrameIndex = cached->frameIndex; m_presentedFrame = *cached;
         emit frameChanged(*cached); return;
     }
-    m_pendingFrame = frame;
-    m_requestInFlight = true;
+    // An uncached seek or offset change supersedes speculative work.
+    m_requested.clear();
+    m_requested.insert(frame);
     emit requestFrame(frame, m_generations->bumpRequest());
 }
 void CompareVideoLane::onFrameReady(const media::VideoFrame& frame, quint64 requestGeneration)
 {
     if (!m_generations->isCurrentSource(frame.sourceGeneration)
-        || !m_generations->isCurrentRequest(requestGeneration) || frame.frameIndex != m_pendingFrame) return;
-    m_requestInFlight = false;
-    m_cache.insert(frame); m_presentedPtsUs = frame.ptsUs;
+        || !m_generations->isCurrentRequest(requestGeneration) || !m_requested.remove(frame.frameIndex)) return;
+    m_cache.insert(frame);
+    if (frame.frameIndex != m_pendingFrame) return;
+    m_presentedPtsUs = frame.ptsUs;
     m_presentedFrameIndex = frame.frameIndex; m_presentedFrame = frame; emit frameChanged(frame);
 }
 } // namespace atk::playback

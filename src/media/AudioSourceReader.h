@@ -11,6 +11,8 @@
 
 namespace atk::media {
 
+class AafMix;
+
 /// Reads and resamples a file's audio stream, independently of video.
 ///
 /// WHY THIS IS SEPARATE FROM MediaDecoder
@@ -103,6 +105,7 @@ private:
     bool configureResampler(QString* error);
     bool convertAudio(const AVFrame* frame, AudioChunk& out, QString* error);
 
+    std::unique_ptr<AafMix> m_aaf;
     ffmpeg::FormatContextPtr m_format_ctx;
     ffmpeg::CodecContextPtr m_codec;
     ffmpeg::SwrContextPtr m_resampler;

@@ -1659,7 +1659,10 @@ void PlaybackController::play()
 void PlaybackController::pause()
 {
     m_edit.playWhenReady = false;
-    if (hasEditReview() && m_state == PlayerState::Seeking) m_resumeAfterSeek = false;
+    if (hasEditReview() && m_state == PlayerState::Seeking) {
+        m_resumeAfterSeek = false;
+        m_playbackReanchorInProgress = false;
+    }
     if (m_state != PlayerState::Playing) {
         return;
     }
@@ -1681,7 +1684,10 @@ void PlaybackController::pause()
 
 void PlaybackController::togglePlayPause()
 {
-    if (m_state == PlayerState::Playing || m_edit.playWhenReady) {
+    // While a loop returns to its first picture the decoder is seeking,
+    // but the user's next Space still means pause.
+    if (m_state == PlayerState::Playing || m_edit.playWhenReady
+        || (hasEditReview() && m_state == PlayerState::Seeking && m_resumeAfterSeek)) {
         pause();
     } else {
         play();

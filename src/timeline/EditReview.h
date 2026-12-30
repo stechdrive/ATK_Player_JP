@@ -69,8 +69,11 @@ public:
     const QString& error() const { return m_error; }
     int count() const { return m_occurrences; }
     media::FrameRate rate() const { return m_rate; }
+    static bool sameShot(const QString& a, const QString& b);
     EditMatch match(const media::MediaMetadata& movie, int board, int tail,
                     int occurrence = -1) const;
+    EditPath companionPath(const media::MediaMetadata& a, const media::MediaMetadata& b,
+                           const EditMatch& primary, const EditPath& selected, int board, int tail) const;
 
 private:
     QMap<QString, QVector<EditOccurrence>> m_index;

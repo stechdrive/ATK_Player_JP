@@ -238,7 +238,9 @@ void MainWindow::refreshFootageCounter()
         if (index < 0) return m_settings->footageOverlay();
         const auto& entry = m_project->entries().at(index);
         auto overlay = footageFor(entry);
-        if (m_playback->hasEditReview() && index == m_project->activeIndex())
+        const bool matchedB = isComparisonActive() && entry.id == m_compare->sourceBId()
+            && !m_editReview->companionPath().spans.isEmpty();
+        if (m_playback->hasEditReview() && (index == m_project->activeIndex() || matchedB))
             overlay.leaderFrames = m_editReview->board();
         // Preview a private copy. Nothing is saved or recorded until Enter.
         if (m_footageDialog && m_footagePreviewSource == entry.id) {
