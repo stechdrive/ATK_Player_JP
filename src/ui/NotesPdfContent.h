@@ -37,6 +37,7 @@ private:
     QComboBox* m_reviewerLayout;
     QComboBox* m_paper;
     QComboBox* m_pageLayout;
+    QComboBox* m_compression;
     bool m_combined = false;
     bool m_clipImagePriority = false;
     bool m_playlistImagePriority = true;

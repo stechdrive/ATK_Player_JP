@@ -95,6 +95,12 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS ${ATK_QT_COMPONENTS} Network)
 
 message(STATUS "Qt ${Qt6_VERSION} found at ${Qt6_DIR}")
 
+# The Windows Qt kit includes libjpeg-turbo. Other kits can use system JPEG.
+find_package(Qt6BundledLibjpeg CONFIG QUIET HINTS "${Qt6_DIR}/../Qt6BundledLibjpeg")
+if(NOT TARGET Qt6::BundledLibjpeg)
+    find_package(JPEG REQUIRED)
+endif()
+
 # ---------------------------------------------------------------------------
 # FFmpeg
 #

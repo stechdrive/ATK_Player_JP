@@ -94,6 +94,7 @@ set(ATK_CORE_SOURCES
     export/ExportRenderer.cpp
     export/ExportJob.cpp
     export/ReviewNotesLayout.cpp
+    export/ReviewPdfImages.cpp
     export/ReviewNotesPdf.cpp
     export/FFmpegExporter.cpp
 
@@ -192,6 +193,7 @@ set(ATK_CORE_HEADERS
     export/ExportRenderer.h
     export/ExportJob.h
     export/ReviewNotesLayout.h
+    export/ReviewPdfImages.h
     export/ReviewNotesPdf.h
     export/FFmpegExporter.h
 
@@ -249,6 +251,14 @@ target_link_libraries(atk_core
 # includes, keeping our full warning level on the code that uses them.
 target_include_directories(atk_core SYSTEM PUBLIC ${FFMPEG_INCLUDE_DIRS})
 target_link_directories(atk_core PRIVATE ${FFMPEG_LIBRARY_DIRS})
+
+# Set PDF quality and chroma sampling independently.
+if(TARGET Qt6::BundledLibjpeg)
+    target_link_libraries(atk_core PRIVATE Qt6::BundledLibjpeg)
+    target_compile_definitions(atk_core PRIVATE ATK_QT_JPEG)
+else()
+    target_link_libraries(atk_core PRIVATE JPEG::JPEG)
+endif()
 
 atk_set_compiler_warnings(atk_core)
 

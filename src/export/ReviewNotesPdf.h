@@ -43,6 +43,7 @@ struct ReviewNotesDocument {
     bool includeNoteText = true;
     QVector<ReviewNotesRow> rows;
     bool imagePriority = false; // Landscape, one or two reviews per page.
+    bool losslessImages = false; // Both modes keep native dimensions.
 };
 
 /// Lays out and writes a SyncSketch-style review notes PDF: a header block,
@@ -90,6 +91,7 @@ struct ReviewNotesOptions {
     bool imagePriority = false; // Landscape is available for either file grouping.
     annotation::AuthorFilter authors;
     ReviewerLayout reviewerLayout = ReviewerLayout::Overlay;
+    bool losslessImages = false;
 };
 
 /// Snapshot of one clip. Keep each counter and frame rate with its own source.

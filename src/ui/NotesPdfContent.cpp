@@ -34,7 +34,7 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget
     m_pageLayout->setObjectName(prefix + QStringLiteral("PageLayout"));
     m_pageLayout->addItem(tr("Compact (portrait)"));
     m_pageLayout->addItem(tr("Large images (landscape, auto-fit)"));
-    m_pageLayout->setToolTip(tr("Landscape fits one or two images per page according to the notes. Original image pixels are preserved."));
+    m_pageLayout->setToolTip(tr("Landscape fits one or two images per page according to the notes. Both layouts keep the original resolution."));
     layoutLabel->setBuddy(m_pageLayout);
     paperRow->addWidget(layoutLabel);
     paperRow->addWidget(m_pageLayout, 1);
@@ -67,7 +67,20 @@ NotesPdfContent::NotesPdfContent(QVBoxLayout* output, QVBoxLayout* card, QWidget
     m_drawingText = new QCheckBox(tr("Also list text from the image in the text column"), parent);
     m_drawingText->setObjectName(prefix + QStringLiteral("IncludeDrawingText"));
     m_drawingText->setToolTip(tr("Text drawn with D stays on the image even when this is off."));
-    card->addWidget(m_drawingText);
+    auto* drawingRow = new QHBoxLayout;
+    drawingRow->addWidget(m_drawingText);
+    drawingRow->addStretch();
+    auto* compressionLabel = new QLabel(tr("Image compression"), parent);
+    compressionLabel->setObjectName(QStringLiteral("ExportFieldLabel"));
+    m_compression = new QComboBox(parent);
+    m_compression->setObjectName(prefix + QStringLiteral("Compression"));
+    m_compression->addItem(tr("Standard (JPEG)"));
+    m_compression->addItem(tr("High fidelity (lossless)"));
+    m_compression->setToolTip(tr("Both keep the original resolution. JPEG reduces file size. Lossless preserves the exact colours of the annotated image."));
+    compressionLabel->setBuddy(m_compression);
+    drawingRow->addWidget(compressionLabel);
+    drawingRow->addWidget(m_compression);
+    card->addLayout(drawingRow);
 
     m_frames = new QComboBox(parent);
     m_frames->setObjectName(prefix + QStringLiteral("FrameLabels"));
@@ -114,6 +127,7 @@ void NotesPdfContent::setDefaults(const ApplicationSettings& settings)
     m_clipImagePriority = settings.reviewNotesImagePriority(false);
     m_playlistImagePriority = settings.reviewNotesImagePriority(true);
     m_pageLayout->setCurrentIndex(m_combined ? m_playlistImagePriority : m_clipImagePriority);
+    m_compression->setCurrentIndex(settings.reviewNotesLosslessImages() ? 1 : 0);
     m_frames->setCurrentIndex(settings.reviewNotesAnimationFrames() ? 1 : 0);
     m_sourceTc->setChecked(settings.reviewNotesSourceTimecode());
     m_counter->setChecked(settings.footageOverlay().visible);
@@ -139,6 +153,7 @@ void NotesPdfContent::applyTo(exporter::ReviewNotesOptions& options) const
 {
     options.pageSize = QPageSize(QPageSize::PageSizeId(m_paper->currentData().toInt()));
     options.imagePriority = m_pageLayout->currentIndex() == 1;
+    options.losslessImages = m_compression->currentIndex() == 1;
     options.authors = m_authors->filter();
     options.reviewerLayout = exporter::ReviewerLayout(m_reviewerLayout->currentData().toInt());
     options.includeNoteText = includeNoteText();

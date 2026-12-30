@@ -879,6 +879,8 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
             tracingOffered = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesTracingPaper")) != nullptr;
             auto* page = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesPageLayout"));
             if (page && !dialog->options().imagePriority) page->setCurrentIndex(1);
+            auto* compression = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesCompression"));
+            if (compression && !dialog->options().losslessImages) compression->setCurrentIndex(1);
             auto* counter = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesFootage"));
             auto* labels = dialog->findChild<QComboBox*>(QStringLiteral("ReviewNotesFrameLabels"));
             auto* tc = dialog->findChild<QCheckBox*>(QStringLiteral("ReviewNotesSourceTC"));
@@ -916,6 +918,7 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     QVERIFY(saved.reviewNotesIncludeText());
     QVERIFY(saved.reviewNotesIncludeDrawingText());
     QVERIFY(saved.reviewNotesImagePriority(false));
+    QVERIFY(saved.reviewNotesLosslessImages());
     QVERIFY(!QSettings(ini, QSettings::IniFormat).value(QStringLiteral("export/notesPdfIncludeText"), true).toBool());
     QVERIFY(openOffered);   // on by default
     // The progress window has closed itself.
@@ -929,6 +932,8 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = file.readAll();
     QVERIFY(data.startsWith("%PDF"));
+    QVERIFY(data.contains("/Predictor 15"));
+    QVERIFY(!data.contains("/DCTDecode"));
     const auto box = data.indexOf("/MediaBox");
     QVERIFY(box >= 0);
     const auto bounds = data.mid(box, data.indexOf(']', box) - box).simplified().split(' ');
@@ -966,6 +971,10 @@ void TestAnnotationWorkflow::notesPdfCommentsAndDrawingTextAreIndependent()
     auto* count = single.findChild<QLabel*>(QStringLiteral("ReviewNotesSummary"));
     single.setDefaults(settings);
     QVERIFY(!single.options().imagePriority);
+    QVERIFY(!single.options().losslessImages);
+    settings.setReviewNotesLosslessImages(true);
+    single.setDefaults(settings);
+    QVERIFY(single.options().losslessImages);
     auto* done = single.findChild<QCheckBox*>(QStringLiteral("ReviewNotesIncludeResolved"));
     QVERIFY(count && done);
     for (bool comments : {true, false}) {
@@ -996,6 +1005,7 @@ void TestAnnotationWorkflow::notesPdfCommentsAndDrawingTextAreIndependent()
         QVERIFY(comments && copies && resolved && list && layout && none);
         layout->setCurrentIndex(mode);
         QCOMPARE(batch.options().imagePriority, mode == 1);
+        QVERIFY(batch.options().losslessImages);
         QVERIFY(!comments->isChecked() && copies->isChecked() && copies->isEnabled() && !resolved->isEnabled());
         QCOMPARE(batch.chosenClips(), QVector<QUuid>{ids[2]});
         comments->setChecked(true);
@@ -1107,6 +1117,10 @@ void TestAnnotationWorkflow::playlistPdfAsksWhereToSaveDrawings()
             auto* layout = dialog->findChild<QComboBox*>(QStringLiteral("BatchNotesLayout"));
             auto* submit = dialog->findChild<QPushButton*>(QStringLiteral("BatchNotesExport"));
             QVERIFY(layout && submit && submit->isEnabled());
+            auto* compression = dialog->findChild<QComboBox*>(QStringLiteral("BatchNotesCompression"));
+            QVERIFY(compression && compression->isVisible());
+            QCOMPARE(dialog->options().losslessImages, grouping == 1);
+            compression->setCurrentIndex(grouping == 0 ? 1 : 0);
             layout->setCurrentIndex(grouping);
             dialog->setOpenFolderWhenDone(false);
             const auto chosen = dialog->chosenClips();
@@ -1133,6 +1147,9 @@ void TestAnnotationWorkflow::playlistPdfAsksWhereToSaveDrawings()
             QVERIFY(dialog->isVisible() && !window.notesPdfBatchInProgress());
             QCOMPARE(dialog->chosenClips(), chosen);
             QCOMPARE(layout->currentIndex(), grouping);
+            QCOMPARE(dialog->options().losslessImages, grouping == 0);
+            QCOMPARE(atk::ui::ApplicationSettings(dir.filePath(QStringLiteral("settings.ini"))).reviewNotesLosslessImages(),
+                     grouping == 1);
             QVERIFY(!dialog->openFolderWhenDone());
             QVERIFY(dialog->folder().isEmpty());
             if (grouping == 1) {
@@ -1156,7 +1173,10 @@ void TestAnnotationWorkflow::playlistPdfAsksWhereToSaveDrawings()
         QCOMPARE(path.endsWith(QStringLiteral("_playlist_review_notes.pdf")), grouping == 1);
         QFile file(path);
         QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll().count("/Subtype /Image"), 1);
+        const auto bytes = file.readAll();
+        QCOMPARE(bytes.count("/Subtype /Image"), 1);
+        QCOMPARE(bytes.contains("/Predictor 15"), grouping == 0);
+        QCOMPARE(bytes.contains("/DCTDecode"), grouping == 1);
     }
 }
 

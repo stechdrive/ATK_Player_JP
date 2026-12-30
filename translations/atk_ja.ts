@@ -6079,8 +6079,24 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>画像優先（横向き・自動調整）</translation>
         </message>
         <message>
-            <source>Landscape fits one or two images per page according to the notes. Original image pixels are preserved.</source>
+            <source>Landscape fits one or two images per page according to the notes. Both layouts keep the original resolution.</source>
             <translation>コメントの量に合わせ、用紙を横向きにして1ページに1〜2件を配置します。画像は元の解像度で埋め込みます。</translation>
+        </message>
+        <message>
+            <source>Image compression</source>
+            <translation>画像圧縮</translation>
+        </message>
+        <message>
+            <source>Standard (JPEG)</source>
+            <translation>標準（JPEG）</translation>
+        </message>
+        <message>
+            <source>High fidelity (lossless)</source>
+            <translation>画質優先（可逆）</translation>
+        </message>
+        <message>
+            <source>Both keep the original resolution. JPEG reduces file size. Lossless preserves the exact colours of the annotated image.</source>
+            <translation>どちらも元の解像度を保ちます。容量を抑えて渡すときは標準、描き込みを重ねた画像の色をそのまま残すときは画質優先を選びます。</translation>
         </message>
         <message>
             <source>Include text notes</source>

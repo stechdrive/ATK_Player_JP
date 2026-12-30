@@ -3868,6 +3868,7 @@ void MainWindow::exportReviewNotes()
 
     // Header text, decided now on the UI thread.
     m_settings->setReviewNotesImagePriority(options.combineClips, options.imagePriority);
+    m_settings->setReviewNotesLosslessImages(options.losslessImages);
     m_settings->setReviewNotesText(options.includeNoteText, options.includeDrawingText);
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     const int index = m_project->indexForId(spec.sourceA.id);
@@ -4047,6 +4048,7 @@ void MainWindow::exportReviewNotesBatch()
     }
     const auto options = dialog.options();
     m_settings->setReviewNotesImagePriority(options.combineClips, options.imagePriority);
+    m_settings->setReviewNotesLosslessImages(options.losslessImages);
     m_settings->setReviewNotesText(options.includeNoteText, options.includeDrawingText);
     m_settings->setReviewNotesFrameLabels(options.animationFrames, options.includeSourceTimecode);
     setClipLeaders(dialog.changedLeaders());

@@ -61,6 +61,7 @@ constexpr auto kReviewNotesIncludeText = "export/notesPdfIncludeComments";
 constexpr auto kReviewNotesIncludeDrawingText = "export/notesPdfIncludeDrawingText";
 constexpr auto kClipImagePriority = "export/notesPdfClipImagePriority";
 constexpr auto kPlaylistImagePriority = "export/notesPdfPlaylistImagePriority";
+constexpr auto kReviewNotesLosslessImages = "export/notesPdfLosslessImages";
 constexpr auto kReviewNotesAnimationFrames = "export/notesPdfAnimationFrames";
 constexpr auto kReviewNotesSourceTimecode = "export/notesPdfSourceTimecode";
 constexpr auto kGhostEnabled = "draw/ghostEnabled";
@@ -512,6 +513,7 @@ void ApplicationSettings::setOpenExportsWhenDone(bool open)
 
 bool ApplicationSettings::reviewNotesIncludeText() const { return readBool(kReviewNotesIncludeText, true); }
 bool ApplicationSettings::reviewNotesIncludeDrawingText() const { return readBool(kReviewNotesIncludeDrawingText, false); }
+bool ApplicationSettings::reviewNotesLosslessImages() const { return readBool(kReviewNotesLosslessImages, false); }
 bool ApplicationSettings::reviewNotesAnimationFrames() const { return readBool(kReviewNotesAnimationFrames, false); }
 bool ApplicationSettings::reviewNotesSourceTimecode() const { return readBool(kReviewNotesSourceTimecode, true); }
 
@@ -523,6 +525,11 @@ bool ApplicationSettings::reviewNotesImagePriority(bool combined) const
 void ApplicationSettings::setReviewNotesImagePriority(bool combined, bool imagePriority)
 {
     m_settings->setValue(QString::fromLatin1(combined ? kPlaylistImagePriority : kClipImagePriority), imagePriority);
+}
+
+void ApplicationSettings::setReviewNotesLosslessImages(bool lossless)
+{
+    m_settings->setValue(QString::fromLatin1(kReviewNotesLosslessImages), lossless);
 }
 
 void ApplicationSettings::setReviewNotesFrameLabels(bool animation, bool sourceTimecode)

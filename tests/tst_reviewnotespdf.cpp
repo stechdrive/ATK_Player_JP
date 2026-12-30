@@ -13,6 +13,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QtEndian>
 
 using namespace atk;
 
@@ -75,6 +76,7 @@ private slots:
     void jobCancelLeavesNoFile();
     void verifyCatchesBrokenFiles();
     void writerEmbedsNativePicturesAndSelectableText();
+    void pictureCompressionKeepsNativeSamplesAndText();
     void animationCaptionsMatchCounter();
     void counterScalesWithTheVisiblePicture();
     void combinedJobPreservesSeparateClips_data();
@@ -427,6 +429,82 @@ void TestReviewNotesPdf::writerEmbedsNativePicturesAndSelectableText()
     QVERIFY(pages >= 4);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll().count("/Subtype /Image"), 3);
+}
+
+void TestReviewNotesPdf::pictureCompressionKeepsNativeSamplesAndText()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    exporter::ReviewNotesDocument doc;
+    QVERIFY(!doc.losslessImages);
+    doc.imagePriority = true;
+    // Odd widths exercise the padding in RGB888 scanlines. Use different
+    // content on every row, including both sides of a page break.
+    for (int i = 0; i < 3; ++i) {
+        QImage image(321 + i * 2, 179, QImage::Format_RGB32);
+        for (int y = 0; y < image.height(); ++y)
+            for (int x = 0; x < image.width(); ++x)
+                image.setPixel(x, y, qRgb(x * 7 + i * 53, y * 5, (x ^ y) * 3));
+        doc.rows.append({i, QString(), image, {note(quint64(i + 1), QStringLiteral("輪郭を確認"))}});
+    }
+    const auto path = dir.filePath(QStringLiteral("compression.pdf"));
+    for (const bool lossless : {false, true}) {
+        doc.losslessImages = lossless;
+        int pages = 0;
+        QString error;
+        QVERIFY2(exporter::ReviewNotesPdfWriter::write(doc, path, &error, &pages), qPrintable(error));
+        QCOMPARE(pages, 2);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto pdf = file.readAll();
+        QVERIFY(pdf.contains("/ToUnicode"));
+        QCOMPARE(pdf.count("/Subtype /Image"), 3);
+        qsizetype at = 0;
+        for (const auto& row : std::as_const(doc.rows)) {
+            const auto image = pdf.indexOf("/Subtype /Image", at);
+            QVERIFY(image >= at);
+            const auto stream = pdf.indexOf("\nstream\n", image);
+            QVERIFY(stream > image);
+            const auto dict = pdf.mid(image, stream - image);
+            const auto rgb = row.image.convertToFormat(QImage::Format_RGB888);
+            QVERIFY(dict.contains("/Width " + QByteArray::number(rgb.width()) + '\n'));
+            QVERIFY(dict.contains("/Height " + QByteArray::number(rgb.height()) + '\n'));
+            at = pdf.indexOf("\nendstream\n", stream + 8);
+            QVERIFY(at > stream + 8);
+            const auto bytes = pdf.mid(stream + 8, at - stream - 8);
+            const auto lengthId = dict.mid(dict.indexOf("/Length ")).split(' ').value(1);
+            QVERIFY(!lengthId.isEmpty());
+            QVERIFY(pdf.mid(at).startsWith("\nendstream\nendobj\n" + lengthId + " 0 obj\n"
+                                           + QByteArray::number(bytes.size()) + "\nendobj\n"));
+            if (!lossless) {
+                QVERIFY(dict.contains("/Filter /DCTDecode"));
+                QCOMPARE(QImage::fromData(bytes, "JPEG").size(), rgb.size());
+                // Quality 88 luminance quantization and 1x1 sampling for all three components.
+                QVERIFY(bytes.contains(QByteArray::fromHex("ffdb0043000403030303020403030304040405060a")));
+                const auto sof = bytes.indexOf(QByteArray::fromHex("ffc0001108"));
+                QVERIFY(sof >= 0);
+                QCOMPARE(bytes.mid(sof + 9, 10), QByteArray::fromHex("03011100021101031101"));
+                continue;
+            }
+            QVERIFY(dict.contains("/Filter /FlateDecode"));
+            QVERIFY(dict.contains("/Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns "
+                                  + QByteArray::number(rgb.width()) + ' '));
+            const int stride = 3 * rgb.width();
+            const int size = (stride + 1) * rgb.height();
+            QByteArray input(4, '\0');
+            qToBigEndian(quint32(size), input.data());
+            const auto filtered = qUncompress(input + bytes);
+            QCOMPARE(filtered.size(), size);
+            QByteArray line(stride, '\0');
+            for (int y = 0; y < rgb.height(); ++y) {
+                const auto* src = filtered.constData() + y * (stride + 1);
+                QCOMPARE(int(src[0]), y == 0 ? 0 : 2);
+                for (int x = 0; x < stride; ++x)
+                    line[x] = char(uchar(line[x]) + uchar(src[1 + x]));
+                QCOMPARE(line, QByteArray(reinterpret_cast<const char*>(rgb.constScanLine(y)), stride));
+            }
+        }
+    }
 }
 
 void TestReviewNotesPdf::animationCaptionsMatchCounter()

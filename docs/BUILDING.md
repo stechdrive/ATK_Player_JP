@@ -14,6 +14,7 @@ neither has been built or tested yet.
 | CMake | 3.25 or newer | Visual Studio bundles 3.27, which works — no separate install needed. |
 | Ninja | any recent | Visual Studio bundles it. |
 | Qt | 6.5 or newer, **msvc2022_64** | The MSVC build, not MinGW, not ARM. Include **Multimedia** (audio output), **Linguist Tools** (`lrelease` for the embedded Japanese UI) and Qt translations (`qtbase_ja.qm` for standard dialogs). |
+| libjpeg-turbo | Included in the Windows Qt kit | For Qt builds without `Qt6::BundledLibjpeg`, install a JPEG development package with `jpeg_mem_dest` support. |
 | vcpkg | Pinned in `vcpkg.json` | Supplies FFmpeg 9.1 and zlib 1.4. |
 | Python | 3.12+ | Integration tests and dependency source preparation. |
 | Git | any | |

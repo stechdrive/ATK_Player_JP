@@ -50,6 +50,8 @@ Copyright (c) 2026 stechdrive (ATK Player JP modifications)
 | [Microsoft Visual C++ ランタイム](https://learn.microsoft.com/en-us/cpp/windows/choosing-a-deployment-method) | VS の x64 [再頒布用ファイル](https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution) から 14.51.36247.0 の5本を EXE の横に同梱。アプリ側で更新する。 |
 | アイコン | 原作のロゴと Lucide 0.460.0 の既存アイコンを使用。[ISC 表記](../assets/icons/lucide/LICENSE) を同梱。 |
 
+メモのPDFでは、Qtキットに含まれる libjpeg-turbo をプレイヤーに静的リンクしてJPEG画像を作成する。著作権表示とライセンスは配布物の `licenses/dependencies/Qt-qtbase-NOTICES.txt` に含まれる。
+
 映像処理は vcpkg でビルドした FFmpeg のみを使う。Qt Multimedia は Windows 用の `windowsmediaplugin.dll` を含む。Qt キット側の別の FFmpeg、`ffmpegmediaplugin.dll`、`ffmpeg.exe`、`ffprobe.exe`、テストプログラムは同梱しない。更新後も、出所を確認した素材・プロジェクトを使う。
 
 ## 配布時に渡すもの

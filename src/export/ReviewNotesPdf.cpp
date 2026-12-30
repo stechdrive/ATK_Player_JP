@@ -5,6 +5,7 @@
 #include "annotation/AnnotationRenderer.h"
 #include "export/ExportRenderer.h"
 #include "export/ReviewNotesLayout.h"
+#include "export/ReviewPdfImages.h"
 #include "platform/PlatformInfo.h"
 #include "timeline/Timecode.h"
 
@@ -17,7 +18,6 @@
 #include <QPdfWriter>
 #include <QRegularExpression>
 #include <QSaveFile>
-#include <QTemporaryFile>
 #include <QThread>
 
 #include <algorithm>
@@ -50,19 +50,18 @@ QVector<int> ReviewNotesPdfWriter::paginate(const QVector<qreal>& rowHeights, qr
 
 namespace {
 
-// Layout is known before decoding. QPdfWriter receives one original-sized
-// RGB image per illustrated row. Only the PDF placement matrix scales it.
+// Layout is known before decoding. Only the placement matrix scales a picture.
 class PdfStream {
 public:
     explicit PdfStream(const ReviewNotesDocument& doc) : m_doc(doc) {}
 
     bool begin(QString* error)
     {
-        if (!m_file.open()) {
-            if (error) *error = m_file.errorString();
+        if (!m_output.open()) {
+            if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be started.");
             return false;
         }
-        m_writer = std::make_unique<QPdfWriter>(&m_file);
+        m_writer = std::make_unique<QPdfWriter>(m_output.layout());
         m_writer->setPageSize(m_doc.pageSize);
         if (m_doc.imagePriority) m_writer->setPageOrientation(QPageLayout::Landscape);
         m_writer->setPageMargins(QMarginsF(0, 0, 0, 0));
@@ -80,7 +79,7 @@ public:
         return true;
     }
 
-    bool append(int row, const QImage& image, QString* error)
+    bool append(int row, const pdfimages::Picture& image, QString* error)
     {
         while (m_next < m_parts.size() && m_parts[m_next].row == row) {
             if (m_parts[m_next].page != m_pageIndex) {
@@ -100,13 +99,16 @@ public:
                 drawRule(m_y + part.ruleY, part.textOrigin.x(),
                          part.image.isEmpty() ? part.textOrigin.x() : 0);
             if (!part.image.isEmpty()) {
-                if (image.isNull() || (m_doc.rows[row].nativeSize.isValid()
-                                       && image.size() != m_doc.rows[row].nativeSize)) {
+                if (image.size.isEmpty() || (m_doc.rows[row].nativeSize.isValid()
+                                             && image.size != m_doc.rows[row].nativeSize)) {
                     if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The review image does not match the source resolution.");
                     return false;
                 }
-                m_painter.drawImage(part.image.translated(origin), image);
-                m_imageSizes.insert(image.size());
+                if (image.bytes.isEmpty() || !m_output.draw(m_painter, part.image.translated(origin), image)) {
+                    if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be finished.");
+                    return false;
+                }
+                m_imageSizes.insert(image.size);
             }
             QPointF pos = origin + part.textOrigin;
             for (const auto& line : part.lines) {
@@ -126,7 +128,7 @@ public:
     }
 
     int pageCount() const { return m_parts.isEmpty() ? 1 : m_parts.constLast().page + 1; }
-    QString fileName() const { return m_file.fileName(); }
+    QString fileName() const { return m_output.fileName(); }
     QSet<QSize> imageSizes() const { return m_imageSizes; }
 
     bool end(QString* error)
@@ -134,11 +136,10 @@ public:
         finishPage();
         const bool ok = m_painter.end();
         m_writer.reset(); // finish the xref before verifying or copying it
-        if (!ok || m_next != m_parts.size() || !m_file.flush() || m_file.error() != QFile::NoError) {
+        if (!ok || m_next != m_parts.size() || !m_output.finish()) {
             if (error) *error = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be finished.");
             return false;
         }
-        m_file.close();
         return true;
     }
 
@@ -243,7 +244,7 @@ private:
     }
 
     const ReviewNotesDocument& m_doc;
-    QTemporaryFile m_file;
+    pdfimages::Output m_output;
     std::unique_ptr<QPdfWriter> m_writer;
     QPainter m_painter;
     QSizeF m_page;
@@ -296,7 +297,7 @@ bool ReviewNotesPdfWriter::write(const ReviewNotesDocument& doc, const QString& 
     PdfStream stream(doc);
     if (!stream.begin(error)) return false;
     for (int i = 0; i < doc.rows.size(); ++i)
-        if (!stream.append(i, doc.rows[i].image, error)) return false;
+        if (!stream.append(i, pdfimages::encode(doc.rows[i].image, doc.losslessImages), error)) return false;
     if (!stream.end(error)) return false;
     if (pages) *pages = stream.pageCount();
     QFile file(stream.fileName());
@@ -668,8 +669,10 @@ void ReviewNotesJob::nextRow()
     QMetaObject::invokeMethod(worker, [this, worker, run, index, overlay] {
         const auto& source = m_sources.at(index);
         QString why;
-        auto image = m_cancel ? QImage() : worker->render(index, source, overlay, m_options, m_cancel, &why);
-        if (image.isNull() && why.isEmpty()) why = QCoreApplication::translate("ReviewNotesPdf", "The requested review frame could not be decoded.");
+        const auto frame = m_cancel ? QImage() : worker->render(index, source, overlay, m_options, m_cancel, &why);
+        if (frame.isNull() && why.isEmpty()) why = QCoreApplication::translate("ReviewNotesPdf", "The requested review frame could not be decoded.");
+        auto image = m_cancel || !why.isEmpty() ? pdfimages::Picture{} : pdfimages::encode(frame, m_options.losslessImages);
+        if (image.bytes.isEmpty() && why.isEmpty()) why = QCoreApplication::translate("ReviewNotesPdf", "The PDF could not be finished.");
         if (!why.isEmpty() && !source.clipLabel.isEmpty()) why.prepend(source.clipLabel + QStringLiteral(": "));
         QMetaObject::invokeMethod(this, [this, run, image = std::move(image), why] {
             if (!m_state || run != m_run) return;

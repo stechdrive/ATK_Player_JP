@@ -121,6 +121,7 @@ public:
     bool reviewNotesIncludeText() const;
     bool reviewNotesIncludeDrawingText() const;
     bool reviewNotesImagePriority(bool combined) const;
+    bool reviewNotesLosslessImages() const;
     bool reviewNotesAnimationFrames() const;
     bool reviewNotesSourceTimecode() const;
     /// Ghosting (onion skin) of nearby frames' drawings.
@@ -163,6 +164,7 @@ public:
     void setOpenExportsWhenDone(bool open);
     void setReviewNotesText(bool comments, bool drawingText);
     void setReviewNotesImagePriority(bool combined, bool imagePriority);
+    void setReviewNotesLosslessImages(bool lossless);
     void setReviewNotesFrameLabels(bool animation, bool sourceTimecode);
     void setGhostSettings(const annotation::GhostSettings& settings);
     void setHoldDrawings(annotation::HoldMode mode);
