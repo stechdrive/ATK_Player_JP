@@ -50,6 +50,28 @@ HWND createSurface(HWND parent, const QRect& rect)
         rect.height(), parent, nullptr, instance, nullptr);
 }
 
+// Qt's normal flush clips out the playback child. Fill just the part of
+// the host it covers before removing it, using the final, top-down BGRA
+// pixels from the widget paint. The host and the flip chain use separate HWNDs.
+bool paintUnderSurface(HWND host, const QRect& area, const QImage& image)
+{
+    HDC dc = GetDCEx(host, nullptr, DCX_CACHE | DCX_CLIPSIBLINGS);
+    if (!dc) return false;
+    BITMAPINFO info{};
+    auto& header = info.bmiHeader;
+    header.biSize = sizeof(header);
+    header.biWidth = LONG(image.bytesPerLine() / 4);
+    header.biHeight = -area.height();
+    header.biPlanes = 1;
+    header.biBitCount = 32;
+    header.biCompression = BI_RGB;
+    const int rows = SetDIBitsToDevice(dc, area.x(), area.y(), area.width(), area.height(),
+        area.x(), 0, 0, area.height(), image.constScanLine(area.y()), &info, DIB_RGB_COLORS);
+    const bool painted = GdiFlush() && rows == area.height();
+    ReleaseDC(host, dc);
+    return painted;
+}
+
 } // namespace
 
 class VideoPresenter::Output final : public QObject {
@@ -100,6 +122,12 @@ public:
         m_failed = false;
         m_resume.stop();
         if (!playing) {
+            // Prepared frames can bypass the raster widget for the entire
+            // run. Paint the actual paused frame while the child still covers it.
+            if (m_hasFrame && m_viewer->isVisible() && !m_viewer->window()->isMinimized()
+                && m_viewer->updatesEnabled() && !m_viewer->testAttribute(Qt::WA_WState_InPaintEvent))
+                m_viewer->repaint();
+            // Fall back to a queued paint if the synchronous handoff failed.
             hide();
         } else if (m_viewer->isVisible()) {
             m_viewer->update();
@@ -171,7 +199,7 @@ public:
             startDevice();
             return;
         }
-        if (!m_playing || m_resume.isActive()) return;
+        if ((!m_playing && !m_shown) || m_resume.isActive()) return;
         // Read the actual final device pixels while the backing store is
         // inside beginPaint/endPaint. In particular, don't take a snapshot
         // of a grab()/render() target or sample the uncorrected video frame.
@@ -192,6 +220,12 @@ public:
         if (!parent || area.isEmpty() || !image.rect().contains(area)
             || (image.format() != QImage::Format_RGB32 && image.format() != QImage::Format_ARGB32_Premultiplied)) {
             hide();
+            return;
+        }
+        if (!m_playing) {
+            if (m_surface && GetParent(m_surface) == parent && m_area == area
+                && paintUnderSurface(parent, area, image))
+                releaseSurface();
             return;
         }
         const auto result = submit(parent, area, image);
@@ -271,8 +305,7 @@ private:
     {
         if (!m_shown) return;
         releaseSurface();
-        // The host can have been clipped out of Qt's last flush. Repaint
-        // the same frame when the overlay goes away, even on pause.
+        // The host can have been clipped out of Qt's last flush.
         m_viewer->update();
     }
 

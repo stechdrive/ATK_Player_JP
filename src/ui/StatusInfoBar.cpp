@@ -7,6 +7,24 @@
 #include <QLabel>
 
 namespace atk::ui {
+namespace {
+
+// Reserve one line even while the message is empty. The status font can
+// fall back to a taller font for Japanese text. Changing the bar height
+// when a message expires would resize the video during playback.
+class StatusMessageLabel final : public QLabel {
+public:
+    using QLabel::QLabel;
+
+    QSize sizeHint() const override
+    {
+        return {0, fontMetrics().size(Qt::TextSingleLine, QStringLiteral("Ag再生中")).height()};
+    }
+
+    QSize minimumSizeHint() const override { return sizeHint(); }
+};
+
+} // namespace
 
 StatusInfoBar::StatusInfoBar(QWidget* parent)
     : QWidget(parent)
@@ -28,7 +46,8 @@ StatusInfoBar::StatusInfoBar(QWidget* parent)
 
     // Takes the free width, so a long message is clipped rather than pushing
     // the readout around.
-    m_message = new QLabel(this);
+    m_message = new StatusMessageLabel(this);
+    m_message->setTextFormat(Qt::PlainText);
     m_message->setObjectName(QStringLiteral("StatusMessage"));
     m_message->setProperty("atkRole", "statusValue");
     m_message->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);

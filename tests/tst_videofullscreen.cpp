@@ -212,13 +212,28 @@ void TestVideoFullscreen::pauseAndStepReturnToThePresentedPicture()
     QTRY_COMPARE_WITH_TIMEOUT(player->state(), PlayerState::Ready, 10000);
     window.enterVideoFullScreen();
     QTRY_VERIFY(window.isVideoFullScreen());
+    QSignalSpy preparations(viewer, &atk::ui::ViewerWidget::framePreparationRequested);
     player->play();
     QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() >= 8, 5000);
     QVERIFY(player->isPlaying());
     const auto frame = player->currentVideoFrame();
     const auto picture = viewer->grab().toImage();
     QVERIFY(!picture.isNull());
+    // A grab paints its own copy and can pass even if the window under
+    // the playback surface still contains an earlier frame.
+    struct PausePaint final : QObject {
+        qint64 frame = -1;
+        bool eventFilter(QObject* watched, QEvent* event) override
+        {
+            if (event->type() == QEvent::Paint)
+                frame = static_cast<atk::ui::ViewerWidget*>(watched)->displayedFrameIndex();
+            return false;
+        }
+    } paint;
+    viewer->installEventFilter(&paint);
     player->pause();
+    viewer->removeEventFilter(&paint);
+    if (!preparations.isEmpty()) QCOMPARE(paint.frame, frame.frameIndex);
     QCOMPARE(viewer->displayedFrameIndex(), frame.frameIndex);
     QCOMPARE(player->currentVideoFrame().ptsTicks, frame.ptsTicks);
     QCOMPARE(viewer->grab().toImage(), picture);

@@ -43,6 +43,7 @@ private slots:
     void sliderDoubleClickFitsWithoutMovingPlayhead();
     void stoppedHandleResizeCentresButBodyPanDoesNot();
     void statusUsesOneBasedFramesAndZeroOriginTimecode();
+    void transientStatusMessagesKeepOneLineOfSpace();
     void releasedScrubFollowsSubsequentAuthoritativeNavigation();
     void activeAndFinalScrubPresentationRemainResponsive();
     void scrubShowsFrameNumberAbovePlayhead();
@@ -473,6 +474,30 @@ void TestTimelineWidgets::statusUsesOneBasedFramesAndZeroOriginTimecode()
     model.reset();
     QCOMPARE(frame->text(), QStringLiteral("0 / 0"));
     QCOMPARE(timecode->text(), atk::timeline::timecode::placeholder());
+}
+
+void TestTimelineWidgets::transientStatusMessagesKeepOneLineOfSpace()
+{
+    atk::ui::StatusInfoBar status;
+    auto* message = status.findChild<QLabel*>(QStringLiteral("StatusMessage"));
+    QVERIFY(message);
+    status.setStyleSheet(QStringLiteral("QLabel[atkRole=\"statusValue\"] { font-family: Consolas; }"));
+    status.ensurePolished();
+    for (bool readout : {true, false}) {
+        status.setReadoutVisible(readout);
+        const int height = status.sizeHint().height();
+        const int minimum = status.minimumSizeHint().height();
+        QVERIFY(message->sizeHint().height() >= message->fontMetrics().size(
+            Qt::TextSingleLine, QStringLiteral("再生中")).height());
+        for (const auto& text : {QStringLiteral("再生中"), QStringLiteral("Playing"),
+                                 QStringLiteral("一時停止中"), QStringLiteral("Line 1\nLine 2"), QString()}) {
+            status.setMessage(text);
+            QCOMPARE(message->text(), text);
+            QCOMPARE(message->toolTip(), text);
+            QCOMPARE(status.sizeHint().height(), height);
+            QCOMPARE(status.minimumSizeHint().height(), minimum);
+        }
+    }
 }
 
 void TestTimelineWidgets::releasedScrubFollowsSubsequentAuthoritativeNavigation()
