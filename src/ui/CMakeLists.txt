@@ -146,7 +146,7 @@ target_link_libraries(atk_ui
         Qt6::Widgets
 )
 if(WIN32)
-    target_link_libraries(atk_ui PRIVATE d3d11 dxgi)
+    target_link_libraries(atk_ui PRIVATE d3d11 dxgi dwmapi)
 endif()
 
 # The Windows installer and build tree deliberately skip translation

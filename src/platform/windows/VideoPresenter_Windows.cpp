@@ -16,6 +16,7 @@
 #include <QWinEventNotifier>
 #include <qt_windows.h>
 #include <d3d11.h>
+#include <dwmapi.h>
 #include <dxgi1_3.h>
 #include <wrl/client.h>
 
@@ -69,7 +70,9 @@ bool paintUnderSurface(HWND host, const QRect& area, const QImage& image)
         area.x(), 0, 0, area.height(), image.constScanLine(area.y()), &info, DIB_RGB_COLORS);
     const bool painted = GdiFlush() && rows == area.height();
     ReleaseDC(host, dc);
-    return painted;
+    // GDI can already read the new pixels while the compositor still
+    // holds the old host image. Keep the child up through that transition.
+    return painted && SUCCEEDED(DwmFlush());
 }
 
 } // namespace
