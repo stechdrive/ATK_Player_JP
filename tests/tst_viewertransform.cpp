@@ -8,6 +8,7 @@
 #include "ui/ViewerWidget.h"
 
 #include <QApplication>
+#include <QList>
 #include <QPainter>
 #include <QSignalSpy>
 #include <QTest>
@@ -77,7 +78,8 @@ private slots:
     void resizeRules();
     void reductionKeepsOnePixelLines();
     void reductionWeightsColourByArea();
-    void actualSizeAndMagnificationKeepSourcePixels();
+    void manualZoomUsesDevicePixels();
+    void enlargementOnlyBlendsAcrossPixelBoundaries();
     void precisionDithersAtOutputSize();
     void precisionTogglePreservesOriginal();
     void transformPersistsThroughFrameChange();
@@ -296,7 +298,7 @@ void TestViewerTransform::precisionDithersAtOutputSize()
     // The same 16-bit plateau must have sub-code detail on screen, regardless
     // of viewport, fit, split position or fractional desktop scaling.
     atk::ui::ViewerImagePainter painter;
-    for (const int w : {40, 80, 96, 160}) {
+    for (const int w : {40, 72, 80, 96, 160}) {
         QImage src(w, w, QImage::Format_RGBX64);
         const auto grey = quint16(19 * 257 + 128);
         src.fill(QColor::fromRgba64(grey, grey, grey));
@@ -435,7 +437,8 @@ void TestViewerTransform::reductionWeightsColourByArea()
         QImage output(side, side, QImage::Format_RGB32);
         output.fill(Qt::yellow);
         QPainter painter(&output);
-        picture.draw(painter, output.rect(), input, qreal(side) / input.width(), false);
+        picture.drawForDisplay(painter, output.rect(), input, qreal(side) / input.width(),
+                               false, output.size(), {});
         painter.end();
         return output;
     };
@@ -467,7 +470,7 @@ void TestViewerTransform::reductionWeightsColourByArea()
     QCOMPARE(half.pixelColor(1, 1), QColor(Qt::black));
 }
 
-void TestViewerTransform::actualSizeAndMagnificationKeepSourcePixels()
+void TestViewerTransform::manualZoomUsesDevicePixels()
 {
     ViewerWidget viewer;
     viewer.resize(384, 216);
@@ -484,13 +487,90 @@ void TestViewerTransform::actualSizeAndMagnificationKeepSourcePixels()
     for (int x = 0; x < pixels.width(); ++x)
         QCOMPARE(actual.pixelColor(x, pixels.height() / 2), f.image.pixelColor(x, f.height / 2));
 
-    // Non-integer zoom must expose distinct source pixels, without greys.
+    // At 110% the boundary between the two halves bisects the middle
+    // device pixel. At 200% all twenty columns must be solid.
+    const auto split = halves(10, 10);
+    viewer.setFrame(split);
     viewer.zoomToPercent(110);
     const QImage zoomed = viewer.grab().toImage();
-    for (int x = 0; x < pixels.width(); ++x) {
-        const int red = zoomed.pixelColor(x, pixels.height() / 2).red();
-        QVERIFY(red == 0 || red == 255);
+    const auto origin = [&viewer] {
+        return (viewer.transform().imageRect().topLeft() * viewer.devicePixelRatioF()).toPoint();
+    };
+    const QPoint centre = origin() + QPoint(5, 5);
+    const auto boundary = zoomed.pixelColor(centre);
+    closeTo(boundary.red(), 127.5, 0.5);
+    closeTo(boundary.blue(), 127.5, 0.5);
+    QCOMPARE(zoomed.pixelColor(centre - QPoint(1, 0)), QColor(Qt::red));
+    QCOMPARE(zoomed.pixelColor(centre + QPoint(1, 0)), QColor(Qt::blue));
+
+    viewer.zoomToPercent(200);
+    const QImage twice = viewer.grab().toImage();
+    const QPoint row = origin() + QPoint(0, 10);
+    for (int x = 0; x < 20; ++x)
+        QCOMPARE(twice.pixelColor(row + QPoint(x, 0)), split.image.pixelColor(x / 2, 5));
+}
+
+void TestViewerTransform::enlargementOnlyBlendsAcrossPixelBoundaries()
+{
+    // Alternate columns in red, rows in green, and their intersections
+    // in blue. 192 is divisible by 8*8 so all expected codes are exact.
+    QImage pattern(8, 8, QImage::Format_RGB32);
+    for (int y = 0; y < 8; ++y) {
+        for (int x = 0; x < 8; ++x) {
+            const int red = x % 2 ? 0 : 192;
+            const int green = y % 2 ? 0 : 192;
+            pattern.setPixel(x, y, qRgb(red, green, red && green ? 192 : 0));
+        }
     }
+
+    atk::ui::ViewerImagePainter picture;
+    constexpr qreal dpr = 1.5;
+    const QSize viewport(8, 6);
+    for (auto format : {QImage::Format_RGB32, QImage::Format_ARGB32, QImage::Format_RGBX64}) {
+        const QImage source = pattern.convertToFormat(format);
+        const auto check = [&](qreal zoom, QPointF origin, const QList<int>& eighths) {
+            const int side = qRound(source.width() * zoom);
+            const QRectF target(origin / dpr, QSizeF(side / dpr, side / dpr));
+            const QRect bounds(origin.toPoint(), QSize(side, side));
+            for (bool flipped : {false, true}) {
+                QImage output(viewport * dpr, QImage::Format_RGB32);
+                output.setDevicePixelRatio(dpr);
+                output.fill(Qt::magenta);
+                QPainter p(&output);
+                picture.drawForDisplay(p, target, source, zoom, flipped, viewport, {});
+                p.end();
+                for (int y = 0; y < output.height(); ++y) {
+                    for (int x = 0; x < output.width(); ++x) {
+                        if (!bounds.contains(x, y)) {
+                            QCOMPARE(output.pixel(x, y), qRgb(255, 0, 255));
+                            continue;
+                        }
+                        const int column = flipped ? bounds.right() - x : x - bounds.left();
+                        const int u = eighths[column % eighths.size()];
+                        const int v = eighths[(y - bounds.top()) % eighths.size()];
+                        QCOMPARE(output.pixel(x, y), qRgb(24 * u, 24 * v, 3 * u * v));
+                    }
+                }
+            }
+        };
+        // Fit 8x8 into 12x9 physical pixels. Each successive boundary
+        // advances another eighth of a device pixel across the nine cells.
+        check(1.125, {1.5, 0}, {8, 1, 6, 3, 4, 5, 2, 7, 0});
+        // A panned crop must keep the phase of the full enlarged picture.
+        check(2.5, {-3, -6}, {8, 8, 4, 0, 0});
+        check(3.0, {-3, -6}, {8, 8, 8, 0, 0, 0});
+    }
+
+    // The centre covers four pixels equally. Rounding each scanline
+    // separately would push the red channel from 0.25 up to 1.
+    QImage corner(2, 2, QImage::Format_RGB32);
+    corner.fill(Qt::black);
+    corner.setPixel(0, 0, qRgb(1, 2, 255));
+    QImage output(3, 3, QImage::Format_RGB32);
+    QPainter p(&output);
+    picture.drawForDisplay(p, output.rect(), corner, 1.5, false, output.size(), {});
+    p.end();
+    QCOMPARE(output.pixel(1, 1), qRgb(0, 1, 64));
 }
 
 void TestViewerTransform::transformPersistsThroughFrameChange()

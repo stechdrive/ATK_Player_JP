@@ -12,13 +12,13 @@ struct DisplayMapping;
 /// Keep just one reduction for repaints of a paused or held picture.
 class ViewerImagePainter {
 public:
-    void draw(QPainter& painter, const QRectF& target, const QImage& source,
-              qreal zoomRatio, bool flipped);
     void drawForDisplay(QPainter& painter, const QRectF& target, const QImage& source,
                         qreal zoomRatio, bool flipped, const QSize& viewport,
                         const DisplayMapping& mapping);
 
 private:
+    void blit(QPainter& painter, const QRectF& target, const QImage& source,
+              qreal zoomRatio, bool flipped);
     bool drawPrecise(QPainter& painter, const QRectF& target, const QImage& source,
                      qreal zoomRatio, bool flipped, const QSize& viewport, const DisplayMapping& mapping);
     QImage m_preciseStage;

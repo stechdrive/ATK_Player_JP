@@ -1,4 +1,5 @@
 #include "ui/ViewerImagePainter.h"
+#include "core/ParallelRows.h"
 #include "ui/DisplayColor.h"
 #include "ui/DisplayTransform.h"
 
@@ -111,9 +112,101 @@ void reduce(const QImage& source, const QSize& pixels, QImage& output)
     done.wait();
 }
 
+QRect pixelRect(const QRectF& target, qreal dpr)
+{
+    const QSize size = (target.size() * dpr).toSize();
+    const QPointF half(size.width() / 2., size.height() / 2.);
+    return {(target.center() * dpr - half).toPoint(), size};
+}
+
+// At magnification each display pixel overlaps at most two source cells
+// per axis. Measure only the part beyond the first cell, in units of 1/65536.
+// Keep positions relative to the entire picture, even for a panned crop.
+struct Span {
+    int index;
+    unsigned second;
+};
+
+Span spanAt(int pixel, int source, int target)
+{
+    // Preserve centre sampling for an exceptional reduction that could not
+    // use the bounded reduction buffer, or a compressed pixel aspect ratio.
+    if (target < source) return {int((2LL * pixel + 1) * source / (2LL * target)), 0};
+    const qint64 begin = qint64(pixel) * source;
+    const int overlap = std::max(0, int(begin % target) - (target - source));
+    return {int(begin / target), unsigned((65536LL * overlap + source / 2) / source)};
+}
+
+// Keep the horizontal sums unrounded. Even a 16-bit channel fits in 32
+// bits until the vertical weights are applied.
+struct Area {
+    unsigned x, y;
+
+    unsigned channel(unsigned a, unsigned b, unsigned c, unsigned d) const
+    {
+        const quint64 top = a * (65536 - x) + b * x;
+        const quint64 bottom = c * (65536 - x) + d * x;
+        return unsigned((top * (65536 - y) + bottom * y + 0x80000000ull) >> 32);
+    }
+
+    QRgb mix(QRgb a, QRgb b, QRgb c, QRgb d) const
+    {
+        return qRgba(channel(qRed(a), qRed(b), qRed(c), qRed(d)),
+                     channel(qGreen(a), qGreen(b), qGreen(c), qGreen(d)),
+                     channel(qBlue(a), qBlue(b), qBlue(c), qBlue(d)),
+                     channel(qAlpha(a), qAlpha(b), qAlpha(c), qAlpha(d)));
+    }
+
+    QRgba64 mix(QRgba64 a, QRgba64 b, QRgba64 c, QRgba64 d) const
+    {
+        return QRgba64::fromRgba64(channel(a.red(), b.red(), c.red(), d.red()),
+                                   channel(a.green(), b.green(), c.green(), d.green()),
+                                   channel(a.blue(), b.blue(), c.blue(), d.blue()), 65535);
+    }
+};
+
+template<typename Pixel>
+bool magnify(const QImage& source, const QRect& picture, const QRect& bounds, bool flipped,
+             QImage& output)
+{
+    if (output.size() != bounds.size() || output.format() != source.format())
+        output = QImage(bounds.size(), source.format());
+    if (output.isNull()) return false;
+
+    const auto* src = reinterpret_cast<const Pixel*>(source.constBits());
+    const qsizetype stride = source.bytesPerLine() / sizeof(Pixel);
+    auto* dst = reinterpret_cast<Pixel*>(output.bits());
+    const int w = bounds.width();
+    std::vector<Span> xs(w);
+    for (int x = 0; x < w; ++x) {
+        const int column = x + bounds.left() - picture.left();
+        xs[x] = spanAt(flipped ? picture.width() - 1 - column : column,
+                       source.width(), picture.width());
+    }
+    parallelRows(output.rect(), [&](int from, int until) {
+        for (int y = from; y < until; ++y) {
+            const Span sy = spanAt(y + bounds.top() - picture.top(), source.height(), picture.height());
+            const auto* row = src + sy.index * stride;
+            const auto* next = sy.second ? row + stride : row;
+            auto* out = dst + qsizetype(y) * w;
+            for (int x = 0; x < w; ++x) {
+                const Span sx = xs[x];
+                const int i = sx.index;
+                if (!sx.second && !sy.second) {
+                    out[x] = row[i];
+                    continue;
+                }
+                const int j = sx.second ? i + 1 : i;
+                out[x] = Area{sx.second, sy.second}.mix(row[i], row[j], next[i], next[j]);
+            }
+        }
+    });
+    return true;
+}
+
 } // namespace
 
-void ViewerImagePainter::draw(QPainter& painter, const QRectF& target, const QImage& source,
+void ViewerImagePainter::blit(QPainter& painter, const QRectF& target, const QImage& source,
                               qreal zoomRatio, bool flipped)
 {
     // QPainter's smooth transform samples only neighbouring pixels. On a
@@ -133,18 +226,21 @@ void ViewerImagePainter::draw(QPainter& painter, const QRectF& target, const QIm
         m_reduced = {};
     }
 
-    // Blit the filtered result 1:1. Don't filter it again at a fractional
-    // origin. Keep the original pixel-inspection behaviour above 100%.
+    // Blit the reduction 1:1. Snap integer zooms to the device grid so a
+    // half-pixel margin or a fractional pan never blurs the original.
     const bool reduced = !m_reduced.isNull();
     QRectF destination = target;
     if (reduced) {
         destination.setSize(QSizeF(pixels) / dpr);
         destination.moveCenter(target.center());
+    } else if (zoomRatio >= 1.0) {
+        const QRect picture = pixelRect(target, dpr);
+        destination = QRectF(QPointF(picture.topLeft()) / dpr, QSizeF(pixels) / dpr);
     }
     painter.save();
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, !reduced && zoomRatio <= 1.0);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, !reduced && zoomRatio < 1.0);
     if (flipped) {
-        painter.translate(target.left() + target.right(), 0.0);
+        painter.translate(destination.left() + destination.right(), 0.0);
         painter.scale(-1.0, 1.0);
     }
     painter.drawImage(destination, reduced ? m_reduced : source);
@@ -159,9 +255,8 @@ bool ViewerImagePainter::drawPrecise(QPainter& painter, const QRectF& target, co
     // transform. Dither in physical output pixels, even on a scaled desktop.
     const qreal dpr = painter.device()->devicePixelRatioF();
     const QRect screen(QPoint(), (QSizeF(viewport) * dpr).toSize());
-    const QSize size = (target.size() * dpr).toSize();
-    const QPoint corner = (target.center() * dpr - QPointF(size.width() / 2., size.height() / 2.)).toPoint();
-    const QRect picture(corner, size);
+    const QRect picture = pixelRect(target, dpr);
+    const QSize size = picture.size();
     const QRect bounds = screen.intersected(picture);
     if (bounds.isEmpty()) return true;
     const QImage* input = &source;
@@ -186,25 +281,7 @@ bool ViewerImagePainter::drawPrecise(QPainter& painter, const QRectF& target, co
             m_reduced = {};
         }
         if (flipped || bounds != picture || input->size() != size) {
-            if (m_preciseStage.size() != bounds.size())
-                m_preciseStage = QImage(bounds.size(), QImage::Format_RGBX64);
-            if (m_preciseStage.isNull()) return false;
-            // Select the source pixel under each destination pixel centre.
-            // Using the integer index avoids an implicit 8-bit raster path.
-            const auto index = [](int pixel, int src, int dst) {
-                return int((2LL * pixel + 1) * src / (2LL * dst));
-            };
-            std::vector<int> xs(bounds.width());
-            for (int x = 0; x < bounds.width(); ++x) {
-                const int sx = index(x + bounds.x() - corner.x(), input->width(), size.width());
-                xs[x] = flipped ? input->width() - 1 - sx : sx;
-            }
-            for (int y = 0; y < bounds.height(); ++y) {
-                const int sy = index(y + bounds.y() - corner.y(), input->height(), size.height());
-                const auto* src = reinterpret_cast<const QRgba64*>(input->constScanLine(sy));
-                auto* dst = reinterpret_cast<QRgba64*>(m_preciseStage.scanLine(y));
-                for (int x = 0; x < bounds.width(); ++x) dst[x] = src[xs[x]];
-            }
+            if (!magnify<QRgba64>(*input, picture, bounds, flipped, m_preciseStage)) return false;
             input = &m_preciseStage;
         }
     }
@@ -244,10 +321,14 @@ void ViewerImagePainter::drawForDisplay(QPainter& painter, const QRectF& target,
     m_preciseStage = {};
     const auto original = [&] {
         m_display = {};
-        draw(painter, target, source, zoomRatio, flipped);
+        blit(painter, target, source, zoomRatio, flipped);
     };
-    if (mapping.isEmpty()) return original();
+    if (source.isNull()) return;
     const auto dpr = painter.device()->devicePixelRatioF();
+    const QRect pixels = pixelRect(target, dpr);
+    const bool fractional = zoomRatio >= 1.0
+        && (pixels.width() % source.width() || pixels.height() % source.height());
+    if (!fractional && mapping.isEmpty()) return original();
     const QRectF picture(target.topLeft() * dpr, target.size() * dpr);
     const QRect screen(QPoint(), (QSizeF(viewport) * dpr).toSize());
     const bool direct = !flipped && source.format() == QImage::Format_RGB32
@@ -255,17 +336,16 @@ void ViewerImagePainter::drawForDisplay(QPainter& painter, const QRectF& target,
     // Rounding a positive half-pixel to a new origin can leave the image
     // starting at -0.5 in scratch space. Qt then rounds in the opposite
     // direction. Include both edges and keep the original sampling phase.
-    const QRect bounds = picture.toAlignedRect().adjusted(-1, -1, 1, 1).intersected(screen);
+    const QRect bounds = (fractional ? pixels : picture.toAlignedRect().adjusted(-1, -1, 1, 1))
+                             .intersected(screen);
     if (bounds.isEmpty()) return;
     const auto firstRegion = std::find_if(mapping.regions.cbegin(), mapping.regions.cend(),
         [&](const auto& part) { return part.pixels.intersects(bounds); });
     const bool manual = firstRegion != mapping.regions.cend();
-    if (!mapping.gamma24 && !manual) return original();
+    if (!fractional && !mapping.gamma24 && !manual) return original();
 
-    // Pixel inspection above 100% repeats source pixels without mixing
-    // neighbours. For a single output, convert each pixel only once before
-    // enlargement. Keep the clipped path below for large images and seams.
-    if (zoomRatio > 1.0 && source.format() == QImage::Format_RGB32
+    // Only integer enlargement commutes with the monitor colour transform.
+    if (!fractional && zoomRatio > 1.0 && source.format() == QImage::Format_RGB32
         && qint64(source.width()) * source.height() < qint64(bounds.width()) * bounds.height()
         && (!manual || firstRegion->pixels.contains(bounds))) {
         if (m_display.size() != source.size() || m_display.format() != source.format())
@@ -274,24 +354,32 @@ void ViewerImagePainter::drawForDisplay(QPainter& painter, const QRectF& target,
                                        manual ? firstRegion->transform.get() : nullptr))
             return original();
         m_display.setDevicePixelRatio(source.devicePixelRatio());
-        return draw(painter, target, m_display, zoomRatio, flipped);
+        return blit(painter, target, m_display, zoomRatio, flipped);
     }
 
     // Only rasterise the visible picture, even for a very large zoom. Keep
     // letterbox, tracing paper, annotations and counters out of the transform.
-    const bool opaque = picture == QRectF(screen) && source.format() == QImage::Format_RGB32;
-    const auto format = opaque ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied;
-    if (m_display.size() != bounds.size() || m_display.format() != format)
-        m_display = QImage(bounds.size(), format);
-    if (m_display.isNull()) return original();
-    m_display.setDevicePixelRatio(dpr);
     const QPointF origin = QPointF(bounds.topLeft()) / dpr;
-    if (!direct) {
-        // Filter in the original picture space before converting the result.
-        if (!opaque) m_display.fill(Qt::transparent);
-        QPainter stage(&m_display);
-        stage.translate(-origin);
-        draw(stage, target, source, zoomRatio, flipped);
+    if (fractional) {
+        m_reduced = {};
+        const auto input = source.format() == QImage::Format_RGB32
+            ? source : source.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        if (input.isNull() || !magnify<QRgb>(input, pixels, bounds, flipped, m_display))
+            return original();
+        m_display.setDevicePixelRatio(dpr);
+    } else {
+        const bool opaque = picture == QRectF(screen) && source.format() == QImage::Format_RGB32;
+        const auto format = opaque ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied;
+        if (m_display.size() != bounds.size() || m_display.format() != format)
+            m_display = QImage(bounds.size(), format);
+        if (m_display.isNull()) return original();
+        m_display.setDevicePixelRatio(dpr);
+        if (!direct) {
+            if (!opaque) m_display.fill(Qt::transparent);
+            QPainter stage(&m_display);
+            stage.translate(-origin);
+            blit(stage, target, source, zoomRatio, flipped);
+        }
     }
     const auto& input = direct ? source : m_display;
     QRegion remaining(m_display.rect());

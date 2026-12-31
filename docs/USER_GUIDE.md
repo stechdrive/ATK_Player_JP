@@ -247,6 +247,13 @@ icon at the top right) opens the clip's folder in Explorer (Windows) or Finder
 (**Fit**, or a percentage). Its menu zooms in and out, fits the picture, or
 picks 25%, 50%, 100%, 200% or 400%. The button beside it fits the picture.
 
+In ATK Player JP, use 100% (`Ctrl+1`) or a whole-number multiple such as
+200% or 400% to inspect individual pixels. At 200%, each source pixel fills
+a 2×2 block. At fractional enlargements such as 125%, only screen pixels
+that span a source pixel boundary blend colours in proportion to the area
+covered. This keeps fine lines and lettering more even with both manual
+zoom and full-screen Fit.
+
 **Cinema mode**: the wide-rectangle button at the right of the bottom bar (or
 `C`, or **View > Cinema Mode**) widens the picture without going full screen.
 The playlist steps aside and the timeline drops to the basics: the waveform

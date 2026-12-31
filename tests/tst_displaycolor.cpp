@@ -63,7 +63,7 @@ private slots:
     void changedBytesAndMissingProfilesInvalidateOldTransforms();
     void scalingAndFlippingPrecedeDisplayCorrection();
     void fractionalEdgesKeepTheSameSourcePixels();
-    void singleOutputEnlargementPreservesPixelInspection();
+    void singleOutputEnlargementFiltersBeforeCorrection();
     void automaticCurveFollowsEachSignal();
     void gammaAndComparisonDoNotChangeSourcePixels();
     void windowSettingsSurviveRestart();
@@ -333,7 +333,7 @@ void TestDisplayColor::fractionalEdgesKeepTheSameSourcePixels()
             expected.fill(Qt::black);
             QImage actual = expected;
             QPainter reference(&expected);
-            raw.draw(reference, target, input, view.zoom, flip);
+            raw.drawForDisplay(reference, target, input, view.zoom, flip, view.size, {});
             reference.end();
             QVERIFY(DisplayTransform::convert(expected, expected, upper, false, transform.get()));
             QPainter output(&actual);
@@ -351,14 +351,16 @@ void TestDisplayColor::fractionalEdgesKeepTheSameSourcePixels()
     QCOMPARE(coverage.pixel(1, 0), qPremultiply((coverage.pixel(2, 0) & 0xffffffu) | 0x80000000u));
 }
 
-void TestDisplayColor::singleOutputEnlargementPreservesPixelInspection()
+void TestDisplayColor::singleOutputEnlargementFiltersBeforeCorrection()
 {
     const auto transform = DisplayTransform::fromIcc(wideProfile());
     QVERIFY(transform);
+    // Mixing adjacent dark and bright columns before the nonlinear
+    // display transform must give the same result as the raw draw below.
     QImage source(112, 63, QImage::Format_RGB32);
     for (int y = 0; y < source.height(); ++y)
         for (int x = 0; x < source.width(); ++x)
-            source.setPixel(x, y, qRgb(2 * x, 4 * y, (x ^ y) * 2));
+            source.setPixel(x, y, qRgb(x % 2 ? 255 : 0, 4 * y, (x ^ y) * 2));
     const auto key = source.cacheKey();
     const QSize viewport(360, 198);
     const QRectF picture(3.25, -1.75, 355.6, 200.025);
@@ -372,7 +374,7 @@ void TestDisplayColor::singleOutputEnlargementPreservesPixelInspection()
             expected.fill(Qt::black);
             QImage actual = expected;
             QPainter reference(&expected);
-            raw.draw(reference, picture, source, zoom, flipped);
+            raw.drawForDisplay(reference, picture, source, zoom, flipped, viewport, {});
             reference.end();
             QVERIFY(DisplayTransform::convert(expected, expected, expected.rect(),
                                               true, manual ? transform.get() : nullptr));
