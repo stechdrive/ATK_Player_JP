@@ -14,12 +14,16 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCursor>
 #include <QDockWidget>
+#include <QEnterEvent>
 #include <QMouseEvent>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
+#include <QTimerEvent>
 #include <QWindow>
 
 using atk::commands::CommandId;
@@ -72,6 +76,7 @@ private slots:
     void shortcutAndEscapeSynchronizeAction();
     void reviewCurveShortcutsFollowTheClipInWindowAndFullscreen();
     void mouseControlsSurviveFullscreenAndComparison();
+    void mouseMovementRestoresIdleCursor();
     void reusedHostFollowsClickThenReturnsToViewerScreen();
     void playingPlaylistTransitionRemainsFullscreen();
     void loopAndLayoutRemainUnchanged();
@@ -469,6 +474,69 @@ void TestVideoFullscreen::mouseControlsSurviveFullscreenAndComparison()
     QTRY_VERIFY(!window.isVideoFullScreen());
     QCOMPARE(transport.size(), 6);
     QVERIFY(window.isComparisonActive());
+}
+
+void TestVideoFullscreen::mouseMovementRestoresIdleCursor()
+{
+    QTemporaryDir directory;
+    atk::ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(window.openProjectFile(writeProject(directory, 2)));
+    auto* a = window.viewerA();
+    auto* b = window.viewerB();
+    QTRY_VERIFY_WITH_TIMEOUT(a->displayedFrameIndex() >= 0, 10000);
+    const bool trackingA = a->hasMouseTracking();
+    const bool trackingB = b->hasMouseTracking();
+
+    window.enterVideoFullScreen();
+    auto* host = window.findChild<atk::ui::VideoFullscreenWindow*>();
+    QVERIFY(host && QTest::qWaitForWindowExposed(host));
+    auto* idle = host->findChild<QTimer*>(QString(), Qt::FindDirectChildrenOnly);
+    QVERIFY(idle);
+    auto expireCursor = [&](QWidget* viewer) {
+        QCOMPARE(viewer->window(), host);
+        QVERIFY(idle->isActive());
+        QCOMPARE(idle->interval(), 2500);
+        // Expire the actual single-shot timer without waiting 2.5 s per cycle.
+        QTimerEvent timeout(idle->timerId());
+        QApplication::sendEvent(idle, &timeout);
+        QCOMPARE(viewer->cursor().shape(), Qt::BlankCursor);
+        QVERIFY(!idle->isActive());
+    };
+    auto checkMovement = [&](QWidget* viewer, int offset) {
+        expireCursor(viewer);
+        // Go through the window so Qt applies buttonless mouse tracking rules.
+        const QPoint point = viewer->mapTo(host, viewer->rect().center() + QPoint(offset, 0));
+        QTest::mouseMove(host->windowHandle(), point);
+        QCOMPARE(viewer->cursor().shape(), Qt::ArrowCursor);
+        QVERIFY(idle->isActive());
+    };
+    checkMovement(a, -20);
+    expireCursor(a);
+    const QPoint center = a->rect().center();
+    QEnterEvent enter(center, a->mapTo(host, center), a->mapToGlobal(center));
+    QApplication::sendEvent(a, &enter);
+    QCOMPARE(a->cursor().shape(), Qt::ArrowCursor);
+    QVERIFY(idle->isActive());
+
+    command(window, "draw.annotateMode")->trigger();
+    QVERIFY(a->annotateMode());
+    command(window, "draw.annotateMode")->trigger();
+    QVERIFY(!a->annotateMode());
+    checkMovement(a, 20);
+    window.exitVideoFullScreen();
+    QVERIFY(!idle->isActive());
+    QCOMPARE(a->hasMouseTracking(), trackingA);
+
+    command(window, "view.toggleComparison")->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(b->displayedFrameIndex() >= 0, 10000);
+    window.enterVideoFullScreen();
+    QVERIFY(QTest::qWaitForWindowExposed(host));
+    checkMovement(a, 0);
+    checkMovement(b, 0);
+    window.exitVideoFullScreen();
+    QCOMPARE(a->hasMouseTracking(), trackingA);
+    QCOMPARE(b->hasMouseTracking(), trackingB);
 }
 
 void TestVideoFullscreen::reusedHostFollowsClickThenReturnsToViewerScreen()

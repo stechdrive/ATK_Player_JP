@@ -324,6 +324,9 @@ void ViewerWidget::setVideoOnlyPresentation(bool enabled)
 {
     if (m_videoOnlyPresentation == enabled) return;
     m_videoOnlyPresentation = enabled;
+    // The fullscreen host filters this viewer's mouse moves to restore the
+    // idle cursor. Tracking on the host alone misses moves without a button.
+    setMouseTracking(m_videoOnlyPresentation || m_annotateMode);
     update();
 }
 
@@ -816,7 +819,7 @@ void ViewerWidget::setAnnotateMode(bool enabled)
         clearSelection();
         m_hoverPosition.reset();
     }
-    setMouseTracking(enabled);
+    setMouseTracking(m_videoOnlyPresentation || m_annotateMode);
     setAttribute(Qt::WA_TabletTracking, enabled);
     updateAnnotateCursor();
     update();

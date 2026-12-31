@@ -105,7 +105,9 @@ bool VideoFullscreenWindow::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
-    if (event->type() == QEvent::MouseMove) showCursorTemporarily();
+    // On Windows the first move into the window can arrive as Enter alone.
+    if (event->type() == QEvent::MouseMove || event->type() == QEvent::Enter)
+        showCursorTemporarily();
     return false;
 }
 
