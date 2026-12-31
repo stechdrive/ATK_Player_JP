@@ -62,7 +62,7 @@ public:
 
 public slots:
     /// Scans `filePath`, emitting peaks tagged with `sourceGeneration`.
-    void analyse(const QString& filePath, quint64 sourceGeneration);
+    void analyse(const QString& filePath, quint64 sourceGeneration, const QByteArray& expectedIdentity = {});
     void readEditAudio(const atk::media::EditAudioRequest& request, quint64 generation);
 
     /// Releases the reader on the owning thread, before the thread is joined.

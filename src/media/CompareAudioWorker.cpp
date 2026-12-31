@@ -15,11 +15,12 @@ bool CompareAudioWorker::validateSource(const QString& path, QString* error)
     AudioSourceReader reader;
     return reader.open(path, AudioFormat{48000, 2, 2}, error);
 }
-void CompareAudioWorker::openSource(const QString& path, int rate, int channels, quint64 generation)
+void CompareAudioWorker::openSource(const QString& path, int rate, int channels, quint64 generation,
+                                    const QByteArray& expectedIdentity)
 {
     m_running = false; m_generation = generation; m_reader->close(); if (m_buffer) m_buffer->clear();
     m_format = {rate, channels, 2}; QString error;
-    if (path.isEmpty() || !m_reader->open(path, m_format, &error)) {
+    if (path.isEmpty() || !m_reader->open(path, m_format, &error, expectedIdentity)) {
         emit sourceUnavailable(error.isEmpty() ? QCoreApplication::translate("CompareAudioWorker", "No comparison audio source.") : error, generation); return;
     }
     emit sourceReady(m_reader->durationUs(), m_reader->startTimeUs(), generation);

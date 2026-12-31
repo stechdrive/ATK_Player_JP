@@ -152,6 +152,7 @@ class TestExport : public QObject {
 private slots:
     void compositorModesAreDeterministic();
     void rendererUsesInclusiveRangeAndRelativePts();
+    void exportRejectsReplacedSource();
     void exactCfrRanges_data(); void exactCfrRanges();
     void humanRangePreservesFirstAndLastImages();
     void fullLegacyClipHas48Frames();
@@ -256,6 +257,32 @@ void TestExport::rendererUsesInclusiveRangeAndRelativePts()
     QVERIFY2(renderer.render(10, first, &error), qPrintable(error));
     QVERIFY2(renderer.render(12, last, &error), qPrintable(error));
     QCOMPARE(first.outputPtsTicks, qint64(0)); QVERIFY(last.outputPtsTicks > first.outputPtsTicks);
+}
+
+void TestExport::exportRejectsReplacedSource()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    auto spec = specFor(fixture(), directory.filePath(QStringLiteral("review.mp4")), 10, 10);
+    QVERIFY(spec.sourceA.metadata.isValid());
+    const auto original = spec.sourceA;
+    // Also exercise platforms where the reopened decoder cannot supply an ID.
+    spec.sourceA.metadata.fileIdentity.append('x');
+    exporter::ExportRenderer renderer;
+    QString error;
+    QVERIFY(!renderer.open(spec, &error));
+    QVERIFY2(error.contains(QFileInfo(fixture()).fileName()), qPrintable(error));
+
+    spec.sourceB = spec.sourceA;
+    spec.sourceA = original;
+    spec.comparison = true;
+    spec.kind = exporter::ExportKind::CurrentFrame;
+    spec.outputPath = directory.filePath(QStringLiteral("comparison.png"));
+    QVERIFY2(spec.validate().isEmpty(), qPrintable(spec.validate()));
+    error.clear();
+    QVERIFY(!runExport(spec, &error));
+    QVERIFY2(error.contains(QFileInfo(fixture()).fileName()), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(spec.outputPath));
 }
 
 void TestExport::exactCfrRanges_data()

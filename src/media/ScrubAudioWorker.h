@@ -69,7 +69,7 @@ public:
 public slots:
     /// Opens the file for grain extraction in `format`.
     void openSource(const QString& filePath, int sampleRate, int channelCount,
-                    quint64 sourceGeneration);
+                    quint64 sourceGeneration, const QByteArray& expectedIdentity = {});
 
     void closeSource();
 

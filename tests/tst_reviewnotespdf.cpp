@@ -745,17 +745,26 @@ void TestReviewNotesPdf::interruptedCombinedJobLeavesDestinationIntact()
     QVERIFY(file.open(QIODevice::WriteOnly));
     file.write("previous");
     file.close();
-    for (const bool cancel : {false, true}) {
+    enum class Interruption { Missing, Replaced, Cancel };
+    for (auto interruption : {Interruption::Missing, Interruption::Replaced, Interruption::Cancel}) {
+        const bool cancel = interruption == Interruption::Cancel;
         QVector<exporter::ReviewNotesSource> sources{{spec, {}, QStringLiteral("A")}, {spec, {}, QStringLiteral("B")}};
-        if (!cancel) sources[1].spec.sourceA.path = dir.filePath(QStringLiteral("missing.mov"));
+        if (interruption == Interruption::Missing)
+            sources[1].spec.sourceA.path = dir.filePath(QStringLiteral("missing.mov"));
+        if (interruption == Interruption::Replaced)
+            sources[1].spec.sourceA.metadata.fileIdentity.append('x');
         exporter::ReviewNotesJob job(sources, {}, options);
+        QSignalSpy completed(&job, &exporter::ReviewNotesJob::completed);
         QSignalSpy cancelled(&job, &exporter::ReviewNotesJob::cancelled);
         QSignalSpy failed(&job, &exporter::ReviewNotesJob::failed);
         if (cancel) connect(&job, &exporter::ReviewNotesJob::progress, &job, &exporter::ReviewNotesJob::cancel);
         job.start();
-        QTRY_VERIFY_WITH_TIMEOUT(!cancelled.isEmpty() || !failed.isEmpty(), 30000);
+        QTRY_VERIFY_WITH_TIMEOUT(!completed.isEmpty() || !cancelled.isEmpty() || !failed.isEmpty(), 30000);
+        QVERIFY(completed.isEmpty());
         QCOMPARE(cancelled.size(), cancel ? 1 : 0);
         QCOMPARE(failed.size(), cancel ? 0 : 1);
+        if (interruption == Interruption::Replaced)
+            QVERIFY(failed.first().first().toString().contains(QFileInfo(fixture()).fileName()));
         QVERIFY(file.open(QIODevice::ReadOnly));
         QCOMPARE(file.readAll(), QByteArray("previous"));
         file.close();

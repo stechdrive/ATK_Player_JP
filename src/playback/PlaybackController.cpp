@@ -17,6 +17,7 @@ extern "C" {
 }
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QThread>
 #include <QTimer>
 
@@ -257,6 +258,8 @@ PlaybackController::PlaybackController(timeline::TimelineModel* timeline, QObjec
 
     connect(this, &PlaybackController::requestScrubSource,
             m_scrubAudioWorker, &media::ScrubAudioWorker::openSource);
+    connect(this, &PlaybackController::requestScrubClose,
+            m_scrubAudioWorker, &media::ScrubAudioWorker::closeSource);
     connect(this, &PlaybackController::requestStepSamples,
             m_scrubAudioWorker, &media::ScrubAudioWorker::requestSamples);
     connect(this, &PlaybackController::requestScrubGrain,
@@ -550,7 +553,8 @@ void PlaybackController::onScrubGrain(const QByteArray& pcm, qint64 requestedUs,
 
 void PlaybackController::startWaveformAnalysis(const QString& filePath, bool sourceHasAudio,
                                                qint64 timeOffsetUs,
-                                               quint64 selectionGeneration)
+                                               quint64 selectionGeneration,
+                                               const QByteArray& expectedIdentity)
 {
     const quint64 waveformGeneration = ++m_waveformGeneration;
     // Cancel whatever is running before the new source generation is announced,
@@ -569,7 +573,7 @@ void PlaybackController::startWaveformAnalysis(const QString& filePath, bool sou
 
     if (m_waveformWorker != nullptr && sourceHasAudio && !filePath.isEmpty()) {
         emit waveformAnalysingChanged(true);
-        emit requestWaveform(filePath, waveformGeneration);
+        emit requestWaveform(filePath, waveformGeneration, expectedIdentity);
     } else {
         emit waveformAnalysingChanged(false);
     }
@@ -578,15 +582,17 @@ void PlaybackController::startWaveformAnalysis(const QString& filePath, bool sou
 void PlaybackController::setComparisonWaveformSource(const QString& path, bool sourceHasAudio,
                                                      qint64 providerOriginUs,
                                                      qint64 masterOriginUs,
-                                                     quint64 selectionGeneration)
+                                                     quint64 selectionGeneration,
+                                                     const QByteArray& expectedIdentity)
 {
     startWaveformAnalysis(path, sourceHasAudio, providerOriginUs - masterOriginUs,
-                          selectionGeneration);
+                          selectionGeneration, expectedIdentity);
 }
 
 void PlaybackController::clearComparisonWaveformSource(quint64 selectionGeneration)
 {
-    startWaveformAnalysis(m_metadata.filePath, m_metadata.hasAudio, 0, selectionGeneration);
+    startWaveformAnalysis(m_metadata.filePath, m_metadata.hasAudio, 0, selectionGeneration,
+                          m_metadata.fileIdentity);
 }
 
 void PlaybackController::updateComparisonWaveformMapping(qint64 timeOffsetUs,
@@ -673,6 +679,21 @@ void PlaybackController::haltPlaybackMachinery()
 // Media
 // ---------------------------------------------------------------------------
 
+void PlaybackController::closeAudioReaders()
+{
+    // A silent clip, a still, or a failed open will never send a replacement
+    // scrub source. Explicitly close the old one even in those cases.
+    emit requestScrubClose();
+    startWaveformAnalysis({}, false, 0, 0);
+    if (m_compareAudioOverride) {
+        emit requestCompareAudioClose(++m_compareAudioGeneration);
+        m_compareAudioOverride = false;
+        m_compareAudioAvailable = false;
+        m_compareAudioPath.clear();
+        emit requestPrimaryAudioEnabled(true);
+    }
+}
+
 void PlaybackController::openMedia(const QString& filePath,
                                    const media::ImageSourceOptions& still, media::VideoColorMode colorMode)
 {
@@ -690,6 +711,7 @@ void PlaybackController::openMedia(const QString& filePath,
     // Tear the previous session down completely before the new one starts, so
     // nothing from the old file survives into the new one.
     haltPlaybackMachinery();
+    closeAudioReaders();
     m_audioActive = false;
     m_cache.setSourceGeneration(sourceGeneration);
     m_queue.setSourceGeneration(sourceGeneration);
@@ -709,11 +731,6 @@ void PlaybackController::openMedia(const QString& filePath,
 
     setState(PlayerState::Loading);
     emit loadingChanged(true);
-
-    // Waveform analysis starts immediately and runs on its own thread, so the
-    // picture appears without waiting for it. A still image has no sound to
-    // analyse, so it does not even start.
-    startWaveformAnalysis(filePath, !media::isStillImagePath(filePath), 0, sourceGeneration);
 
     emit requestOpen(filePath, sourceGeneration, still, m_preferHardware, colorMode);
 }
@@ -737,6 +754,7 @@ void PlaybackController::closeMedia()
     const quint64 sourceGeneration = m_generations->bumpSource();
 
     haltPlaybackMachinery();
+    closeAudioReaders();
     emit requestClose();
 
     m_audioActive = false;
@@ -759,12 +777,14 @@ void PlaybackController::closeMedia()
     setState(PlayerState::Empty);
 }
 
-void PlaybackController::releaseMediaFiles()
+void PlaybackController::updateMediaPath(const QString& oldPath, const QString& newPath)
 {
-    closeMedia();
-    if (m_scrubAudioWorker != nullptr)
-        QMetaObject::invokeMethod(m_scrubAudioWorker, &media::ScrubAudioWorker::closeSource, Qt::QueuedConnection);
-    if (m_waveformWorker != nullptr) m_waveformWorker->requestAnalysis(++m_waveformGeneration);
+    if (oldPath.isEmpty() || newPath.isEmpty()) return;
+    if (!m_compareAudioOverride && m_waveformSourcePath == oldPath) m_waveformSourcePath = newPath;
+    if (m_metadata.filePath == oldPath) {
+        m_metadata.filePath = newPath;
+        m_metadata.fileName = QFileInfo(newPath).fileName();
+    }
 }
 
 void PlaybackController::onWorkerMediaOpened(const media::MediaMetadata& metadata,
@@ -778,6 +798,9 @@ void PlaybackController::onWorkerMediaOpened(const media::MediaMetadata& metadat
 
     m_metadata = metadata;
     m_hasMedia = true;
+    // Wait for the video reader's actual identity before opening a second
+    // handle. The original name may already refer to another take.
+    if (!m_compareAudioOverride) clearComparisonWaveformSource(sourceGeneration);
     emit loadingChanged(false);
 
     // Real media replaces the placeholder extent entirely; setFrameCount()
@@ -826,7 +849,7 @@ void PlaybackController::onWorkerMediaOpened(const media::MediaMetadata& metadat
         configureScrubOutput(scrubFormat);
         if (m_scrubAudio && m_scrubAudio->isOpen()) {
             emit requestScrubSource(metadata.filePath, scrubFormat.sampleRate,
-                                    scrubFormat.channelCount, sourceGeneration);
+                                    scrubFormat.channelCount, sourceGeneration, metadata.fileIdentity);
         }
     }
 
@@ -2239,7 +2262,8 @@ void PlaybackController::restartSelectedAudioAt(qint64 sourceATimeUs)
 }
 
 void PlaybackController::setComparisonAudioSource(const QString& path, qint64 providerOriginUs,
-                                                  qint64 compareOriginUs, bool sourceHasAudio)
+                                                  qint64 compareOriginUs, bool sourceHasAudio,
+                                                  const QByteArray& expectedIdentity)
 {
     clearEditReview();
     const bool playing = isPlaying();
@@ -2258,9 +2282,9 @@ void PlaybackController::setComparisonAudioSource(const QString& path, qint64 pr
         ? m_audioOutput->actualFormat() : media::AudioFormat{48000, 2, 2};
     configureScrubOutput(format);
     emit requestCompareAudioOpen(sourceHasAudio ? path : QString(), format.sampleRate,
-                                 format.channelCount, m_compareAudioGeneration);
+                                 format.channelCount, m_compareAudioGeneration, expectedIdentity);
     emit requestScrubSource(sourceHasAudio ? path : QString(), format.sampleRate,
-                            format.channelCount, m_generations->currentSource());
+                            format.channelCount, m_generations->currentSource(), expectedIdentity);
     cancelReviewAudio();
     if (playing) {
         m_playbackStartUs = currentUs;
@@ -2292,8 +2316,8 @@ void PlaybackController::clearComparisonAudioSource()
         emit requestConfigureAudio(format.sampleRate, format.channelCount);
         configureScrubOutput(format);
         emit requestScrubSource(m_metadata.filePath, format.sampleRate, format.channelCount,
-                                m_generations->currentSource());
-    }
+                                m_generations->currentSource(), m_metadata.fileIdentity);
+    } else emit requestScrubClose();
     cancelReviewAudio();
     if (playing) {
         m_playbackStartUs = currentUs;

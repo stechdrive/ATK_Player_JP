@@ -3,6 +3,7 @@
 #include "media/MediaSource.h"
 #include "playback/CompareSession.h"
 #include "timeline/EditReview.h"
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QThread>
 #include <algorithm>
@@ -48,6 +49,12 @@ void CompareVideoLane::open(const QUuid& id, const std::shared_ptr<media::MediaS
     m_cache.setSourceGeneration(generation);
     emit loadingChanged(true);
     emit requestOpen(source->filePath(), generation, source->imageOptions(), false, source->videoColorMode());
+}
+void CompareVideoLane::updateMediaPath(const QString& oldPath, const QString& newPath)
+{
+    if (!m_ready || m_metadata.filePath != oldPath || newPath.isEmpty()) return;
+    m_metadata.filePath = newPath;
+    m_metadata.fileName = QFileInfo(newPath).fileName();
 }
 void CompareVideoLane::setVideoColorMode(media::VideoColorMode mode)
 {

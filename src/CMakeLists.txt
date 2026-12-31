@@ -205,6 +205,7 @@ set(ATK_CORE_HEADERS
 
     platform/ClockedAudioStream.h
     platform/CompoundStorage.h
+    platform/MediaFile.h
     platform/PlatformInfo.h
     platform/VideoDevice.h
 )
@@ -214,6 +215,7 @@ set(ATK_CORE_HEADERS
 if(WIN32)
     list(APPEND ATK_CORE_SOURCES platform/windows/ClockedAudioStream_Windows.cpp
                                  platform/windows/CompoundStorage_Windows.cpp
+                                 platform/windows/MediaFile_Windows.cpp
                                  platform/windows/PlatformInfo_Windows.cpp
                                  platform/windows/VideoDevice_Windows.cpp)
 elseif(APPLE)

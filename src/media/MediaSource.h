@@ -27,6 +27,8 @@ public:
     explicit MediaSource(QString filePath);
 
     const QString& filePath() const { return m_filePath; }
+    /// The same file at a new path. Preserve its probe and inspection settings.
+    void relocate(const QString& path);
 
     /// File name without directory, for the sources list; a sequence reads
     /// "shot.[1001-1096].exr".

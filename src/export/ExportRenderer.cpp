@@ -10,8 +10,12 @@ namespace atk::exporter {
 bool ExportRenderer::open(const ExportSpec& spec, QString* error)
 {
     m_spec = spec;
-    if (!m_a.open(spec.sourceA.path, error, spec.sourceA.still, spec.sourceA.videoColorMode)) return false;
-    if (spec.comparison && !m_b.open(spec.sourceB.path, error, spec.sourceB.still, spec.sourceB.videoColorMode)) return false;
+    const auto openSource = [error](media::MediaDecoder& decoder, const ExportSource& source) {
+        return decoder.open(source.path, error, source.still, source.videoColorMode,
+                            source.metadata.fileIdentity);
+    };
+    if (!openSource(m_a, spec.sourceA)) return false;
+    if (spec.comparison && !openSource(m_b, spec.sourceB)) return false;
     media::VideoFrame first;
     if (!m_a.frameAtIndex(spec.sourceA.rangeStartFrame, first, error)) return false;
     m_rangeStartPtsTicks = first.ptsTicks;

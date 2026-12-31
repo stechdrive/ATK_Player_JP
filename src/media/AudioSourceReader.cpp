@@ -37,7 +37,8 @@ AudioSourceReader::~AudioSourceReader()
     close();
 }
 
-bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format, QString* error)
+bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format, QString* error,
+                             const QByteArray& expectedIdentity)
 {
     close();
 
@@ -70,6 +71,10 @@ bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format,
     AVFormatContext* raw = nullptr;
     const AVInputFormat* input = nullptr;
     if (filePath.endsWith(QStringLiteral(".aaf"), Qt::CaseInsensitive)) {
+        if (!expectedIdentity.isEmpty()) {
+            if (error) *error = ffmpeg::mediaChangedError(filePath);
+            return false;
+        }
         m_aaf = std::make_unique<AafMix>();
         if (!m_aaf->open(filePath, error)) {
             close();
@@ -84,10 +89,12 @@ bool AudioSourceReader::open(const QString& filePath, const AudioFormat& format,
         raw->pb = m_aaf->io();
         raw->flags |= AVFMT_FLAG_CUSTOM_IO;
     }
-    int result = avformat_open_input(&raw, m_aaf ? nullptr : filePath.toUtf8().constData(), input, nullptr);
+    int result = m_aaf ? avformat_open_input(&raw, nullptr, input, nullptr)
+                       : m_input.open(raw, filePath, expectedIdentity);
     if (result < 0) {
         if (error) {
-            *error = ffmpeg::errorString("avformat_open_input", result);
+            *error = result == AVERROR_INPUT_CHANGED ? ffmpeg::mediaChangedError(filePath)
+                                                     : ffmpeg::errorString("avformat_open_input", result);
         }
         close();
         return false;
@@ -252,6 +259,7 @@ void AudioSourceReader::close()
     m_resampler.reset();
     m_codec.reset();
     m_format_ctx.reset();
+    m_input.close();
     m_aaf.reset();
 
     m_streamIndex = -1;

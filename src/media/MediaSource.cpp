@@ -13,6 +13,13 @@ MediaSource::MediaSource(QString filePath)
     m_metadata.fileName = QFileInfo(m_filePath).fileName();
 }
 
+void MediaSource::relocate(const QString& path)
+{
+    m_filePath = path;
+    m_metadata.filePath = path;
+    m_metadata.fileName = QFileInfo(path).fileName();
+}
+
 QString MediaSource::displayName() const
 {
     if (isImageSequence()) {

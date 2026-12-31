@@ -164,22 +164,29 @@ private:
     }
     bool renderAudio(qint64 durationUs, qint64 sampleCount, QByteArray& output, QString* error)
     {
-        QString path; qint64 sourceStartUs = 0;
+        const ExportSource* source = nullptr;
+        qint64 sourceStartUs = 0;
         if (!m_spec.comparison || m_spec.audioMode == playback::CompareAudioMode::SourceA) {
-            path = m_spec.sourceA.path;
+            source = &m_spec.sourceA;
             sourceStartUs = playback::CompareSession::frameTimeUs(
                 m_spec.sourceA.rangeStartFrame, m_spec.sourceA.metadata.frameRate);
         } else if (m_spec.audioMode == playback::CompareAudioMode::SourceB) {
-            path = m_spec.sourceB.path;
+            source = &m_spec.sourceB;
             sourceStartUs = playback::CompareSession::frameTimeUs(
                 m_spec.sourceB.rangeStartFrame, m_spec.sourceB.metadata.frameRate)
                 + m_spec.sourceBOffsetUs;
         } else {
-            path = m_spec.externalAudioPath; sourceStartUs = m_spec.externalAudioOffsetUs;
+            sourceStartUs = m_spec.externalAudioOffsetUs;
         }
         media::AudioFormat format{m_spec.audioSampleRate, m_spec.audioChannels, 2};
         media::AudioSourceReader reader;
-        if (!reader.open(path, format, error)) { output.clear(); return true; }
+        // Audio opens after all video frames have been encoded. The path may
+        // now point at a different take even though the video handle is valid.
+        const auto expectedIdentity = source ? source->metadata.fileIdentity : QByteArray{};
+        if (!reader.open(source ? source->path : m_spec.externalAudioPath, format, error, expectedIdentity)) {
+            output.clear();
+            return expectedIdentity.isEmpty();
+        }
         output = QByteArray(static_cast<qsizetype>(sampleCount * format.bytesPerFrame()), '\0');
         const qint64 leadingUs = std::clamp<qint64>(-sourceStartUs, 0, durationUs);
         const qint64 readStart = std::max<qint64>(0, sourceStartUs);

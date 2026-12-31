@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/MediaFile.h"
+
 #include <memory>
 
 extern "C" {
@@ -28,6 +30,24 @@ extern "C" {
 // ---------------------------------------------------------------------------
 
 namespace atk::media::ffmpeg {
+
+/// Owned by the decoder thread. The demuxer borrows the AVIO context,
+/// so close the demuxer first, then the custom I/O, then the file handle.
+class FileInput {
+public:
+    FileInput() = default;
+    ~FileInput() { close(); }
+    FileInput(const FileInput&) = delete;
+    FileInput& operator=(const FileInput&) = delete;
+
+    int open(AVFormatContext*& context, const QString& path, const QByteArray& expectedIdentity);
+    void close();
+    const std::shared_ptr<const platform::MediaFile>& file() const { return m_file; }
+
+private:
+    std::shared_ptr<const platform::MediaFile> m_file;
+    AVIOContext* m_io = nullptr;
+};
 
 // --- AVFormatContext (demuxer) ---------------------------------------------
 

@@ -314,6 +314,31 @@ bool Project::setDisplayName(const QUuid& id, const QString& name)
     return true;
 }
 
+void Project::updateMediaLocation(const QString& path, const QByteArray& identity, const QString& destination)
+{
+    if (identity.isEmpty() || path == destination) return;
+    bool changed = false;
+    for (auto& entry : m_entries) {
+        if (!entry.source || entry.reviewOffline || entry.source->filePath() != path
+            || entry.source->metadata().fileIdentity != identity) continue;
+        entry.probeToken = 0;
+        entry.availabilityError.clear();
+        entry.missing = entry.reviewOffline = destination.isEmpty();
+        entry.availability = entry.missing ? SourceAvailability::Missing : SourceAvailability::Ready;
+        if (!entry.missing) {
+            const bool autoName = entry.displayName.isEmpty() || entry.displayName == entry.source->displayName();
+            entry.source = std::make_shared<media::MediaSource>(*entry.source);
+            entry.source->relocate(destination);
+            if (autoName) entry.displayName = entry.source->displayName();
+            entry.storedPath.clear();
+        }
+        changed = true;
+    }
+    if (!changed) return;
+    setModified(true);
+    emit entriesChanged();
+}
+
 bool Project::setClipStatus(const QUuid& id, ClipStatus status)
 {
     const int index = indexForId(id);

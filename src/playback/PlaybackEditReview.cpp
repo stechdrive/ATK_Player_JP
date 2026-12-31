@@ -129,9 +129,9 @@ void PlaybackController::detachEditReview(bool restorePrimary)
             if (m_audioActive) emit requestConfigureAudio(format.sampleRate, format.channelCount);
             configureScrubOutput(format);
             emit requestScrubSource(m_metadata.filePath, format.sampleRate, format.channelCount,
-                                    m_generations->currentSource());
+                                    m_generations->currentSource(), m_metadata.fileIdentity);
         }
-        startWaveformAnalysis(m_metadata.filePath, m_metadata.hasAudio, 0, m_generations->currentSource());
+        clearComparisonWaveformSource(m_generations->currentSource());
         m_playbackEpochDirty = true;
     }
     emit editReviewChanged();

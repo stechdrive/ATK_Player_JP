@@ -10,6 +10,7 @@
 #include "media/VideoFrame.h"
 #include "media/ffmpeg/FFmpegRaii.h"
 #include "media/ffmpeg/VideoColorConversion.h"
+#include "platform/MediaFile.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -92,6 +93,7 @@ private slots:
     void rejectsMissingFile();
     void rejectsNonMediaFile();
     void repeatedOpenCloseIsClean();
+    void readersFollowRenameAndRejectReusedName();
 
     // --- Decoding ---------------------------------------------------------
     void videoMatrixPrefersTagsAndRecognizesReviewSizes();
@@ -346,6 +348,56 @@ void TestMediaDecoder::repeatedOpenCloseIsClean()
 
     // Reopening after the loop still works.
     QVERIFY(decoder.open(losslessFixture(), nullptr));
+}
+
+void TestMediaDecoder::readersFollowRenameAndRejectReusedName()
+{
+#ifndef Q_OS_WIN
+    QSKIP("Windows file sharing and handle identity");
+#else
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    QVERIFY(QDir(temp.path()).mkdir(QStringLiteral("確認")));
+    const QString path = temp.filePath(QStringLiteral("clip.mkv"));
+    const QString moved = temp.filePath(QStringLiteral("確認/新しい名前.mkv"));
+    QVERIFY(QFile::copy(losslessFixture(), path));
+    MediaDecoder decoder;
+    QString error;
+    QVERIFY2(decoder.open(path, &error), qPrintable(error));
+    const auto meta = decoder.metadata();
+    QVERIFY(!meta.fileIdentity.isEmpty());
+    QCOMPARE(meta.fileIdentity, atk::platform::mediaFileIdentity(path));
+    atk::media::AudioSourceReader audio;
+    const AudioFormat format{48000, 2, 2};
+    QVERIFY2(audio.open(path, format, &error, meta.fileIdentity), qPrintable(error));
+    VideoFrame first;
+    QVERIFY(decoder.frameAtIndex(0, first, &error));
+    QVERIFY(QFile::rename(path, moved));
+    QVERIFY(QFile::copy(syncFixture(), path));
+    {
+        const auto file = meta.fileHandle.lock();
+        QVERIFY(file);
+        QCOMPARE(QFileInfo(file->currentPath()), QFileInfo(moved));
+        QCOMPARE(atk::platform::mediaFileIdentity(moved), meta.fileIdentity);
+        QVERIFY(atk::platform::mediaFileIdentity(path) != meta.fileIdentity);
+    }
+    VideoFrame frame;
+    QVERIFY2(decoder.frameAtIndex(47, frame, &error), qPrintable(error));
+    QVERIFY2(decoder.frameAtIndex(0, frame, &error), qPrintable(error));
+    QCOMPARE(frame.image, first.image);
+
+    MediaDecoder another;
+    QVERIFY(!another.open(path, &error, {}, atk::media::VideoColorMode::Auto, meta.fileIdentity));
+    QVERIFY(error.contains(path));
+    decoder.close();
+    QVERIFY(meta.fileHandle.expired());
+    QFile writer(moved);
+    QVERIFY(!writer.open(QIODevice::ReadWrite)); // audio still holds the original
+    QVERIFY(!audio.open(path, format, &error, meta.fileIdentity));
+    QVERIFY(error.contains(path));
+    QVERIFY(!audio.isOpen());
+    QVERIFY(writer.open(QIODevice::ReadWrite));
+#endif
 }
 
 // ---------------------------------------------------------------------------

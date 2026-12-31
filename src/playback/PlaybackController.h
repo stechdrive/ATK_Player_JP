@@ -98,13 +98,10 @@ public:
                    media::VideoColorMode colorMode = media::VideoColorMode::Auto);
     void setVideoColorMode(media::VideoColorMode mode);
 
-    /// Unloads the current media and returns to the placeholder empty state.
+    /// Unload all readers on their owning threads, including scrub and waveform.
     void closeMedia();
-    /// closeMedia(), and also lets go of the clip's file in the scrub-audio
-    /// reader and any waveform scan, so the file can be renamed or moved
-    /// (Windows refuses while any of them has it open). The workers close on
-    /// their own threads straight after; nothing here waits for them.
-    void releaseMediaFiles();
+    /// The caller has verified that this is a rename of the same file.
+    void updateMediaPath(const QString& oldPath, const QString& newPath);
 
     bool hasMedia() const { return m_hasMedia; }
     const media::MediaMetadata& metadata() const { return m_metadata; }
@@ -136,7 +133,7 @@ public:
     const media::WaveformData& waveform() const { return m_waveform; }
     void setComparisonWaveformSource(const QString& path, bool sourceHasAudio,
                                      qint64 providerOriginUs, qint64 masterOriginUs,
-                                     quint64 selectionGeneration);
+                                     quint64 selectionGeneration, const QByteArray& expectedIdentity = {});
     void clearComparisonWaveformSource(quint64 selectionGeneration = 0);
     void updateComparisonWaveformMapping(qint64 timeOffsetUs, quint64 selectionGeneration);
     quint64 waveformGeneration() const { return m_waveformGeneration; }
@@ -191,7 +188,8 @@ public:
     /// Routes comparison playback/review audio through the existing single
     /// output sink. `providerOriginUs` is B's range origin or External's zero.
     void setComparisonAudioSource(const QString& path, qint64 providerOriginUs,
-                                  qint64 compareOriginUs, bool sourceHasAudio);
+                                  qint64 compareOriginUs, bool sourceHasAudio,
+                                  const QByteArray& expectedIdentity = {});
     void clearComparisonAudioSource();
     bool hasComparisonAudioOverride() const { return m_compareAudioOverride; }
     bool comparisonAudioAvailable() const { return m_compareAudioAvailable; }
@@ -312,17 +310,18 @@ signals:
     void requestLookaheadFrames(int frames);
 
     // To the waveform thread.
-    void requestWaveform(const QString& filePath, quint64 sourceGeneration);
+    void requestWaveform(const QString& filePath, quint64 sourceGeneration, const QByteArray& expectedIdentity);
     void requestEditAudio(const atk::media::EditAudioRequest& request, quint64 generation);
 
     // To the scrub-audio thread.
     void requestScrubSource(const QString& filePath, int sampleRate, int channelCount,
-                            quint64 sourceGeneration);
+                            quint64 sourceGeneration, const QByteArray& expectedIdentity);
+    void requestScrubClose();
     void requestStepSamples(qint64 first, qint64 end, quint64 sequence, quint64 sourceGeneration);
     void requestScrubGrain(qint64 mediaUs, qint64 durationUs, quint64 sequence,
                            quint64 sourceGeneration);
     void requestCompareAudioOpen(const QString& path, int sampleRate, int channelCount,
-                                 quint64 generation);
+                                 quint64 generation, const QByteArray& expectedIdentity);
     void requestCompareAudioClose(quint64 generation);
     void requestCompareAudioStart(qint64 providerTimeUs, qint64 masterEpochUs,
                                   quint64 generation);
@@ -336,6 +335,7 @@ private:
     /// producing. Shared by pause, stop, seek, close and shutdown, so the order
     /// is written once rather than repeated slightly differently in five places.
     void haltPlaybackMachinery();
+    void closeAudioReaders();
 
     /// Moves between Empty and Ready as the timeline gains or loses an extent.
     void reconcileIdleState();
@@ -398,7 +398,8 @@ private:
     int64_t playbackFirstFrame() const;
 
     void startWaveformAnalysis(const QString& filePath, bool sourceHasAudio,
-                               qint64 timeOffsetUs, quint64 selectionGeneration);
+                               qint64 timeOffsetUs, quint64 selectionGeneration,
+                               const QByteArray& expectedIdentity = {});
     void finishScrubIfReady();
     void enqueueNavigationTarget(int64_t frame);
     void dispatchNavigationDecode();

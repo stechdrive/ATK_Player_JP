@@ -55,8 +55,8 @@ struct SourceEntry {
     QString displayName;
     QString storedPath;
     bool missing = false;
-    /// Merged without local media. Do not probe an untrusted remote reference
-    /// on future opens. Explicit relinking clears this flag.
+    /// Merged without local media or disconnected after an external change.
+    /// Do not trust the path on future opens until explicitly relinked.
     bool reviewOffline = false;
     SourceAvailability availability = SourceAvailability::Unknown;
     QString availabilityError;
@@ -214,6 +214,9 @@ public:
     /// project modified and emits entriesChanged. False for an unknown id or
     /// no change.
     bool setDisplayName(const QUuid& id, const QString& name);
+    /// Update all references to a verified movie. An empty destination
+    /// disconnects the link without discarding any review information.
+    void updateMediaLocation(const QString& path, const QByteArray& identity, const QString& destination);
     bool beginProbe(const QUuid& id, const QString& path, quint64 token);
     bool applyProbeResult(const QUuid& id, const QString& path, quint64 token,
                           const media::MediaMetadata& metadata, const QString& error,

@@ -1,6 +1,9 @@
 #include "media/ffmpeg/FFmpegUtil.h"
 
 #include "media/MediaLibraryInfo.h"
+#include "media/ffmpeg/FFmpegRaii.h"
+
+#include <QCoreApplication>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -29,6 +32,44 @@ QString versionTriplet(unsigned int packed)
 }
 
 } // namespace
+
+int FileInput::open(AVFormatContext*& context, const QString& path, const QByteArray& expectedIdentity)
+{
+    int result = platform::openMediaFile(path, m_file, m_io);
+    if (result < 0) return result;
+    if (!expectedIdentity.isEmpty() && (!m_file || m_file->identity() != expectedIdentity)) {
+        close();
+        return AVERROR_INPUT_CHANGED;
+    }
+    if (m_io) {
+        context = avformat_alloc_context();
+        if (!context) {
+            close();
+            return AVERROR(ENOMEM);
+        }
+        context->pb = m_io;
+        context->flags |= AVFMT_FLAG_CUSTOM_IO;
+    }
+    result = avformat_open_input(&context, path.toUtf8().constData(), nullptr, nullptr);
+    if (result < 0) close();
+    return result;
+}
+
+void FileInput::close()
+{
+    if (m_io) {
+        // Probing can replace the buffer originally passed to avio_alloc_context.
+        av_freep(&m_io->buffer);
+        avio_context_free(&m_io);
+    }
+    m_file.reset();
+}
+
+QString mediaChangedError(const QString& path)
+{
+    return QCoreApplication::translate("MediaDecoder",
+        "The media file has changed. Relink the media before continuing.\n%1").arg(path);
+}
 
 QString errorString(int errorCode)
 {

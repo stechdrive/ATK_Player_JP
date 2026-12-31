@@ -12,7 +12,8 @@ public:
     ~CompareAudioWorker() override;
     static bool validateSource(const QString& path, QString* error);
 public slots:
-    void openSource(const QString& path, int sampleRate, int channelCount, quint64 generation);
+    void openSource(const QString& path, int sampleRate, int channelCount, quint64 generation,
+                    const QByteArray& expectedIdentity = {});
     void closeSource(quint64 generation);
     void startAt(qint64 providerTimeUs, qint64 masterEpochUs, quint64 generation);
     void stop(quint64 generation);

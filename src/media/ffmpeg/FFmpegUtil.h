@@ -29,6 +29,9 @@ QString errorString(int errorCode);
 /// "avformat_open_input: No such file or directory (-2)".
 QString errorString(const char* context, int errorCode);
 
+/// A path has been reused for a different file or its identity cannot be confirmed.
+QString mediaChangedError(const QString& path);
+
 /// Library versions, for the startup banner.
 QString libraryVersions();
 

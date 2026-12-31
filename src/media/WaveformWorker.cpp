@@ -50,7 +50,7 @@ void WaveformWorker::readEditAudio(const EditAudioRequest& request, quint64 gene
     if (!cancelled()) emit editAudioReady(audio, generation);
 }
 
-void WaveformWorker::analyse(const QString& filePath, quint64 sourceGeneration)
+void WaveformWorker::analyse(const QString& filePath, quint64 sourceGeneration, const QByteArray& expectedIdentity)
 {
     if (m_shuttingDown
         || sourceGeneration != m_latestGeneration.load(std::memory_order_acquire)) {
@@ -71,7 +71,7 @@ void WaveformWorker::analyse(const QString& filePath, quint64 sourceGeneration)
     analysisFormat.bytesPerSample = 2;
 
     QString error;
-    if (!m_reader->open(filePath, analysisFormat, &error)) {
+    if (!m_reader->open(filePath, analysisFormat, &error, expectedIdentity)) {
         qCDebug(log::media).noquote() << "Waveform analysis unavailable:" << error;
         emit analysisUnavailable(error, sourceGeneration);
         return;

@@ -33,6 +33,7 @@ set(ATK_UI_SOURCES
     MainWindowImages.cpp
     MainWindowProject.cpp
     MainWindowRelink.cpp
+    MainWindowMediaFiles.cpp
     MainWindowNoteAuthors.cpp
     MainWindowLayers.cpp
     MainWindowReviewMerge.cpp

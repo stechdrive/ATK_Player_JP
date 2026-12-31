@@ -30,7 +30,8 @@ void ScrubAudioWorker::shutdown()
 }
 
 void ScrubAudioWorker::openSource(const QString& filePath, int sampleRate,
-                                  int channelCount, quint64 sourceGeneration)
+                                  int channelCount, quint64 sourceGeneration,
+                                  const QByteArray& expectedIdentity)
 {
     if (m_shuttingDown) {
         return;
@@ -44,7 +45,7 @@ void ScrubAudioWorker::openSource(const QString& filePath, int sampleRate,
     m_sourceGeneration = sourceGeneration;
 
     QString error;
-    if (!m_reader->open(filePath, m_format, &error)) {
+    if (!m_reader->open(filePath, m_format, &error, expectedIdentity)) {
         // Media without audio is ordinary, not a failure worth showing.
         qCDebug(log::media).noquote() << "Scrub audio unavailable:" << error;
         emit sourceUnavailable(sourceGeneration);

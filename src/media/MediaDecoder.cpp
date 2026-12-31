@@ -85,10 +85,15 @@ MediaDecoder::~MediaDecoder()
 // ---------------------------------------------------------------------------
 
 bool MediaDecoder::open(const QString& filePath, QString* error,
-                        const ImageSourceOptions& still, VideoColorMode colorMode)
+                        const ImageSourceOptions& still, VideoColorMode colorMode,
+                        const QByteArray& expectedIdentity)
 {
     close();
     m_videoColorMode = colorMode;
+    if (!expectedIdentity.isEmpty() && (still.isSequence() || isStillImagePath(filePath))) {
+        if (error) *error = ffmpeg::mediaChangedError(filePath);
+        return false;
+    }
 
     // A sequence path is a pattern ("shot.%04d.exr"), not a file, so it is
     // checked frame by frame inside openImageSequence() instead.
@@ -115,11 +120,12 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     }
 
     AVFormatContext* raw = nullptr;
-    int result = avformat_open_input(&raw, filePath.toUtf8().constData(), nullptr, nullptr);
+    int result = m_input.open(raw, filePath, expectedIdentity);
     if (result < 0) {
         if (error) {
-            *error = QCoreApplication::translate("MediaDecoder", "Could not open media: %1")
-                         .arg(ffmpeg::errorString(result));
+            *error = result == AVERROR_INPUT_CHANGED ? ffmpeg::mediaChangedError(filePath)
+                : QCoreApplication::translate("MediaDecoder", "Could not open media: %1")
+                      .arg(ffmpeg::errorString(result));
         }
         qCWarning(log::media).noquote()
             << ffmpeg::errorString("avformat_open_input", result) << filePath;
@@ -142,6 +148,10 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     m_metadata = MediaMetadata{};
     m_metadata.filePath = filePath;
     m_metadata.fileName = info.fileName();
+    if (const auto& file = m_input.file()) {
+        m_metadata.fileIdentity = file->identity();
+        m_metadata.fileHandle = file;
+    }
 
     if (m_format->iformat != nullptr) {
         m_metadata.containerFormat = QString::fromUtf8(m_format->iformat->name);
@@ -818,6 +828,7 @@ void MediaDecoder::close()
     m_audioCodec.reset();
     m_videoCodec.reset();
     m_format.reset();
+    m_input.close();
 
     m_metadata = MediaMetadata{};
     m_outputAudioFormat = AudioFormat{};

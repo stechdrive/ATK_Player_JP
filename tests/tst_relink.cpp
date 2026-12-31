@@ -1,9 +1,13 @@
 #include "project/MediaRelink.h"
+#include "platform/PlatformInfo.h"
+#include "playback/CompareVideoLane.h"
+#include "review/BatchRename.h"
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
 #include "review/ReviewLibrary.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
+#include "ui/SourcesPanel.h"
 #include "ui/Theme.h"
 #include "ui/ViewerWidget.h"
 
@@ -171,6 +175,11 @@ class TestRelink : public QObject {
 private slots:
     void initTestCase();
     void exactPathsOnly();
+#ifdef Q_OS_WIN
+    void liveRenameAndClose();
+    void externalChange_data();
+    void externalChange();
+#endif
     void openAndRecover();
     void openAnywayAndRelinkOne();
     void invalidSiblingAndCancel();
@@ -191,6 +200,148 @@ void TestRelink::initTestCase()
     qApp->setStyleSheet(ui::theme::styleSheet(true));
     QVERIFY(m_language.install(QStringLiteral("ja")));
 }
+
+#ifdef Q_OS_WIN
+void TestRelink::liveRenameAndClose()
+{
+    Session r;
+    const auto a = r.file("A.mkv"), b = r.file("B.mp4");
+    const auto movedA = r.file("素材/確認_01.mkv"), movedB = r.file("比較.mp4");
+    QVERIFY(QDir(r.dir.path()).mkdir(QStringLiteral("素材")));
+    QVERIFY(QFile::copy(QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_sync_10s.mkv"), a));
+    QVERIFY(movie(b));
+    project::Project model;
+    model.addSource(source(a));
+    model.addSource(source(b));
+    auto& first = model.mutableEntries()[0];
+    first.bookmarks.append({1, timeline::BookmarkType::Range, 3, 9, 125000, QStringLiteral("B"), QStringLiteral("OK"), 1});
+    first.playbackRange = {3, 45, true};
+    annotation::FrameAnnotation frame;
+    frame.frame = 8;
+    frame.notes.append({1, QStringLiteral("確認"), QStringLiteral("A"), 123456, true});
+    first.annotations.setFrame(frame);
+    model.mutableEntries()[1].displayName = QStringLiteral("Custom");
+    QVERIFY(project::ProjectSerializer::save(model, r.path).ok);
+    QVERIFY(r.open());
+    auto* player = r.window.playbackController();
+    QTRY_VERIFY(player->hasMedia() && player->metadata().hasAudio);
+    QTRY_COMPARE(r.entries().at(1).availability, project::SourceAvailability::Ready);
+    auto* compare = r.window.findChild<QAction*>(QStringLiteral("view.toggleComparison"));
+    QVERIFY(compare && compare->isEnabled());
+    compare->trigger();
+    QTRY_VERIFY(r.window.compareVideoLane() && r.window.compareVideoLane()->isReady());
+    player->seekFrame(14);
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, qint64(14));
+    const auto generation = player->currentVideoFrame().sourceGeneration;
+    QVERIFY(QFile::rename(a, movedA));
+    QVERIFY(QFile::rename(b, movedB));
+    // Returning a different movie to the old location must not steal the review.
+    QVERIFY(movie(a));
+    // Windows may normalize the spelling of the system temp directory.
+    QTRY_COMPARE(QFileInfo(player->metadata().filePath), QFileInfo(movedA));
+    QTRY_COMPARE(QFileInfo(r.window.compareVideoLane()->metadata().filePath), QFileInfo(movedB));
+    QCOMPARE(player->currentVideoFrame().frameIndex, qint64(14));
+    QCOMPARE(player->currentVideoFrame().sourceGeneration, generation);
+    QCOMPARE(r.entries().at(0).displayName, QStringLiteral("確認_01.mkv"));
+    QCOMPARE(r.entries().at(1).displayName, QStringLiteral("Custom"));
+    QCOMPARE(QFileInfo(r.window.exportSnapshot().sourceA.path), QFileInfo(movedA));
+    QCOMPARE(QFileInfo(r.window.exportSnapshot().sourceB.path), QFileInfo(movedB));
+    QVERIFY(r.window.project()->needsSavePrompt());
+    // Both names can change in a single interval, including a swap.
+    const auto swap = [&] {
+        return QFile::rename(movedA, r.file("swap.tmp")) && QFile::rename(movedB, movedA)
+            && QFile::rename(r.file("swap.tmp"), movedB);
+    };
+    QVERIFY(swap());
+    QTRY_COMPARE(QFileInfo(player->metadata().filePath), QFileInfo(movedB));
+    QTRY_COMPARE(QFileInfo(r.window.compareVideoLane()->metadata().filePath), QFileInfo(movedA));
+    QCOMPARE(QFileInfo(player->waveformSourcePath()), QFileInfo(movedB));
+    QVERIFY(swap());
+    QTRY_COMPARE(QFileInfo(player->metadata().filePath), QFileInfo(movedA));
+    QTRY_COMPARE(QFileInfo(r.window.compareVideoLane()->metadata().filePath), QFileInfo(movedB));
+    auto* close = r.window.findChild<QAction*>(QStringLiteral("file.closeSource"));
+    QVERIFY(close && close->isEnabled());
+    QCOMPARE(close->shortcut(), QKeySequence(QStringLiteral("Ctrl+W")));
+    close->trigger();
+    QVERIFY(!player->hasMedia());
+    QVERIFY(!r.window.isComparisonActive());
+    QTRY_VERIFY(!platform::PlatformInfo::isFileOpenElsewhere(movedA));
+    QTRY_VERIFY(!platform::PlatformInfo::isFileOpenElsewhere(movedB));
+    QVERIFY(project::ProjectSerializer::save(*r.window.project(), r.path).ok);
+    project::Project restored;
+    QVERIFY(project::ProjectSerializer::load(restored, r.path).ok);
+    const auto& saved = restored.entries().first();
+    QCOMPARE(saved.id, first.id);
+    QCOMPARE(QFileInfo(saved.source->filePath()), QFileInfo(movedA));
+    QCOMPARE(saved.annotations, first.annotations);
+    QCOMPARE(saved.playbackRange, first.playbackRange);
+    QCOMPARE(saved.bookmarks, first.bookmarks);
+}
+
+void TestRelink::externalChange_data()
+{
+    QTest::addColumn<bool>("replace");
+    QTest::addColumn<bool>("closed");
+    QTest::newRow("removed") << false << false;
+    QTest::newRow("replaced") << true << false;
+    QTest::newRow("removed-while-closed") << false << true;
+    QTest::newRow("replaced-while-closed") << true << true;
+}
+
+void TestRelink::externalChange()
+{
+    QFETCH(bool, replace);
+    QFETCH(bool, closed);
+    Session r;
+    const auto path = r.file("clip.mp4");
+    QVERIFY(movie(path));
+    QVERIFY(movie(r.file("other.mp4")));
+    r.window.openMediaFile(path);
+    auto* player = r.window.playbackController();
+    QTRY_VERIFY(player->hasMedia());
+    const auto identity = player->metadata().fileIdentity;
+    const auto id = r.entries().first().id;
+    annotation::SourceAnnotations notes;
+    annotation::FrameAnnotation frame;
+    frame.frame = 8;
+    frame.notes.append({1, QStringLiteral("確認"), QStringLiteral("A"), 123456, true, QUuid::createUuid()});
+    notes.setFrame(frame);
+    QVERIFY(r.window.project()->setAnnotations(id, notes));
+    if (closed) {
+        r.window.findChild<QAction*>(QStringLiteral("file.closeSource"))->trigger();
+        QTRY_VERIFY(!platform::PlatformInfo::isFileOpenElsewhere(path));
+    }
+    QVERIFY(QFile::remove(path));
+    if (replace) QVERIFY(QFile::rename(r.file("other.mp4"), path));
+    if (closed) r.window.findChild<ui::SourcesPanel*>()->sourceActivated(0);
+    const auto prompt = [&] { return r.window.findChild<QMessageBox*>(QStringLiteral("MediaChangedDialog")); };
+    QTRY_VERIFY(prompt() && prompt()->isVisible());
+    QVERIFY(!player->hasMedia());
+    QVERIFY(r.entries().first().isMissing());
+    QCOMPARE(r.entries().first().annotations, notes);
+    QVERIFY(project::ProjectSerializer::save(*r.window.project(), r.path).ok);
+    project::Project restored;
+    QVERIFY(project::ProjectSerializer::load(restored, r.path).ok);
+    QVERIFY(restored.entries().first().isMissing());
+    QCOMPARE(restored.entries().first().annotations, notes);
+    if (replace) {
+        QString error;
+        QVERIFY(!r.window.applyRosterRename({{id, 0, QStringLiteral("new"), r.file("new.mp4")}}, true, false, &error));
+        QVERIFY(!error.isEmpty() && QFile::exists(path) && !QFile::exists(r.file("new.mp4")));
+        auto* reload = prompt()->findChild<QPushButton*>(QStringLiteral("LoadReplacement"));
+        QVERIFY(reload);
+        reload->click();
+        QTRY_VERIFY(player->hasMedia());
+        QVERIFY(player->metadata().fileIdentity != identity);
+        QVERIFY(!r.entries().first().isMissing());
+        QCOMPARE(r.entries().first().id, id);
+        QCOMPARE(r.entries().first().annotations, notes);
+    } else {
+        prompt()->reject();
+        QVERIFY(r.entries().first().isMissing());
+    }
+}
+#endif
 
 void TestRelink::exactPathsOnly()
 {

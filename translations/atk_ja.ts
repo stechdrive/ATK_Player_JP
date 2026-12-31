@@ -817,6 +817,12 @@
     <context>
         <name>MediaDecoder</name>
         <message>
+            <source>The media file has changed. Relink the media before continuing.
+%1</source>
+            <translation>元のファイルと一致しません。メディアを再リンクしてください。
+%1</translation>
+        </message>
+        <message>
             <source>File not found: %1</source>
             <translation>ファイルが見つかりません（%1）。</translation>
         </message>
@@ -2796,6 +2802,28 @@ Kept once the project is saved.</source>
     </context>
     <context>
         <name>atk::ui::MainWindow</name>
+        <message>
+            <source>Relink the original file before renaming it.
+%1</source>
+            <translation>ファイル名を変更する前に、元のファイルを再リンクしてください。
+%1</translation>
+        </message>
+        <message>
+            <source>Following the original file at %1</source>
+            <translation>元のファイルの参照先を %1 に更新しました。</translation>
+        </message>
+        <message>
+            <source>The file at this location has changed. Load the replacement with the existing review?</source>
+            <translation>同じ場所に別のファイルがあります。今の指示や描き込みを残して、差し替え後のファイルを読み込みますか？</translation>
+        </message>
+        <message>
+            <source>The original file is no longer available. Your notes and drawings are preserved.</source>
+            <translation>元のファイルが見つかりません。指示や描き込みは保持しています。</translation>
+        </message>
+        <message>
+            <source>Load Replacement</source>
+            <translation>差し替え後のファイルを読み込む</translation>
+        </message>
         <message>
             <source>Change first animation frame</source>
             <translation>本編開始位置を変更</translation>

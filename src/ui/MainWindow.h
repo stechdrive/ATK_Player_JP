@@ -35,6 +35,7 @@ class QCloseEvent;
 class QMenu;
 class QThread;
 class QThreadPool;
+class QTimer;
 class QToolBar;
 class QVBoxLayout;
 class QSplitter;
@@ -245,6 +246,10 @@ protected:
 private:
     void onPlayerStateChanged(playback::PlayerState state);
     void onMediaOpened(const media::MediaMetadata& metadata);
+    bool acceptOpenedMovie(const QUuid& id, const media::MediaMetadata& metadata);
+    void checkOpenMovies();
+    void disconnectMovie(const QUuid& id, bool replaced);
+    void closeCurrentMedia();
     void onMediaError(const QString& message);
     void updateTransportEnabled();
     void updateComparisonToggle();
@@ -568,6 +573,8 @@ private:
     bool m_stopAfterEachClip = false; // the choice for when loop is off
     bool m_loopWholePlaylist = false; // the choice for when loop is on
     QThread* m_probeThread = nullptr;
+    QTimer* m_mediaCheckTimer = nullptr;
+    bool m_checkingMedia = false;
     PlaylistFolderImport* m_folderImport = nullptr;
     media::PlaylistProbeWorker* m_probeWorker = nullptr;
     quint64 m_nextProbeToken = 1;

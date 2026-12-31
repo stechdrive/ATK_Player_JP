@@ -22,6 +22,7 @@ public:
     void open(const QUuid& sourceId, const std::shared_ptr<media::MediaSource>& source,
               qint64 rangeStartFrame, qint64 rangeEndFrame);
     void close();
+    void updateMediaPath(const QString& oldPath, const QString& newPath);
     void setVideoColorMode(media::VideoColorMode mode);
     void synchronizeTo(qint64 targetUs);
     bool synchronizeToEdit(const timeline::EditPath& path, qint64 position, int offsetFrames);

@@ -48,7 +48,8 @@ public:
 
     /// Opens the file's best audio stream and configures resampling to
     /// `format`. Fails when the file has no audio ATK Player can decode.
-    bool open(const QString& filePath, const AudioFormat& format, QString* error);
+    bool open(const QString& filePath, const AudioFormat& format, QString* error,
+              const QByteArray& expectedIdentity = {});
 
     void close();
     bool isOpen() const { return m_open; }
@@ -106,6 +107,7 @@ private:
     bool convertAudio(const AVFrame* frame, AudioChunk& out, QString* error);
 
     std::unique_ptr<AafMix> m_aaf;
+    ffmpeg::FileInput m_input;
     ffmpeg::FormatContextPtr m_format_ctx;
     ffmpeg::CodecContextPtr m_codec;
     ffmpeg::SwrContextPtr m_resampler;

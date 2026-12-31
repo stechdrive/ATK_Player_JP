@@ -5,9 +5,11 @@
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include <algorithm>
@@ -72,6 +74,8 @@ class TestPlaybackInteraction : public QObject {
 
 private slots:
     void initTestCase();
+    void switchingAndClosingReleaseAudioReaders();
+    void renamePreservesPlaybackAndGuardsSecondaryReads();
     void rapidForwardPreservesInputsAndProgress();
     void rapidForwardAndBackwardAccumulate();
     void rapidRoundTripPreservesInputsAndProgress();
@@ -650,6 +654,82 @@ void TestPlaybackInteraction::initTestCase()
     if (!QFileInfo::exists(syncFixture())) {
         QSKIP("Generated sync fixture not found; build atk_test_media first.");
     }
+}
+
+void TestPlaybackInteraction::switchingAndClosingReleaseAudioReaders()
+{
+    QTemporaryDir dir;
+    const auto sound = dir.filePath(QStringLiteral("audio.mkv"));
+    QVERIFY(QFile::copy(syncFixture(), sound));
+    const auto writable = [&] {
+        QFile file(sound);
+        return file.open(QIODevice::ReadWrite | QIODevice::ExistingOnly);
+    };
+    Fixture fixture;
+    auto& player = fixture.playback;
+    QVERIFY(fixture.open(sound));
+    QVERIFY(player.metadata().hasAudio);
+    const auto handle = player.metadata().fileHandle;
+    const auto identity = player.metadata().fileIdentity;
+#ifdef Q_OS_WIN
+    QVERIFY(!handle.expired());
+    QVERIFY(!identity.isEmpty());
+    QVERIFY(!writable());
+#endif
+    const auto still = QDir(QString::fromUtf8(ATK_TEST_MEDIA_DIR)).filePath(QStringLiteral("atk_still_320x180.png"));
+    QVERIFY(fixture.open(still));
+    QVERIFY(!player.metadata().hasAudio);
+    QTRY_VERIFY(handle.expired() && writable());
+
+    // Even when A is silent, B and scrub have their own live readers.
+    player.setComparisonAudioSource(sound, 0, 0, true, identity);
+    QTRY_VERIFY(player.comparisonAudioAvailable());
+    player.clearComparisonAudioSource();
+    QTRY_VERIFY(writable());
+
+    player.setComparisonAudioSource(sound, 0, 0, true, identity);
+    QTRY_VERIFY(player.comparisonAudioAvailable());
+    player.setComparisonWaveformSource(sound, true, 0, 0, 1, identity);
+    player.closeMedia();
+    QVERIFY(!player.hasComparisonAudioOverride());
+    QVERIFY(player.waveformSourcePath().isEmpty());
+    QTRY_VERIFY(writable());
+    QVERIFY(player.waveform().isEmpty());
+}
+
+void TestPlaybackInteraction::renamePreservesPlaybackAndGuardsSecondaryReads()
+{
+    QTemporaryDir dir;
+    const auto original = dir.filePath(QStringLiteral("clip.mkv"));
+    const auto moved = dir.filePath(QStringLiteral("take_1.mkv"));
+    QVERIFY(QFile::copy(syncFixture(), original));
+    Fixture fixture;
+    auto& player = fixture.playback;
+    QVERIFY(fixture.open(original));
+    QTRY_VERIFY(player.waveform().isComplete());
+    QTRY_VERIFY(player.currentVideoFrame().isValid());
+    const auto generation = player.currentVideoFrame().sourceGeneration;
+    const auto identity = player.metadata().fileIdentity;
+    QVERIFY(QFile::rename(original, moved));
+    QVERIFY(QFile::copy(syncFixture(), original));
+#ifdef Q_OS_WIN
+    // The same bytes at the old name are still a different file.
+    QSignalSpy analysis(&player, &PlaybackController::waveformAnalysingChanged);
+    player.clearComparisonWaveformSource();
+    QTRY_VERIFY(analysis.size() >= 2 && !analysis.last().first().toBool());
+    QVERIFY(player.waveform().isEmpty());
+#endif
+    player.updateMediaPath(original, moved);
+    QCOMPARE(player.metadata().fileName, QStringLiteral("take_1.mkv"));
+    QCOMPARE(player.metadata().filePath, moved);
+    QCOMPARE(player.waveformSourcePath(), moved);
+    QCOMPARE(player.metadata().fileIdentity, identity);
+    player.clearComparisonWaveformSource();
+    QTRY_VERIFY(player.waveform().isComplete());
+    player.seekFrame(50);
+    QTRY_COMPARE(player.currentVideoFrame().frameIndex, qint64(50));
+    QCOMPARE(player.currentVideoFrame().sourceGeneration, generation);
+    player.closeMedia();
 }
 
 void TestPlaybackInteraction::rapidForwardAndBackwardAccumulate()

@@ -1,11 +1,15 @@
 #pragma once
 
+#include <QByteArray>
 #include <QSize>
 #include <QList>
 #include <QString>
 #include <QMetaType>
 
 #include <cstdint>
+#include <memory>
+
+namespace atk::platform { class MediaFile; }
 
 namespace atk::media {
 
@@ -73,6 +77,9 @@ struct MediaMetadata {
     QString fileName;          ///< Base name, for the sources panel and title
     QString containerFormat;   ///< e.g. "mov,mp4,m4a,3gp,3g2,mj2"
     QString containerLongName; ///< Human-readable container description
+    /// Session-only. Copies must never keep playback files open.
+    QByteArray fileIdentity;
+    std::weak_ptr<const platform::MediaFile> fileHandle;
 
     // --- Video ------------------------------------------------------------
     bool hasVideo = false;

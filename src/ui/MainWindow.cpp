@@ -6,6 +6,7 @@
 #include "annotation/BrushLibrary.h"
 #include "api/ApiServer.h"
 #include "platform/PlatformInfo.h"
+#include "platform/MediaFile.h"
 #include "playback/CompareSession.h"
 #include "playback/CompareVideoLane.h"
 #include "core/Logging.h"
@@ -990,6 +991,9 @@ void MainWindow::connectSignals()
 
     // --- Drawing on frames ------------------------------------------------
     connectImageTools();
+    m_mediaCheckTimer = new QTimer(this);
+    m_mediaCheckTimer->setInterval(750);
+    connect(m_mediaCheckTimer, &QTimer::timeout, this, &MainWindow::checkOpenMovies);
     connect(m_viewer, &ViewerWidget::annotationItemDrawn, this,
             [this](qint64 frameIndex, const annotation::AnnotationItem& item) {
                 if (m_annotationSourceId.isNull() || frameIndex < 0) return;
@@ -1232,6 +1236,7 @@ void MainWindow::connectSignals()
 
     connect(m_playback.get(), &playback::PlaybackController::mediaClosed,
             this, [this] {
+                m_mediaCheckTimer->stop();
                 m_playAfterSourceOpen = false;
                 exitVideoFullScreen();
                 m_viewer->setEmpty();
@@ -1781,7 +1786,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::AddMediaToPlaylist:
         addMediaDialog(); return;
     case CommandId::CloseSource:
-        m_playback->closeMedia();
+        closeCurrentMedia();
         return;
     case CommandId::ToggleAudioScrub:
         m_playback->setAudioScrubEnabled(checked);
@@ -2379,6 +2384,7 @@ void MainWindow::setFlipHorizontal(bool flipped)
 
 void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
 {
+    if (!acceptOpenedMovie(m_project->currentSourceId(), metadata)) return;
     // Like zoom and pan, a mirror belongs to the picture being looked at; a
     // newly opened source starts unflipped so it is never misread.
     setFlipHorizontal(false);
@@ -2466,6 +2472,12 @@ void MainWindow::setPlaylistMode(PlaylistMode mode)
 void MainWindow::onMediaError(const QString& message)
 {
     m_playAfterSourceOpen = false;
+    const int index = m_project->activeIndex();
+    if (m_restoringSourceState && !m_playback->hasMedia() && index >= 0) {
+        const auto& entry = m_project->entries().at(index);
+        if (entry.source && !entry.source->metadata().fileIdentity.isEmpty())
+            disconnectMovie(entry.id, false);
+    }
     m_restoringSourceState = false;
     m_sources->clearCurrentMedia();
     m_statusInfo->clearMediaInfo();
@@ -2784,14 +2796,13 @@ void MainWindow::retargetRenamedClips(const QHash<QString, QString>& moved)
     for (auto it = moved.cbegin(); it != moved.cend(); ++it) byKey.insert(key(it.key()), it.value());
     QVector<QPair<QUuid, QString>> renamed;
     for (project::SourceEntry& entry : m_project->mutableEntries()) {
-        if (!entry.source) continue;
+        if (!entry.source || entry.isMissing()) continue;
         const auto it = byKey.constFind(key(entry.source->filePath()));
         if (it == byKey.cend()) continue;
         // Same clip, same metadata, new file name: drawings, notes,
         // bookmarks and status stay with it.
-        auto replacement = std::make_shared<media::MediaSource>(*it);
-        replacement->setMetadata(entry.source->metadata());
-        replacement->setImageOptions(entry.source->imageOptions());
+        auto replacement = std::make_shared<media::MediaSource>(*entry.source);
+        replacement->relocate(*it);
         entry.source = std::move(replacement);
         entry.missing = false;
         renamed.append({entry.id, QFileInfo(*it).fileName()});
@@ -2839,6 +2850,19 @@ void MainWindow::renameClipsFromRoster()
                                  6000);
 }
 
+namespace {
+bool verifyRenameSource(const project::SourceEntry& entry, QString* error)
+{
+    const auto& source = *entry.source;
+    const auto& identity = source.metadata().fileIdentity;
+    if (!entry.isMissing() && (identity.isEmpty() || identity == platform::mediaFileIdentity(source.filePath())))
+        return true;
+    if (error) *error = MainWindow::tr("Relink the original file before renaming it.\n%1")
+        .arg(QDir::toNativeSeparators(source.filePath()));
+    return false;
+}
+} // namespace
+
 bool MainWindow::applyRosterRename(const QVector<review::RenameDecision>& decisions, bool onDisk, bool reorder,
                                    QString* error)
 {
@@ -2855,7 +2879,9 @@ bool MainWindow::applyRosterRename(const QVector<review::RenameDecision>& decisi
         for (const review::RenameDecision& d : decisions) {
             const int index = m_project->indexForId(d.id);
             if (d.newPath.isEmpty() || index < 0 || !m_project->entries().at(index).source) continue;
-            items.append({m_project->entries().at(index).source->filePath(), d.newPath});
+            const auto& entry = m_project->entries().at(index);
+            if (!verifyRenameSource(entry, error)) return false;
+            items.append({entry.source->filePath(), d.newPath});
         }
         const review::RenamePlan plan = review::planRenames(items);
         if (!plan.ok()) {
@@ -2863,10 +2889,8 @@ bool MainWindow::applyRosterRename(const QVector<review::RenameDecision>& decisi
             return false;
         }
         if (plan.changeCount() > 0) {
-            // The player holds the open clip; release it so Windows lets it be
-            // renamed (the rename retries while the player's threads let go).
-            m_playback->releaseMediaFiles();
-            m_project->setActiveIndex(-1);
+            // Do not observe intermediate names during the two-stage rename.
+            closeCurrentMedia();
             const review::RenameResult result = review::executeRenames(plan);
             if (!result.ok) {
                 if (error) *error = result.error;
@@ -2907,9 +2931,13 @@ bool MainWindow::undoRosterRename(const QString& journalPath, QString* error)
         if (error) *error = tr("The rename record could not be read.");
         return false;
     }
+    QSet<QString> targets;
+    for (const auto& item : items) targets.insert(QDir::cleanPath(item.to).toCaseFolded());
+    for (const auto& entry : m_project->entries())
+        if (entry.source && targets.contains(QDir::cleanPath(entry.source->filePath()).toCaseFolded())
+            && !verifyRenameSource(entry, error)) return false;
     const QUuid active = m_project->currentSourceId();
-    m_playback->releaseMediaFiles();
-    m_project->setActiveIndex(-1);
+    closeCurrentMedia();
     const review::RenameResult result = review::undoRenames(journalPath);
     if (result.ok) {
         QHash<QString, QString> moved;
@@ -3074,7 +3102,7 @@ void MainWindow::startPlaylistProbes()
 
 void MainWindow::saveActiveReviewState()
 {
-    if (m_project->activeIndex() < 0 || m_restoringSourceState) return;
+    if (!m_playback->hasMedia() || m_project->activeIndex() < 0 || m_restoringSourceState) return;
     auto& entry = m_project->mutableEntries()[m_project->activeIndex()];
     entry.bookmarks = m_timeline->bookmarks();
     entry.playbackRange = m_timeline->playbackRange();
@@ -4649,6 +4677,7 @@ void MainWindow::enterComparison()
                     return;
                 }
                 const auto& metadata = m_compareLane->metadata();
+                if (!acceptOpenedMovie(m_compareLane->sourceId(), metadata)) return;
                 m_viewerB->setSourceAspectRatio(metadata.resolution.height() > 0
                     ? static_cast<double>(metadata.resolution.width()) * metadata.pixelAspectRatio
                         / metadata.resolution.height() : 0.0);
@@ -4858,12 +4887,15 @@ void MainWindow::reanchorComparisonFollowers(bool waveformMappingOnly)
     if (mode != playback::CompareAudioMode::SourceB && mode != playback::CompareAudioMode::External)
         return;
     QString path; qint64 providerOriginUs = 0; bool hasAudio = false;
+    QByteArray identity;
     if (mode == playback::CompareAudioMode::SourceB) {
         const int index = m_project->indexForId(m_compare->sourceBId());
         if (!sourceUsableForComparison(index)) return;
         const auto& entry = m_project->entries().at(index);
         path = entry.source ? entry.source->filePath() : QString();
         hasAudio = entry.source && entry.source->metadata().hasAudio;
+        identity = m_compareLane && m_compareLane->isReady() && m_compareLane->sourceId() == entry.id
+            ? m_compareLane->metadata().fileIdentity : entry.source->metadata().fileIdentity;
         const qint64 start = entry.playbackRange.enabled ? entry.playbackRange.startFrame : 0;
         providerOriginUs = playback::CompareSession::frameTimeUs(
             start, entry.source->metadata().frameRate) + m_compare->sourceBOffsetUs();
@@ -4874,13 +4906,13 @@ void MainWindow::reanchorComparisonFollowers(bool waveformMappingOnly)
     }
     const qint64 masterOriginUs = playback::CompareSession::frameTimeUs(
         m_timeline->effectiveStartFrame(), m_playback->metadata().frameRate);
-    m_playback->setComparisonAudioSource(path, providerOriginUs, masterOriginUs, hasAudio);
+    m_playback->setComparisonAudioSource(path, providerOriginUs, masterOriginUs, hasAudio, identity);
     if (waveformMappingOnly) {
         m_playback->updateComparisonWaveformMapping(providerOriginUs - masterOriginUs,
                                                     m_compare->generation());
     } else {
         m_playback->setComparisonWaveformSource(path, hasAudio, providerOriginUs,
-                                                masterOriginUs, m_compare->generation());
+                                                masterOriginUs, m_compare->generation(), identity);
     }
 }
 
