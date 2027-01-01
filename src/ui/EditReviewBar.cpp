@@ -74,7 +74,7 @@ EditReviewBar::EditReviewBar(playback::PlaybackController* player, ApplicationSe
     m_first->setObjectName(QStringLiteral("EditFirst"));
     m_first->setKeyboardTracking(false);
     m_first->setPrefix(tr("First "));
-    m_first->setToolTip(tr("First drawing frame, excluding the leader (1-based)"));
+    m_first->setToolTip(tr("First drawing frame, excluding the slate (1-based)"));
     row->addWidget(m_first);
     m_mode = combo(QStringLiteral("EditMode"));
     m_mode->addItems({tr("Edit only"), tr("Full source")});

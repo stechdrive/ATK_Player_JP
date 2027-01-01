@@ -1028,8 +1028,8 @@
     <context>
         <name>ProjectSerializer</name>
         <message>
-            <source>A source has an invalid cut leader.</source>
-            <translation>クリップの頭ボールドのコマ数が正しくありません。</translation>
+            <source>A clip has an invalid slate length.</source>
+            <translation>クリップのスレートのコマ数が正しくありません。</translation>
         </message>
         <message>
             <source>The project contains invalid or oversized annotation images.</source>
@@ -1184,8 +1184,8 @@
             <translation>レビュー対象のコマを読み出せませんでした。</translation>
         </message>
         <message>
-            <source>Leader %1/%2</source>
-            <translation>ボールド %1/%2</translation>
+            <source>Slate %1/%2</source>
+            <translation>スレート %1/%2</translation>
         </message>
         <message>
             <source>No counter (source frame %1)</source>
@@ -4442,7 +4442,7 @@ Sample Rate: %12</source>
         </message>
         <message>
             <source>This folder already has a review called "%1". Choose another name, or open that one with Open Project.</source>
-            <translation>このフォルダーには「%1」というレビューがすでにあります。別の名前を付けるか、［プロジェクトを開く］で既存のレビューを開いてください。</translation>
+            <translation>このフォルダーには「%1」というレビューがすでにあります。別の名前を付けるか、［ファイル］→［プロジェクトを開く…］で既存のレビューを開いてください。</translation>
         </message>
         <message numerus="yes">
             <source>%1 of %n clip(s) will be in the review, saved as %2.</source>
@@ -4776,7 +4776,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Apply to images added from now on. Existing sources keep their own duration and rate (Sources panel → Frame Rate...), so saved bookmarks stay valid.</source>
-            <translation>新しく追加する画像に適用します。追加済みの画像はブックマークの位置がずれないように、尺とフレームレートを維持します。個別に変更するには、プレイリストで右クリックして［フレームレート］を選びます。</translation>
+            <translation>新しく追加する画像に適用します。追加済みの画像はブックマークの位置がずれないように、尺とフレームレートを維持します。個別に変更するには、プレイリストの素材を右クリックして［フレームレート…］を選びます。</translation>
         </message>
         <message>
             <source>Review</source>
@@ -4904,7 +4904,7 @@ Write one below…</source>
         </message>
         <message>
             <source>Uses D3D11VA on supported Windows systems. Unsupported formats use the CPU. Applies to the main viewer only. Check Media Information for the active decoder.</source>
-            <translation>対応するWindows環境ではD3D11VAを使用し、非対応の形式はCPUで再生します。対象はメインの映像だけです。使用中のデコーダーは［メディア情報］で確認できます。</translation>
+            <translation>対応するWindows環境ではD3D11VAを使用し、非対応の形式はCPUで再生します。対象はメインの映像だけです。使用中のデコーダーは［表示］→［メディア情報…］で確認できます。</translation>
         </message>
         <message>
             <source>At 24 fps, frame 24 reads 024 / 01+00. The display offset applies before the first footage marker or when there are no markers. F starts a new cut at 1 or 0.</source>
@@ -5638,6 +5638,18 @@ Shift+drag across the timeline to select several markers and move them together.
     <context>
         <name>atk::ui::UserGuideWindow</name>
         <message>
+            <source>Back (Alt+Left)</source>
+            <translation>戻る（Alt+←）</translation>
+        </message>
+        <message>
+            <source>Matching sections</source>
+            <translation>該当する見出し</translation>
+        </message>
+        <message>
+            <source>Try fewer words or a menu item name.</source>
+            <translation>キーワードを減らすか、メニューの項目名で検索してください。</translation>
+        </message>
+        <message>
             <source>User Guide (Japanese) — %1</source>
             <translation>操作マニュアル — %1</translation>
         </message>
@@ -5780,7 +5792,7 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>At startup, check release information only. No media, file names or project data are sent. Downloads are manual. Change this in Preferences → General.</source>
             <translation>起動時に公開情報を確認します。素材・ファイル名・作業内容は送りません。
-ダウンロードは手動です。［環境設定］→［一般］で変更できます。</translation>
+ダウンロードは手動です。［編集］→［環境設定…］の［一般］で変更できます。</translation>
         </message>
     </context>
     <context>
@@ -5882,8 +5894,8 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>途中から +%1</translation>
         </message>
         <message>
-            <source>Check source IN and leader</source>
-            <translation>素材INと頭の除外コマを確認</translation>
+            <source>Check source IN and slate length</source>
+            <translation>素材INとスレートのコマ数を確認</translation>
         </message>
         <message>
             <source>Upper track</source>
@@ -5979,16 +5991,16 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>最初に識別できたカット（%1）が表示中のコマから始まるように設定します。</translation>
         </message>
         <message>
-            <source>Source leader</source>
-            <translation>素材頭の除外</translation>
+            <source>Source slate</source>
+            <translation>素材のスレート</translation>
         </message>
         <message>
             <source> frames</source>
             <translation> コマ</translation>
         </message>
         <message>
-            <source>Frames before the first picture of each source clip. Use 0 for clips without a leader.</source>
-            <translation>各カットの本編より前にあるボールドなどの長さです。ない場合は0コマにします。</translation>
+            <source>Number of slate frames before the first picture of each clip. Use 0 for clips without a slate.</source>
+            <translation>各カットの冒頭にあるスレートのコマ数です。本編から始まる場合は0コマにします。</translation>
         </message>
         <message>
             <source>All edits</source>
@@ -6048,8 +6060,8 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
     <context>
         <name>atk::ui::ClipLeaderMenu</name>
         <message>
-            <source>8-frame leader</source>
-            <translation>頭ボールド8コマ</translation>
+            <source>8-frame slate</source>
+            <translation>スレート8コマ</translation>
         </message>
         <message>
             <source>First animation frame</source>
@@ -6060,24 +6072,24 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>尺カウンターの設定に従う</translation>
         </message>
         <message>
-            <source>No leader</source>
-            <translation>頭ボールドなし</translation>
+            <source>No slate</source>
+            <translation>スレートなし</translation>
         </message>
         <message>
-            <source>Leader: %1 frames</source>
-            <translation>頭ボールド%1コマ</translation>
+            <source>Slate: %1 frames</source>
+            <translation>スレート%1コマ</translation>
         </message>
         <message>
-            <source>Custom leader…</source>
-            <translation>任意のコマ数…</translation>
+            <source>Custom slate length…</source>
+            <translation>スレートのコマ数を指定…</translation>
         </message>
         <message>
             <source>Set displayed frame to 001</source>
             <translation>表示中のコマを本編001にする</translation>
         </message>
         <message>
-            <source>Frames before 001:</source>
-            <translation>本編001より前のコマ数</translation>
+            <source>Slate frames before 001:</source>
+            <translation>スレートのコマ数（本編001の前）</translation>
         </message>
     </context>
     <context>
@@ -6743,8 +6755,8 @@ Latest release: %2</source>
             <translation>編集と同じ固定フレームレートで総コマ数を確認できる動画を使ってください。</translation>
         </message>
         <message>
-            <source>No picture remains after removing the leader and tail.</source>
-            <translation>先頭と末尾の除外後に本編が残りません。</translation>
+            <source>No picture remains after removing the slate and tail.</source>
+            <translation>スレートと末尾を除くと本編が残りません。</translation>
         </message>
         <message>
             <source>Filename says %1 frames, file has %2. Check the take.</source>
@@ -6779,8 +6791,8 @@ Latest release: %2</source>
             <translation>速度変更・静止あり</translation>
         </message>
         <message>
-            <source>Check the original source TC and leader</source>
-            <translation>素材TCと先頭の除外コマ数を要確認</translation>
+            <source>Check the original source TC and slate length</source>
+            <translation>素材TCとスレートのコマ数を要確認</translation>
         </message>
         <message>
             <source>Short by %1 frames</source>
@@ -6803,7 +6815,7 @@ Latest release: %2</source>
         </message>
         <message>
             <source>Several sources found. Select the mix for this edit.</source>
-            <translation>音源の候補が複数あります。［音源を選択］で同じ編集版のMIXを指定してください。</translation>
+            <translation>音源の候補が複数あります。［音源を選択…］で同じ編集版のMIXを指定してください。</translation>
         </message>
         <message>
             <source>WAV unavailable. Using the embedded AAF mix.</source>
@@ -6861,8 +6873,8 @@ Latest release: %2</source>
             <translation>開始 </translation>
         </message>
         <message>
-            <source>First drawing frame, excluding the leader (1-based)</source>
-            <translation>先頭の除外後、本編の何コマ目から使うかを指定します（1始まり）</translation>
+            <source>First drawing frame, excluding the slate (1-based)</source>
+            <translation>スレートを除き、本編の何コマ目から使うかを指定します（1始まり）</translation>
         </message>
         <message>
             <source>Edit only</source>
@@ -7000,8 +7012,8 @@ Latest release: %2</source>
             <translation>埋め込みTC</translation>
         </message>
         <message>
-            <source>Leader (frames)</source>
-            <translation>先頭の除外（コマ）</translation>
+            <source>Slate (frames)</source>
+            <translation>スレート（コマ）</translation>
         </message>
         <message>
             <source>Tail (frames)</source>

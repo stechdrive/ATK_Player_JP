@@ -162,7 +162,7 @@ EditReviewDialog::EditReviewDialog(const EditReviewProfile& profile, QWidget* pa
     m_leader = spin(QStringLiteral("EditLeader"), 0, 9999);
     m_tail = spin(QStringLiteral("EditTail"), 0, 9999);
     m_offset = spin(QStringLiteral("EditOffset"), -maxOffset, maxOffset);
-    form->addWidget(label(tr("Leader (frames)")), 1, 0);
+    form->addWidget(label(tr("Slate (frames)")), 1, 0);
     form->addWidget(m_leader, 1, 1);
     form->addWidget(label(tr("Tail (frames)")), 1, 2);
     form->addWidget(m_tail, 1, 3);

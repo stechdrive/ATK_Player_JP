@@ -7,7 +7,9 @@
 #include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/BatchRenameDialog.h"
+#include "ui/ClipLeaderMenu.h"
 #include "ui/ComparisonCompositeWidget.h"
+#include "ui/EditReviewDialog.h"
 #include "ui/ExportDialog.h"
 #include "ui/FootageMarkerDialog.h"
 #include "ui/Language.h"
@@ -32,6 +34,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenuBar>
 #include <QPointer>
 #include <QScrollBar>
 #include <QTextBrowser>
@@ -107,6 +110,8 @@ private slots:
     void startupUsesJapanese();
     void guideOpensBesidePlayer();
     void guideSearchAndNavigation();
+    void guideTaskSearchAndBack();
+    void guideUsesPlayerMenuPaths();
     void guideChaptersAndLinks();
     void guideShortcutTableMatchesDefaults();
     void renamePreviewUsesGuideExample();
@@ -370,6 +375,143 @@ void TestReviewUi::guideSearchAndNavigation()
     QCOMPARE(reader->toPlainText(), text);
     QTest::keyClick(reader, Qt::Key_W, Qt::ControlModifier);
     QTRY_VERIFY(!guide.isVisible());
+}
+
+void TestReviewUi::guideTaskSearchAndBack()
+{
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::UserGuideWindow guide(QGuiApplication::primaryScreen());
+    guide.resize(990, 736);
+    guide.present();
+    QTRY_VERIFY(guide.isActiveWindow());
+    auto* reader = guide.findChild<QTextBrowser*>(QStringLiteral("GuideReader"));
+    auto* contents = guide.findChild<QListWidget*>(QStringLiteral("GuideContents"));
+    auto* field = guide.findChild<QLineEdit*>(QStringLiteral("GuideSearch"));
+    auto* topics = guide.findChild<QComboBox*>(QStringLiteral("GuideTopics"));
+    auto* back = guide.findChild<QToolButton*>(QStringLiteral("GuideBack"));
+    QVERIFY(reader && contents && field && topics && back);
+    QVERIFY(!back->isEnabled() && !topics->isVisible());
+    auto* bar = reader->verticalScrollBar();
+    reader->anchorClicked(QUrl(QStringLiteral("#pdf-batch")));
+    QTRY_VERIFY(contents->currentItem()->text().contains(QStringLiteral("PDF")));
+    QVERIFY(back->isEnabled());
+    const auto batch = reader->document()->find(QStringLiteral("複数カットのメモをPDFに一括書き出しする"));
+    QVERIFY(!batch.isNull());
+    QVERIFY(reader->viewport()->rect().intersects(reader->cursorRect(batch)));
+    const int before = bar->value();
+    reader->anchorClicked(QUrl(QStringLiteral("#leader")));
+    QTRY_VERIFY(contents->currentItem()->text().contains(QStringLiteral("本編開始位置")));
+    QTest::keyClick(reader, Qt::Key_Left, Qt::AltModifier);
+    QTRY_COMPARE(bar->value(), before);
+    back->click();
+    QTRY_COMPARE(bar->value(), 0);
+    QVERIFY(!back->isEnabled());
+
+    for (const auto& query : {"バラチェック", "ばらちぇっく", "編集音声", "ＥＤＬ　音声", "音声 EDL"}) {
+        field->setText(QString::fromUtf8(query));
+        QVERIFY(topics->isVisible() && topics->count() > 1);
+        QVERIFY2(topics->currentText().endsWith(QStringLiteral("音付きでバラチェックする")), query);
+        const auto entry = reader->document()->find(QStringLiteral("［編集］→［編集音声チェックの設定…］"),
+                                                   reader->cursorForPosition(QPoint(0, 0)));
+        QVERIFY(!entry.isNull() && reader->viewport()->rect().intersects(reader->cursorRect(entry)));
+    }
+    capture(guide, QStringLiteral("guide-task-search"));
+    for (const auto& query : {"スレート", "ボールド", "頭ボールド"}) {
+        field->setText(QString::fromUtf8(query));
+        QVERIFY2(topics->currentText().contains(QStringLiteral("スレートを除いて")), query);
+    }
+    field->setText(QStringLiteral("ＰＤＦ　一括"));
+    QCOMPARE(reader->extraSelections().size(), 2);
+    QVERIFY(topics->currentText().contains(QStringLiteral("PDFに一括書き出し")));
+    QVERIFY(reader->viewport()->rect().intersects(reader->cursorRect(batch)));
+    QVERIFY(topics->count() > 1);
+    const int previous = bar->value();
+    topics->activated(1);
+    QCOMPARE(topics->currentIndex(), 1);
+    QVERIFY(bar->value() != previous);
+    back->click();
+    QTRY_COMPARE(bar->value(), previous);
+    QCOMPARE(topics->currentIndex(), 0);
+    QCOMPARE(reader->extraSelections().size(), 2);
+    field->setText(QStringLiteral("Ctrl+S"));
+    QVERIFY(topics->currentText().contains(QStringLiteral("［ファイル］メニューのショートカット")));
+    QCOMPARE(reader->extraSelections().first().cursor.selectedText(), QStringLiteral("Ctrl+S"));
+    field->setText(QStringLiteral("F1"));
+    QVERIFY(topics->currentText().contains(QStringLiteral("［ヘルプ］メニューのショートカット")));
+    field->setText(QStringLiteral("動画 書き出し"));
+    QVERIFY(topics->currentText().contains(QStringLiteral("レビュー動画・メモ付き動画")));
+    field->setText(QStringLiteral("A/B比較"));
+    QVERIFY(topics->currentText().endsWith(QStringLiteral("A/B比較と外部音声")));
+    field->setText(QStringLiteral("メモ"));
+    guide.resize(620, 500);
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(contents->currentItem()->text().contains(QStringLiteral("メモとレビュー状況")));
+    QCOMPARE(reader->extraSelections().size(), 1);
+    QTRY_VERIFY(reader->viewport()->rect().intersects(reader->cursorRect(reader->extraSelections().first().cursor)));
+    QTRY_COMPARE(reader->horizontalScrollBar()->maximum(), 0);
+    capture(guide, QStringLiteral("guide-task-narrow"));
+    guide.resize(990, 736);
+    QCoreApplication::processEvents();
+    QTRY_VERIFY(contents->currentItem()->text().contains(QStringLiteral("メモとレビュー状況")));
+    field->setText(QStringLiteral("コマ送り 音が出ない"));
+    QVERIFY(topics->currentText().contains(QStringLiteral("コマ送り・コマ戻しで音が出ない")));
+    field->clear();
+    QVERIFY(!topics->isVisible() && reader->extraSelections().isEmpty());
+}
+
+void TestReviewUi::guideUsesPlayerMenuPaths()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    ui::MainWindow window(dir.filePath(QStringLiteral("menus.ini")));
+    window.show();
+    window.showStartScreen();
+    ui::UserGuideWindow guide(QGuiApplication::primaryScreen());
+    const auto* reader = guide.findChild<QTextBrowser*>(QStringLiteral("GuideReader"));
+    QVERIFY(reader);
+    // A shortcut reference alone cannot tell someone where to start.
+    const auto article = reader->toPlainText().section(QStringLiteral("ショートカット早見表"), 0, 0);
+    for (const auto& cmd : commands::allCommands()) {
+        auto* action = window.findChild<QAction*>(QString::fromLatin1(cmd.key));
+        QVERIFY2(action, cmd.key);
+        QString menu;
+        for (auto* top : window.menuBar()->actions()) {
+            if (top->menu() && top->menu()->actions().contains(action))
+                menu = top->text().section(QStringLiteral("(&"), 0, 0);
+        }
+        QVERIFY2(!menu.isEmpty(), cmd.key);
+        const auto path = QStringLiteral("［%1］→［%2］").arg(menu, action->text());
+        QVERIFY2(article.contains(path), qPrintable(path));
+    }
+
+    // The setup entry must work before a take is opened, even from the library.
+    auto* setup = window.findChild<QAction*>(QStringLiteral("edit.configureEditReview"));
+    QVERIFY(setup && setup->isEnabled() && setup->text() == QStringLiteral("編集音声チェックの設定…"));
+    setup->trigger();
+    auto* dialog = window.findChild<ui::EditReviewDialog*>();
+    QTRY_VERIFY(dialog && dialog->isVisible());
+    QCOMPARE(dialog->windowTitle(), QStringLiteral("編集音声チェック"));
+    for (auto* button : dialog->findChildren<QPushButton*>()) {
+        if (button->objectName().isEmpty()) continue;
+        QVERIFY2(article.contains(QStringLiteral("［%1］").arg(button->text())), qPrintable(button->text()));
+    }
+    QStringList labels;
+    for (auto* label : dialog->findChildren<QLabel*>()) labels.append(label->text());
+    QVERIFY(labels.contains(QStringLiteral("スレート（コマ）")));
+    capture(*dialog, QStringLiteral("guide-setup-dialog"));
+    dialog->reject();
+    QCOMPARE(ui::ClipLeaderMenu::description(0), QStringLiteral("スレートなし"));
+    QCOMPARE(ui::ClipLeaderMenu::description(8), QStringLiteral("スレート8コマ"));
+    QCOMPARE(ui::ClipLeaderMenu::description(12), QStringLiteral("スレート12コマ"));
+    exporter::ReviewNotesSource source;
+    source.spec.sourceA.metadata.frameRate = {24, 1};
+    source.counter.leaderFrames = 8;
+    QCOMPARE(source.animationLabel(2), QStringLiteral("スレート 3/8"));
+    QCOMPARE(source.animationLabel(8), QStringLiteral("001 / 00+01"));
 }
 
 void TestReviewUi::guideShortcutTableMatchesDefaults()

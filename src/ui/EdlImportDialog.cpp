@@ -133,13 +133,13 @@ EdlImportDialog::EdlImportDialog(const timeline::Edl& edl, const media::MediaMet
     });
     settings->addWidget(anchor);
     settings->addStretch();
-    settings->addWidget(label(tr("Source leader")));
+    settings->addWidget(label(tr("Source slate")));
     m_leader = new QSpinBox(this);
     m_leader->setObjectName(QStringLiteral("EdlLeader"));
     m_leader->setRange(0, 9999);
     m_leader->setValue(leader);
     m_leader->setSuffix(tr(" frames"));
-    m_leader->setToolTip(tr("Frames before the first picture of each source clip. Use 0 for clips without a leader."));
+    m_leader->setToolTip(tr("Number of slate frames before the first picture of each clip. Use 0 for clips without a slate."));
     settings->addWidget(m_leader);
     layout->addLayout(settings);
 

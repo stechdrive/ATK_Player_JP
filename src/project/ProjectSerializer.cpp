@@ -756,7 +756,7 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
         const auto leader = review.value(QStringLiteral("leaderFrames"));
         if (!leader.isUndefined()) {
             if (version < kLeaderVersion || leader.toInt(-1) < 0)
-                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A source has an invalid cut leader."));
+                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A clip has an invalid slate length."));
             entry.leaderFrames = leader.toInt();
         }
         if (!readFootageMarkers(review.value(QStringLiteral("footageMarkers")), entry.footageMarkers))

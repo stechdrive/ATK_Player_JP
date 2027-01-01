@@ -266,19 +266,23 @@ and A/B comparison work as described in the README.
 
 ### Checking individual takes against the edit
 
-1. Drop the picture EDLs (V1, V2, …) together with the mix WAV or an AAF
-   containing the mix from the same edit. Add the shot movies separately.
+1. Choose **Edit > Set Up Edit Audio Review...**. Click **Select EDLs…**
+   and select the picture EDLs (V1, V2, …) together. If the mix is missing
+   or incorrect, click **Select audio…** and choose a WAV or an AAF with
+   the mix from the same edit.
 2. Check the audio filename, edit frame rate and **Audio start TC**. This
    is the non-drop record timecode at the very start of the audio, including
    any countdown. A WAV takes priority over an embedded AAF mix.
-3. Enter the number of leader and tail frames in the shot movies. Use zero
-   for a movie with no leader or tail. Select **Play the edited range only**
+3. In **Slate (frames)**, enter the number of frames before the first picture.
+   Use zero for clips without a slate. Set the tail length separately.
+   Select **Play the edited range only**
    and click **Start review**.
-4. Add the shots to the playlist. Select a take, press `Enter` to open it,
+4. Choose **File > Add Media to Playlist...** to add the shot movies.
+   Select a take, press `Enter` to open it,
    check the cut and green range, and press `Space` to play or pause.
 
-Dropping EDLs alone is for importing markers. To search for nearby audio,
-open **Edit > Set Up Edit Audio Review** and select the EDLs. **Auto**
+You can also drop the picture EDLs and mix together. Dropping EDLs alone
+is for importing markers. In the setup dialog, **Auto**
 checks the EDL folder, nearby audio bins and the corresponding dated media
 folder for a mix WAV first, then a continuous embedded PCM mix in the AAF.
 For multiple mixes, a linked AAF or a session with separate stems, use
@@ -299,7 +303,7 @@ more than once in the edit, choose a record timecode.
 Press `Alt+,` or `Alt+.` to compare picture matches. A composite may already
 incorporate the gaps removed from the pencil test. Check the continuous
 choices first. **Offline edit** follows the earlier jumps and repeats where
-the media permits them. **Manual start** counts from 1 after the leader.
+the media permits them. **Manual start** counts from 1 after the slate.
 The bar flags overlaps, repeats, speed changes and other uncertain matches.
 It does not render effects.
 
@@ -420,11 +424,11 @@ instruction. Send your saved `.atkproj` to the coordinator.
    final extension matches `C001_T1.mov` with `C001_T1.mp4`, keeping
    `C001_T2` distinct. Matching ignores case unless you enable **Match letter
    case**. Confirm ambiguous destinations. Source frame numbers must refer
-   to the same pictures. No leader or rate conversion takes place.
+   to the same pictures. Match the slate length and frame rate before merging.
 3. Choose how to handle different edits of the same instruction. Identical
    imports are skipped. **Keep both** preserves both versions. Confirm to
    append new cuts and merge instructions in place on existing ones. The
-   existing playlist order, links, markers, leaders and ranges stay intact.
+   existing playlist order, links, markers, slate lengths and ranges stay intact.
    Use `Ctrl+Z` to undo the merge or `Ctrl+Shift+Z` to redo it.
 4. Use **Save As** to keep the originals. Files with new instruction IDs,
    reviewer layers, locks or offline imports use format v9. Versions 1–8
@@ -516,9 +520,9 @@ to 180 mm. Extra-long notes continue with the frame caption on the next
 page. Both layouts preserve the original image dimensions.
 
 For timing sheets, right-click one or more playlist clips and choose **First
-animation frame**. An **8-frame leader** makes source frame 9 animation
-frame 001. Choose **No leader** for a clip that starts on 001, enter a custom
-length or set the displayed frame to 001. Footage markers and EDL intervals
+animation frame**. An **8-frame slate** makes source frame 9 animation
+frame 001. Choose **No slate** for a clip that starts on 001, use **Custom
+slate length…** or set the displayed frame to 001. Footage markers and EDL intervals
 take priority. **Follow counter preferences** removes a clip override.
 Explicit clip starts require project format v8 or newer. Save a separate copy for
 older builds. In the batch dialog, highlight rows to edit their starts.
@@ -526,7 +530,7 @@ Changes to checked rows apply to the project when you start the export.
 Undo restores the previous starts together.
 
 In either PDF dialog, **Animation (follow footage counter)** prints these
-counts alongside optional source timecode. Notes during the leader stay
+counts alongside optional source timecode. Notes during the slate stay
 listed. **Show footage counter on pictures** starts with the viewer's F7
 setting each time. Changing it affects only that export. The outside caption
 still works with this option off and uses the viewer's count, including

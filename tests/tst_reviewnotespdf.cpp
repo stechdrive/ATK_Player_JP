@@ -514,7 +514,7 @@ void TestReviewNotesPdf::animationCaptionsMatchCounter()
     auto& counter = source.counter;
     counter.visible = false; // the caption works even with the image counter off
     counter.leaderFrames = 8;
-    QCOMPARE(source.animationLabel(2), QStringLiteral("Leader 3/8"));
+    QCOMPARE(source.animationLabel(2), QStringLiteral("Slate 3/8"));
     QCOMPARE(source.animationLabel(55), QStringLiteral("048 / 02+00"));
     QVERIFY(counter.markers.change({}, timeline::FootageMarker{56, 48, "C023", true}));
     QCOMPARE(source.animationLabel(56), QStringLiteral("C023  048 / 02+00"));

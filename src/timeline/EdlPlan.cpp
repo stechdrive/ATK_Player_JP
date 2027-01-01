@@ -161,7 +161,7 @@ EdlPlan Edl::plan(qint64 origin, qint64 frameCount, int board, bool oneBased,
             if (position > picture->in) row.notes << tr("Resumes +%1").arg(position - picture->in);
             if (picture->sourceIn < board || (picture->sourceLength && picture->sourceOut > picture->sourceLength)) {
                 row.warning = true;
-                row.notes << tr("Check source IN and leader");
+                row.notes << tr("Check source IN and slate length");
             }
             if (active.size() > 1) {
                 ++result.replacements;

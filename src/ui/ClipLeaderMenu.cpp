@@ -9,8 +9,8 @@ namespace atk::ui {
 QString ClipLeaderMenu::description(std::optional<int> frames)
 {
     if (!frames) return tr("Follow counter preferences");
-    if (*frames == 8) return tr("8-frame leader");
-    return *frames == 0 ? tr("No leader") : tr("Leader: %1 frames").arg(*frames);
+    if (*frames == 8) return tr("8-frame slate");
+    return *frames == 0 ? tr("No slate") : tr("Slate: %1 frames").arg(*frames);
 }
 
 ClipLeaderMenu::ClipLeaderMenu(const QList<std::optional<int>>& values, bool allowCurrent, QWidget* parent)
@@ -20,7 +20,7 @@ ClipLeaderMenu::ClipLeaderMenu(const QList<std::optional<int>>& values, bool all
     m_default = addAction(description(std::nullopt));
     m_none = addAction(description(0));
     m_eight = addAction(description(8));
-    m_custom = addAction(tr("Custom leader…"));
+    m_custom = addAction(tr("Custom slate length…"));
     if (allowCurrent) {
         addSeparator();
         m_current = addAction(tr("Set displayed frame to 001"));
@@ -44,7 +44,7 @@ bool ClipLeaderMenu::readChoice(QAction* choice, std::optional<int>& result)
     else if (choice == m_eight) result = 8;
     else if (choice == m_custom) {
         bool ok = false;
-        const int frames = QInputDialog::getInt(parentWidget(), title(), tr("Frames before 001:"),
+        const int frames = QInputDialog::getInt(parentWidget(), title(), tr("Slate frames before 001:"),
                                                 m_initial, 0, std::numeric_limits<int>::max(), 1, &ok);
         if (!ok) return false;
         result = frames;

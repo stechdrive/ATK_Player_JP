@@ -380,7 +380,7 @@ bool ReviewNotesPdfWriter::verifyBytes(const QByteArray& data, QString* error, Q
 QString ReviewNotesSource::animationLabel(qint64 frame) const
 {
     if (counter.inLeader(frame))
-        return QCoreApplication::translate("ReviewNotesPdf", "Leader %1/%2").arg(frame + 1).arg(*counter.leaderFrames);
+        return QCoreApplication::translate("ReviewNotesPdf", "Slate %1/%2").arg(frame + 1).arg(*counter.leaderFrames);
     const auto text = counter.textAt(frame, spec.sourceA.metadata.frameRate);
     // Silent EDL intervals and missing rates must not manufacture a sheet number.
     if (text.isEmpty()) return QCoreApplication::translate("ReviewNotesPdf", "No counter (source frame %1)").arg(frame + 1);

@@ -271,7 +271,7 @@ EditMatch EditReview::match(const media::MediaMetadata& movie, int board, int ta
                  != qint64(m_rate.numerator) * movie.frameRate.denominator)
         match.error = tr("Use a constant-rate movie matching the edit rate and frame count metadata.");
     else if (board < 0 || tail < 0 || movie.frameCount <= qint64(board) + tail)
-        match.error = tr("No picture remains after removing the leader and tail.");
+        match.error = tr("No picture remains after removing the slate and tail.");
     else if (name.frames && name.frames != movie.frameCount)
         match.error = tr("Filename says %1 frames, file has %2. Check the take.").arg(name.frames).arg(movie.frameCount);
     if (!match.error.isEmpty()) return match;
@@ -296,7 +296,7 @@ EditMatch EditReview::match(const media::MediaMetadata& movie, int board, int ta
     if (shot->transition) flag(tr("Includes dissolve handles"));
     if (shot->layered) flag(tr("Check overlapping layers"));
     if (shot->retimed) flag(tr("Speed effect or freeze"));
-    if (shot->unusualSource || first < 1) flag(tr("Check the original source TC and leader"));
+    if (shot->unusualSource || first < 1) flag(tr("Check the original source TC and slate length"));
     if (match.body < length) flag(tr("Short by %1 frames").arg(length - match.body));
     else if (!exact && !shot->unusualSource && first > 1 && first - 1 > match.body - length)
         flag(tr("Not enough frames after the original head trim"));

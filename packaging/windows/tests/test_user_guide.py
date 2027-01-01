@@ -15,6 +15,9 @@ class UserGuideTests(unittest.TestCase):
         cls.html = GUIDE.read_text(encoding="utf-8")
         # Keep the subset shared with Qt well formed, including table cells.
         cls.body = ET.fromstring(cls.html[cls.html.index("<body>"):cls.html.index("</body>") + 7])
+        cls.article = "".join(cls.body.find("main").itertext())
+        intro = ROOT / "packaging" / "windows" / "portable-ja.txt"
+        cls.quick_start = intro.read_text(encoding="utf-8-sig")
 
     def test_contents_match_reader_headings(self):
         self.assertEqual(self.html.count("<main>"), 1)
@@ -26,35 +29,56 @@ class UserGuideTests(unittest.TestCase):
         self.assertEqual(len({key for key, _ in headings}), len(headings))
 
     def test_all_links_stay_inside_the_guide(self):
-        targets = {"#" + h.attrib["id"] for h in self.body.findall("main/h2")}
+        headings = self.body.findall("main/h2") + self.body.findall("main/h3")
+        targets = {"#" + h.attrib["id"] for h in headings}
+        self.assertEqual(len(targets), len(headings))
         for link in self.body.iter("a"):
             self.assertIn(link.attrib["href"], targets)
         self.assertNotRegex(self.html, re.compile(
             r"<(?:script|link|iframe|object|embed)\b|\bsrc\s*=|@import\b|url\s*\(", re.I))
 
     def test_getting_started_uses_own_footage(self):
-        intro = ROOT / "packaging" / "windows" / "portable-ja.txt"
-        for text in ("".join(self.body.find("main").itertext()), intro.read_text(encoding="utf-8-sig")):
+        for text in (self.article, self.quick_start):
             self.assertNotRegex(text, r"(?i)\bsamples\b|ATK_24fps_116F|付属の動画|試用\s*MOV|サンプル動画")
             for term in ("手持ちの動画", "Ctrl+O", "Space", "イン点", "アウト点"):
                 self.assertIn(term, text)
 
     def test_bracketed_labels_match_the_japanese_ui(self):
         catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
-        # The guide omits menu accelerators, ellipses, and explanatory
-        # parentheses after some checkbox labels. ASCII [ and ] adjust the brush size.
+        # Omit menu accelerators, but keep the exact ellipses and qualifiers
+        # that distinguish a command, a dialog title and a check box.
         labels = set()
         for translation in catalog.iter("translation"):
             label = re.sub(r"\(&[A-Z]\)", "", "".join(translation.itertext()))
-            label = label.strip("[] ").rstrip("…")
-            labels.update((label, label.partition("（")[0]))
+            labels.add(label.strip("[] "))
         # Qt supplies both standard dialog labels (OK and Show Details)
         # from qtbase_ja.qm. The other exceptions are the icon and language switch.
         labels.update(("＋", "OK", "詳細を表示", "General", "日本語"))
-        article = "".join(self.body.find("main").itertext())
-        referenced = set(re.findall(r"［([^［］]+)］", article))
-        self.assertTrue(referenced)
-        self.assertEqual(referenced - labels, set())
+        for text in (self.article, self.quick_start):
+            referenced = set(re.findall(r"［([^［］]+)］", text))
+            self.assertTrue(referenced)
+            self.assertEqual(referenced - labels, set())
+
+    def test_slate_explained_only_on_first_use(self):
+        self.assertEqual(self.article.count("ボールド"), 1)
+        self.assertEqual(self.article.index("スレート"), self.article.index("スレート（ボールド）"))
+        self.assertNotIn("ボールド", self.quick_start)
+        self.assertNotIn("ボールド", (ROOT / "translations" / "atk_ja.ts").read_text(encoding="utf-8"))
+
+    def test_index_leads_to_edit_audio_procedure(self):
+        index = self.body.find("main/table")
+        row = index.find("./tr/td/a[@href='#edit-audio']/../..")
+        self.assertIsNotNone(row)
+        route = "［編集］→［編集音声チェックの設定…］"
+        self.assertIn("音付きでバラチェック", row.findtext("td/a"))
+        self.assertEqual(row.findall("td")[1].text, route)
+        start = self.html.index('<h2 id="edit-audio">')
+        procedure = self.html[start:self.html.index("</ol>", start)]
+        for step in (route, "［EDLを選択…］", "［音源を選択…］", "［編集fps］", "［音声の開始TC］",
+                     "［スレート（コマ）］", "［チェック開始］", "［ファイル］→［プレイリストにメディアを追加…］",
+                     "緑の使用範囲", "Space"):
+            self.assertIn(step, procedure)
+            procedure = procedure.split(step, 1)[1]
 
     def test_japanese_substitutions_and_file_filters(self):
         catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
