@@ -6,6 +6,8 @@
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
 #include "ui/MainWindow.h"
+#include "ui/ExportDialog.h"
+#include "ui/Language.h"
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/FootageMarkerDialog.h"
 #include "ui/TimelineWidget.h"
@@ -15,6 +17,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QCheckBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QDoubleSpinBox>
@@ -29,6 +32,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <algorithm>
 #include <cmath>
 
@@ -94,6 +98,8 @@ QAction* command(atk::ui::MainWindow& window, const char* key)
 class TestComparison : public QObject {
     Q_OBJECT
 private slots:
+    void matchingPairAndHeldFrames();
+    void comparisonAndNotesHaveSeparateExports();
     void timestampMappingHasNoCumulativeDrift();
     void nativePtsMappingIsExactAcrossRatesAndOrigins();
     void vfrPresentationOrderAndClamping();
@@ -122,6 +128,123 @@ private slots:
     void stillImageSourceBHoldsMappedFrameWithoutAudio();
     void laneWithoutRangeRunsToTheClipsLastFrame();
 };
+
+void TestComparison::matchingPairAndHeldFrames()
+{
+    QTemporaryDir dir;
+    atk::project::Project initial;
+    const QStringList names{QStringLiteral("AB-02_007_T2.mkv"), QStringLiteral("AB-02_008_T1.mkv"),
+                            QStringLiteral("AB-02_007_T1.mkv")};
+    for (int i = 0; i < names.size(); ++i) {
+        const auto path = dir.filePath(names.at(i));
+        QVERIFY(QFile::copy(media(i == 2 ? "atk_export_120f.mkv" : "atk_review_10s.mkv"), path));
+        initial.addSource(std::make_shared<atk::media::MediaSource>(path));
+    }
+    initial.setActiveIndex(0);
+    const auto path = dir.filePath(QStringLiteral("pair.atkproj"));
+    QVERIFY(atk::project::ProjectSerializer::save(initial, path).ok);
+    atk::ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    atk::ui::MainWindow w(dir.filePath(QStringLiteral("settings.ini")));
+    w.show();
+    QVERIFY(w.openProjectFile(path));
+    auto* pc = w.playbackController();
+    auto* session = w.compareSession();
+    auto* toggle = command(w, "view.toggleComparison");
+    QTRY_VERIFY(pc->currentVideoFrame().isValid() && toggle->isEnabled());
+    toggle->trigger();
+    QTRY_VERIFY(w.compareVideoLane() && w.compareVideoLane()->isReady());
+    QCOMPARE(session->sourceBId(), initial.entries().at(2).id);
+    auto* lane = w.compareVideoLane();
+    auto* coverage = w.findChild<QLabel*>(QStringLiteral("CompareCoverage"));
+    QTRY_VERIFY(coverage->isVisible() && coverage->text().contains(QStringLiteral("1～120")));
+    pc->seekFrame(119);
+    QTRY_COMPARE(lane->presentedFrameIndex(), 119);
+    QCOMPARE(lane->heldEdge(), 0);
+    pc->seekFrame(120);
+    QTRY_COMPARE(lane->heldEdge(), 1);
+    QCOMPARE(lane->presentedFrameIndex(), 119);
+    for (const auto* name : {"view.compareWipe", "view.compareDifference", "view.compareBlend"}) {
+        command(w, name)->trigger();
+        QVERIFY(coverage->isVisible() && coverage->text().contains(QStringLiteral("最終コマ")));
+    }
+    command(w, "view.compareBOffsetBackFrame")->trigger();
+    QTRY_COMPARE(lane->heldEdge(), 0);
+    QVERIFY(coverage->text().contains(QStringLiteral("2～121")));
+    pc->seekFrame(0);
+    QTRY_COMPARE(lane->heldEdge(), -1);
+    QVERIFY(coverage->text().contains(QStringLiteral("先頭コマ")));
+    pc->seekFrame(1);
+    QTRY_COMPARE(lane->heldEdge(), 0);
+    command(w, "view.compareBOffsetForwardFrame")->trigger();
+    command(w, "view.compareBOffsetForwardFrame")->trigger();
+    QTRY_VERIFY(coverage->text().contains(QStringLiteral("1～119")));
+    auto* audio = w.findChild<QComboBox*>(QStringLiteral("CompareAudioMode"));
+    audio->setCurrentIndex(1);
+    const auto offset = session->sourceBOffsetUs();
+    QVERIFY(offset > 0);
+    toggle->trigger();
+    QVERIFY(!coverage->isVisible());
+    toggle->trigger();
+    QTRY_VERIFY(w.compareVideoLane() && w.compareVideoLane()->isReady());
+    QCOMPARE(session->sourceBId(), initial.entries().at(2).id);
+    QCOMPARE(session->sourceBOffsetUs(), offset);
+    QCOMPARE(session->audioMode(), atk::playback::CompareAudioMode::SourceB);
+    auto* second = w.findChild<QComboBox*>(QStringLiteral("CompareSourceB"));
+    second->setCurrentIndex(1);
+    QCOMPARE(session->sourceBOffsetUs(), 0);
+    QVERIFY(second->currentText().contains(QStringLiteral("別カット")));
+    command(w, "view.compareBOffsetBackFrame")->trigger();
+    toggle->trigger();
+    toggle->trigger();
+    QCOMPARE(session->sourceBId(), initial.entries().at(1).id);
+    QCOMPARE(session->sourceBOffsetUs(), -offset);
+    toggle->trigger();
+    w.project()->removeSourceAt(1);
+    toggle->trigger();
+    QCOMPARE(session->sourceBId(), initial.entries().at(2).id);
+    QCOMPARE(session->sourceBOffsetUs(), 0);
+    QCOMPARE(session->audioMode(), atk::playback::CompareAudioMode::SourceA);
+}
+
+void TestComparison::comparisonAndNotesHaveSeparateExports()
+{
+    QTemporaryDir dir;
+    atk::ui::MainWindow w(dir.filePath(QStringLiteral("settings.ini")));
+    w.show();
+    QVERIFY(w.openProjectFile(writeProject(dir)));
+    QTRY_VERIFY(w.playbackController()->currentVideoFrame().isValid());
+    auto* comparison = command(w, "file.exportReview");
+    auto* notes = command(w, "file.exportNotesVideo");
+    const auto originalTitle = notes->text();
+    command(w, "view.toggleComparison")->trigger();
+    QTRY_VERIFY(w.compareVideoLane() && w.compareVideoLane()->isReady());
+    QVERIFY(notes->text() != originalTitle && notes->text() != comparison->text());
+    for (bool onlyA : {true, false}) {
+        bool opened = false;
+        QTimer::singleShot(0, &w, [&] {
+            auto* d = qobject_cast<atk::ui::ExportDialog*>(QApplication::activeModalWidget());
+            if (!d) return;
+            d->reject();
+            opened = true;
+            QCOMPARE(d->spec().comparison, !onlyA);
+            auto saved = d->spec().burnIns;
+            saved.annotations = saved.annotationNotes = true;
+            d->setSavedBurnIns(saved);
+            for (const auto* name : {"BurnInNotes", "BurnInDrawings"}) {
+                auto* option = d->findChild<QCheckBox*>(QString::fromLatin1(name));
+                QVERIFY(option && option->isEnabled() == onlyA && option->isChecked() == onlyA);
+            }
+            QCOMPARE(d->burnIns().annotationNotes, onlyA);
+            QCOMPARE(d->burnIns().annotations, onlyA);
+            QCOMPARE(d->findChild<QLabel*>(QStringLiteral("ComparisonBurnInNotice")) != nullptr, !onlyA);
+        });
+        (onlyA ? notes : comparison)->trigger();
+        QVERIFY(opened);
+    }
+    command(w, "view.toggleComparison")->trigger();
+    QCOMPARE(notes->text(), originalTitle);
+}
 
 void TestComparison::timestampMappingHasNoCumulativeDrift()
 {

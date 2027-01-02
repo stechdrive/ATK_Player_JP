@@ -77,6 +77,7 @@ public:
     /// see where notes are and step to them.
     void setAnnotatedFrames(QVector<int64_t> frames);
     void setSequenceCuts(QVector<qint64> heads, QVector<qint64> changed);
+    void setComparisonOverlap(QPair<qint64, qint64> range);
     const QVector<int64_t>& annotatedFrames() const { return m_annotatedFrames; }
     /// Held drawings (see annotation::HoldMode), drawn as a faint bar under
     /// the track from each drawn frame through the frames it holds over.
@@ -218,6 +219,7 @@ private:
     int64_t snapFrame(int64_t frame, int x) const;
 
     QVector<qint64> m_sequenceHeads, m_sequenceChanges;
+    QPair<qint64, qint64> m_comparisonOverlap{-1, -1};
     timeline::TimelineModel* m_model = nullptr;
     const media::WaveformData* m_waveform = nullptr;
     timeline::EditPath m_editPath;

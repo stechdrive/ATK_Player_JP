@@ -32,6 +32,8 @@ Opening a clip from Explorer (double-click), from Maya or Harmony, or through
 the local API goes straight to the player; the library only appears when ATK
 Player is started on its own. You can turn it off under **Edit → Preferences**,
 and return to it at any time with **File → Review Library** (`Ctrl+Shift+H`).
+Opening the library pauses playback. You can search, open a review or save
+the current project while the player shortcuts and editing commands are off.
 
 The library is a small list kept with your ATK Player settings
 (`reviews.json` in the application data folder). The reviews themselves are
@@ -146,6 +148,9 @@ play it. Shift-click selects a range and Ctrl-click adds or removes individual
 cards. Drag the selection or use the arrows to move it. The minus button removes
 selected clips from the playlist and leaves the files on disk. Hidden clips
 keep their places when you reorder a filtered list. `F4` shows or hides the panel.
+Check the counts if removing clips would affect notes, drawings, drafts or
+adopted takes. Use **Edit > Undo** (`Ctrl+Z`) before closing the project to
+restore the clips in their original order with their review information.
 
 **Add a folder** by dropping it on the playlist or clicking the folder with a
 plus sign. Hold `Shift` while dropping or clicking to include subfolders.
@@ -172,6 +177,10 @@ of four clips is open. If a category filter is active, only matching
 clips play. Folding alone does not change playback. Click **Clear** above
 the list to resume normal playback. Opening a clip outside that folder or
 returning to **Sequence** also clears the restriction.
+Choose **Playback > Loop This Folder** to repeat just that group. The button
+beside Play shows the folder. Click its **×** to clear it even with the
+playlist hidden. **Play Through Playlist** and **Loop Whole Playlist** also
+clear the folder restriction. A category filter still applies.
 
 **Arrange Playlist**: the list button at the bottom right of the playlist (or
 **Arrange Playlist…** on a card's right-click menu) opens a window for bulk
@@ -209,6 +218,8 @@ where you paused. Double-click a different clip to play it.
 
 The **Loop** button itself (`L`) switches between your loop choice and your
 non-loop choice, and both choices are remembered.
+During folder playback, `L` toggles looping for that folder. In a narrow
+window, click **•••** at the right of the playback controls for more tools.
 
 **Playback speed**: the speed button beside Loop shows the rate the clip
 plays at, such as `24fps`, or `12fps` at half speed. Its menu offers 0.1x to
@@ -318,8 +329,9 @@ of mono WAVEs from one master, starting at zero with no intervening edits.
 
 To hear effects, dialogue or music alone, choose that WAV in **Audio source**.
 Return to the embedded AAF mix to hear everything. Once two or more sources
-are set up, click **Audio source** above the timeline to switch at the
-current frame. The check mark identifies the selected file.
+are set up, click **Audio** above the timeline to switch at the current
+frame. The button shows the selected file, including the parent folder
+when names match. Wait for **Loading** to clear before checking sync.
 
 ATK checks the BWF timestamp
 and EDL audio placement and compares short sections with the mix. The countdown
@@ -354,8 +366,14 @@ record timecode. Use normal speed to hear the mix, or enable **Step audio**
 to check individual pictures.
 
 Add both takes to the playlist, open the earlier take, then choose
-**View > A/B Comparison**. With review
-enabled, ATK prefers another take of the same shot for B. **Edit audio**
+**View > A/B Comparison**. ATK first looks for another take of the same shot
+for B. To compare any two clips, select them in the A and B lists. Reopening
+comparison for A in this session restores the last available B, offset and
+audio selection. The timeline stripe shows the overlap for constant-rate
+sources. Orange marks the regions where B holds its first or last frame.
+Check the held-frame notice even in Difference and Blend views.
+
+With edit review enabled, **Edit audio**
 plays one mix for both pictures. Check the A/B sync indicator and B's
 range. Both follow the same REC timecode even when their source ranges
 differ. If B cannot be matched, only A follows the edit. Change B or
@@ -385,6 +403,8 @@ audio. With **Edit audio** selected the export uses A's original audio.
    **Latest changes** to limit the cut list and arrows to the latest changes.
    Playback still includes surrounding shots. Choose **••• > Last import…**
    below the picture to see replacements, ties and skipped movies.
+   To undo the assignments, press `Ctrl+Z` after import. The new clips remain
+   available and takes manually changed since the import keep their selections.
 4. Click **Choose take…** and select **Check match** to resolve ties or inspect
    trims. Check the folder, file and picture range. **Review A** and
    **Compare A/B** let you preview candidates before clicking **Adopt**.
@@ -428,6 +448,9 @@ confirm the pictures and cut points.
 
 The same playlist holds the sequence and **Individual clips**. Drop movies
 or folders on the clip list to add them without changing the adopted takes.
+When dragging over the picture, release on **Add to playlist** or
+**Update sequence takes**. Outside those targets, the picture accepts
+updates during sequence playback and additions during individual review.
 This also works for movies outside the edit. Double-click a clip to play it,
 or select it and press Enter to open it paused. Click **Sequence** to return
 to your place in the edit.
@@ -520,6 +543,11 @@ Check titles, speed changes and composites against the editorial reference.
 - The **Notes** panel (`F6`, or **Notes** at the top right) starts closed so
   the picture stays large. Notes can be searched and sorted; `Ctrl+.` and
   `Ctrl+,` jump between frames with notes or drawings.
+  When space is tight, switch between the **Notes** and **Bookmarks** tabs.
+- Press `Ctrl+S` to keep unfinished notes as local drafts on this device.
+  Reopen the same project at the same location and select **Notes > Drafts**
+  to return to the clip and frame. Press **Submit** or `Enter` and save
+  again to include a note in the project. Drafts stay out of exports.
 - Right-click a note and choose **Change Author** to correct one name. For a
   project-wide correction, choose **Change Authors in Project** from the same
   menu or use the person-and-pencil button at the top of the panel. Select
@@ -614,6 +642,10 @@ The **Export** button in the review header holds:
   starts off. Drawings stay in the picture. Turn both off for pictures with
   frame captions only. Single and playlist exports share these preferences.
 - **Export Notes Video (MP4)…**: the clip with its drawings and notes burned in.
+  During A/B comparison, **File > Export Source A with Notes (MP4)…**
+  exports A with its own audio and notes. **File > Export Comparison Video…**
+  renders both pictures. Drawings and frame notes are unavailable for
+  comparison exports.
 - **Export Notes PDFs for Playlist…** saves one PDF per checked clip as
   `<clip>_review_notes.pdf`. Choose **One continuous PDF in playlist order**
   to fit the reviews together in `<project>_playlist_review_notes.pdf`.

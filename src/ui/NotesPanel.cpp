@@ -182,6 +182,7 @@ QFrame#NotesComposerCard[active="true"] { border: 1px solid %7; }
 QFrame#NotesComposerCard QWidget { background: transparent; }
 QPlainTextEdit#NotesComposer { border: none; padding: 0; font-size: 13px; }
 QLabel#NotesFrameChip { color: %7; font-weight: 600; }
+QToolButton#NotesDrafts { padding: 2px 6px; }
 QPushButton#NotesSubmit { padding: 4px 14px; border-radius: 4px; }
 QPushButton#NotesSubmit:enabled { background-color: %7; color: #ffffff; border: none; }
 QLineEdit#NotesReviewer { background: transparent; border: none; border-bottom: 1px solid %6; padding: 1px 2px; }
@@ -403,7 +404,16 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     footerLayout->addWidget(m_composerCard);
     connect(m_submit, &QPushButton::clicked, this, &NotesPanel::submit);
     connect(m_cancel, &QPushButton::clicked, this, &NotesPanel::cancelEdit);
-    connect(m_composer, &QPlainTextEdit::textChanged, this, &NotesPanel::refreshComposer);
+    connect(m_composer, &QPlainTextEdit::textChanged, this, [this] {
+        if (!isEditing() && m_currentFrame >= 0 && !m_reviewSource.isNull()) {
+            const auto key = qMakePair(m_reviewSource, m_currentFrame);
+            const auto text = m_composer->toPlainText();
+            if (text.trimmed().isEmpty()) m_drafts.remove(key);
+            else m_drafts.insert(key, text);
+            refreshDrafts();
+        }
+        refreshComposer();
+    });
 
     auto* nameRow = new QHBoxLayout;
     auto* nameLabel = new QLabel(tr("Posting as"), footer);
@@ -415,6 +425,17 @@ NotesPanel::NotesPanel(QWidget* parent) : QWidget(parent)
     m_reviewer->setMaxLength(annotation::AnnotationLimits::kMaxAuthorLength);
     nameRow->addWidget(nameLabel);
     nameRow->addWidget(m_reviewer, 1);
+    // Leave the frame label and the edit controls enough space even when
+    // the panel is narrow. The reviewer field can share its row with drafts.
+    m_draftList = new QToolButton(footer);
+    m_draftList->setObjectName(QStringLiteral("NotesDrafts"));
+    m_draftList->setPopupMode(QToolButton::InstantPopup);
+    auto* draftMenu = new QMenu(m_draftList);
+    m_draftList->setMenu(draftMenu);
+    m_draftList->setToolTip(tr("Unposted drafts on this device. Select a draft to resume writing."));
+    connect(draftMenu, &QMenu::aboutToShow, this, [this, draftMenu] { emit draftMenuRequested(draftMenu); });
+    nameRow->addWidget(m_draftList);
+    refreshDrafts();
     footerLayout->addLayout(nameRow);
     connect(m_reviewer, &QLineEdit::textChanged, this, [this] {
         emit postingNameChanged(reviewerName());
@@ -510,8 +531,48 @@ void NotesPanel::setReviewSource(const QUuid& clip, bool resetProject)
     // numeric ID. Offline preview cards never become editable notes.
     setCurrentFrame(-1, {}, false);
     cancelEdit();
-    if (resetProject) m_drafts.clear();
+    if (resetProject) setDrafts({});
     m_reviewSource = clip;
+}
+
+void NotesPanel::setDrafts(Drafts drafts)
+{
+    m_drafts = std::move(drafts);
+    if (m_currentFrame >= 0 && !isEditing()) {
+        const auto text = m_drafts.value({m_reviewSource, m_currentFrame});
+        if (m_composer->toPlainText() != text) {
+            m_composer->setPlainText(text);
+            m_composer->moveCursor(QTextCursor::End);
+        }
+    }
+    refreshDrafts();
+}
+
+void NotesPanel::setComparison(bool comparing)
+{
+    m_exportVideo->setText(comparing ? tr("Video of A…") : tr("Export Video…"));
+    m_exportVideo->setToolTip(comparing ? tr("Export source A only, including its notes and drawings.")
+        : tr("Save an MP4 with the drawings and notes burned in on their frames"));
+}
+
+void NotesPanel::refreshDrafts()
+{
+    const QString label = tr("Drafts (%1)").arg(m_drafts.size());
+    if (m_draftList->text() != label) {
+        m_draftList->setText(label);
+        const int arrow = m_draftList->style()->pixelMetric(QStyle::PM_MenuButtonIndicator, nullptr, m_draftList);
+        m_draftList->setMinimumWidth(m_draftList->fontMetrics().horizontalAdvance(label) + arrow + 18);
+    }
+    m_draftList->setVisible(!m_drafts.isEmpty());
+}
+
+bool NotesPanel::hasUnfinishedEdit() const
+{
+    if (!isEditing()) return false;
+    for (const auto& row : m_rows)
+        if (row.note.id == m_editNoteId && row.frame == m_editFrame)
+            return row.note.text != m_composer->toPlainText();
+    return false;
 }
 
 void NotesPanel::setCurrentFrame(qint64 frame, const QString& timecode, bool available)
@@ -612,6 +673,8 @@ void NotesPanel::refreshComposer()
         : canPost ? tr("Add a note for this frame…") : tr("Show and unlock your layer to post"));
     if (editing)
         m_frameChip->setText(tr("Editing · %1").arg(frameLabel(m_editFrame)));
+    else if (m_available && !m_composer->toPlainText().trimmed().isEmpty())
+        m_frameChip->setText(tr("Draft · %1").arg(frameLabel(m_currentFrame)));
     else if (m_available)
         m_frameChip->setText(QStringLiteral("%1  ·  %2").arg(frameLabel(m_currentFrame), m_currentTimecode));
     else
@@ -646,9 +709,12 @@ void NotesPanel::submit()
     }
     if (!m_available || m_offline || !m_layers.editable(reviewerName())) return;
     const qint64 frame = m_currentFrame;
+    m_submissionFailed = false;
     emit addNoteRequested(frame, text.left(annotation::AnnotationLimits::kMaxNoteLength));
+    if (m_submissionFailed) return;
     m_drafts.remove({m_reviewSource, frame});
     m_composer->clear();
+    refreshDrafts();
 }
 
 void NotesPanel::beginEdit(qint64 frame, quint64 noteId)

@@ -40,6 +40,7 @@ set(ATK_UI_SOURCES
     MainWindowMediaFiles.cpp
     MainWindowNoteAuthors.cpp
     MainWindowLayers.cpp
+    MainWindowDrafts.cpp
     MainWindowReviewMerge.cpp
     ReviewMergeDialog.cpp
     ReviewMergeDialog.h

@@ -53,7 +53,7 @@ public:
         qint64 sourceAStartTimeTicks,
         qint64 sourceARangeStartFrame, const media::FrameRate& sourceARate,
         qint64 sourceBRangeStartFrame, qint64 sourceBRangeEndFrame,
-        const media::FrameRate& sourceBRate, qint64 sourceBOffsetUs = 0);
+        const media::FrameRate& sourceBRate, qint64 sourceBOffsetUs = 0, int* heldEdge = nullptr);
     static int frameForPts(qint64 targetUs, const QVector<qint64>& presentationTimesUs);
 
 signals:

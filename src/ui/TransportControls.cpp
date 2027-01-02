@@ -7,6 +7,7 @@
 #include "ui/commands/CommandRegistry.h"
 
 #include <QAction>
+#include <QDir>
 #include <QFontMetrics>
 #include <QActionGroup>
 #include <QLocale>
@@ -48,6 +49,7 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
     , m_registry(registry)
 {
     setObjectName(QStringLiteral("TransportControls"));
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(8, 6, 8, 6);
     layout->setSpacing(2);
@@ -87,9 +89,17 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
     loopMenu->addSection(tr("Loop off"));
     for (const auto id : {commands::CommandId::PlaylistPlayThrough, commands::CommandId::PlaylistStopAfterClip})
         if (QAction* action = m_registry ? m_registry->action(id) : nullptr) loopMenu->addAction(action);
+    m_folderPass = loopMenu->addAction(tr("Play Through This Folder"));
+    m_folderPass->setObjectName(QStringLiteral("PlaylistPlayFolder"));
     loopMenu->addSection(tr("Loop on"));
     for (const auto id : {commands::CommandId::PlaylistLoopClip, commands::CommandId::PlaylistLoopAll})
         if (QAction* action = m_registry ? m_registry->action(id) : nullptr) loopMenu->addAction(action);
+    m_folderLoop = loopMenu->addAction(tr("Loop This Folder"));
+    m_folderLoop->setObjectName(QStringLiteral("PlaylistLoopFolder"));
+    for (auto* action : {m_folderPass, m_folderLoop}) {
+        action->setCheckable(true);
+        action->setVisible(false);
+    }
     loop->setMenu(loopMenu);
     layout->addWidget(loop);
 
@@ -141,6 +151,12 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
     m_playPauseButton->setObjectName(QStringLiteral("TransportPlayPauseButton"));
     layout->addSpacing(4);
     layout->addWidget(m_playPauseButton);
+    m_folderButton = new QToolButton(this);
+    m_folderButton->setObjectName(QStringLiteral("TransportClearFolder"));
+    m_folderButton->setAccessibleName(tr("Clear folder playback"));
+    m_folderButton->hide();
+    connect(m_folderButton, &QToolButton::clicked, this, &TransportControls::clearFolderRequested);
+    layout->addWidget(m_folderButton);
     layout->addSpacing(4);
 
     layout->addWidget(makeCommandButton(commands::CommandId::NextFrame,
@@ -237,6 +253,18 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
     m_volumeButton->setMenu(menu); layout->addWidget(m_volumeButton);
     m_volumeButton->setProperty("atkRole", "iconButton");
 
+    m_more = new QToolButton(this);
+    m_more->setObjectName(QStringLiteral("TransportMore"));
+    m_more->setText(QStringLiteral("•••"));
+    m_more->setAccessibleName(tr("More playback controls"));
+    m_more->setToolTip(m_more->accessibleName());
+    m_more->setPopupMode(QToolButton::InstantPopup);
+    m_more->setFocusPolicy(Qt::NoFocus);
+    m_more->setMenu(new QMenu(m_more));
+    connect(m_more->menu(), &QMenu::aboutToShow, this, &TransportControls::populateOverflow);
+    layout->addWidget(m_more);
+    m_more->hide();
+
     setPlaying(false);
     setPlaybackSpeed(1.0, {});
 }
@@ -248,6 +276,85 @@ void TransportControls::showEvent(QShowEvent* event)
     // the player is reparented. Measure them after the final style is applied.
     fixWidthForText(m_speedButton, tr("%1fps").arg(QStringLiteral("999.999")));
     fixWidthForText(m_zoomButton, QStringLiteral("800%"), tr("Fit"));
+    arrangeButtons();
+}
+
+void TransportControls::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    arrangeButtons();
+}
+
+void TransportControls::arrangeButtons()
+{
+    if (!m_more || !m_registry) return;
+    using commands::CommandId;
+    const auto span = [](QWidget* w) {
+        return std::max(w->sizeHint().width(), w->minimumWidth()) + 2;
+    };
+    // Measure even the collapsed buttons so the same width always leads
+    // to the same set of controls, regardless of resize direction.
+    int needed = 60; // margins, separators and the gaps around Play
+    for (auto* b : findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly)) {
+        if (b == m_more || (b == m_folderButton && b->isHidden())) continue;
+        needed += span(b);
+    }
+    const bool compact = needed > width();
+    m_more->setVisible(compact);
+    if (compact) needed += span(m_more);
+    const auto group = [&](const QList<QWidget*>& widgets) {
+        const bool hide = needed > width();
+        for (auto* button : widgets) {
+            if (!button) continue;
+            if (hide) needed -= span(button);
+            button->setVisible(!hide);
+        }
+    };
+    const auto row = [&](QHBoxLayout* layout) {
+        QList<QWidget*> widgets;
+        for (int i = 0; i < layout->count(); ++i) widgets << layout->itemAt(i)->widget();
+        group(widgets);
+    };
+    row(m_viewTools);
+    group({m_buttons.value(CommandId::Preferences), m_buttons.value(CommandId::ToggleCinemaMode),
+           m_buttons.value(CommandId::ZoomFit)});
+    group({m_buttons.value(CommandId::SkipBack10Seconds), m_buttons.value(CommandId::SkipForward10Seconds),
+           m_buttons.value(CommandId::FirstFrame), m_buttons.value(CommandId::LastFrame)});
+    group({m_zoomButton, m_buttons.value(CommandId::ToggleVideoFullScreen)});
+    group({m_speedButton});
+    row(m_rangeControls);
+}
+
+void TransportControls::populateOverflow()
+{
+    using commands::CommandId;
+    auto* more = m_more->menu();
+    more->clear();
+    const auto add = [&](QToolButton* button, QAction* action) {
+        if (!button || !button->isHidden()) return;
+        if (action) more->addAction(action);
+        if (auto* submenu = button->menu()) {
+            submenu->setTitle(button == m_speedButton ? tr("Playback speed")
+                : button == m_zoomButton ? tr("Zoom") : action ? action->text() + QStringLiteral("…") : button->text());
+            more->addMenu(submenu);
+        }
+    };
+    const auto controls = [&] (QHBoxLayout* layout, const QList<CommandId>& ids) {
+        for (int i = 0; i < layout->count() && i < ids.size(); ++i)
+            add(qobject_cast<QToolButton*>(layout->itemAt(i)->widget()), m_registry->action(ids.at(i)));
+    };
+    controls(m_rangeControls, {CommandId::SetRangeIn, CommandId::SetRangeOut, CommandId::ToggleInOut});
+    add(m_speedButton, nullptr);
+    for (auto id : {CommandId::FirstFrame, CommandId::SkipBack10Seconds,
+                    CommandId::SkipForward10Seconds, CommandId::LastFrame})
+        add(m_buttons.value(id), m_registry->action(id));
+    controls(m_viewTools, {CommandId::ToggleTracingPaper, CommandId::ToggleGhosting,
+                           CommandId::ToggleHoldDrawings, CommandId::ToggleDragMarkers,
+                           CommandId::FlipHorizontal, CommandId::ToggleAnnotationsVisible});
+    add(m_zoomButton, nullptr);
+    for (auto id : {CommandId::ZoomFit, CommandId::ToggleVideoFullScreen,
+                    CommandId::ToggleCinemaMode, CommandId::Preferences})
+        add(m_buttons.value(id), m_registry->action(id));
 }
 
 QString TransportControls::speedLabel(double speed, const media::FrameRate& rate)
@@ -323,6 +430,7 @@ QToolButton* TransportControls::makeCommandButton(commands::CommandId id,
 {
     if (iconSize <= 0) iconSize = theme::metrics::iconMedium;
     auto* button = new QToolButton(this);
+    m_buttons.insert(id, button);
     button->setToolButtonStyle(Qt::ToolButtonIconOnly);
     // Flat until hovered; a filled accent tile when on (loop, flip...).
     button->setProperty("atkRole", "iconButton");
@@ -353,6 +461,23 @@ QToolButton* TransportControls::makeCommandButton(commands::CommandId id,
     }
 
     return button;
+}
+
+void TransportControls::setPlaybackFolder(const QString& folder, bool loop)
+{
+    const bool scoped = !folder.isEmpty();
+    m_folderLoop->setVisible(scoped);
+    m_folderPass->setVisible(scoped);
+    m_folderButton->setVisible(scoped);
+    if (!scoped) {
+        if (isVisible()) arrangeButtons();
+        return;
+    }
+    const auto name = m_folderButton->fontMetrics().elidedText(QDir(folder).dirName(), Qt::ElideMiddle, 85);
+    m_folderButton->setText((loop ? tr("Loop %1 ×") : tr("Only %1 ×")).arg(
+        QString(name).replace('&', QStringLiteral("&&"))));
+    m_folderButton->setToolTip(tr("Clear folder playback") + QLatin1Char('\n') + QDir::toNativeSeparators(folder));
+    if (isVisible()) arrangeButtons();
 }
 
 void TransportControls::setPlaying(bool playing)

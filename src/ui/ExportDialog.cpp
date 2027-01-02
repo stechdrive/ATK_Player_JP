@@ -122,6 +122,7 @@ bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exp
 
     auto* card = exportui::addCard(body, &dialog, QObject::tr("Drawings, notes and burn-ins"));
     auto* options = new BurnInOptionsWidget(&dialog);
+    if (spec.comparison) options->setComparison();
     options->setOptions(spec.burnIns);
     options->setVideoOptionsVisible(false);
     card->addWidget(options);
@@ -152,7 +153,7 @@ bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exp
     return true;
 }
 
-ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent)
+ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent, bool sourceAOnly)
     : QDialog(parent), m_spec(std::move(spec))
 {
     setObjectName(QStringLiteral("ExportReviewDialog"));
@@ -162,8 +163,12 @@ ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent)
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
-    const QString mode = m_spec.comparison ? modeName(m_spec.layout) : tr("Single source");
-    exportui::addHeader(root, this, QStringLiteral("MP4"), tr("Export Review Video"),
+    const QString mode = m_spec.comparison ? modeName(m_spec.layout)
+        : sourceAOnly ? tr("Source A only") : tr("Single source");
+    const auto title = m_spec.comparison ? tr("Export Comparison Video")
+        : sourceAOnly ? tr("Export Source A with Notes") : tr("Export Review Video");
+    if (m_spec.comparison || sourceAOnly) setWindowTitle(title);
+    exportui::addHeader(root, this, QStringLiteral("MP4"), title,
         tr("Frames %1–%2 (%3 frames)  ·  %4 × %5  ·  %6")
             .arg(m_spec.sourceA.rangeStartFrame + 1).arg(m_spec.sourceA.rangeEndFrame + 1).arg(m_spec.frameCount())
             .arg(m_spec.outputSize().width()).arg(m_spec.outputSize().height()).arg(mode));
@@ -217,6 +222,7 @@ ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent)
 
     auto* burnIns = exportui::addCard(body, this, tr("Drawings, notes and burn-ins"));
     m_burnIns = new BurnInOptionsWidget(this);
+    if (m_spec.comparison) m_burnIns->setComparison();
     m_burnIns->setOptions(m_spec.burnIns);
     burnIns->addWidget(m_burnIns);
     m_authors = reviewerOptions(burnIns, this, m_spec);

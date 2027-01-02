@@ -71,6 +71,19 @@ BurnInOptionsWidget::BurnInOptionsWidget(QWidget* parent) : QWidget(parent)
     refreshEnabled();
 }
 
+void BurnInOptionsWidget::setComparison()
+{
+    m_comparison = true;
+    m_annotations->setEnabled(false);
+    m_annotationNotes->setEnabled(false);
+    m_tracingPaper->setEnabled(false);
+    auto* explanation = new QLabel(tr("Comparisons omit drawings and frame notes. "
+                                      "Use Export Source A with Notes to include them."), this);
+    explanation->setWordWrap(true);
+    explanation->setObjectName(QStringLiteral("ComparisonBurnInNotice"));
+    layout()->addWidget(explanation);
+}
+
 void BurnInOptionsWidget::refreshEnabled()
 {
     const bool any = m_annotations->isChecked() || m_annotationNotes->isChecked();
@@ -86,6 +99,7 @@ exporter::ExportBurnIns BurnInOptionsWidget::options() const
     options.frameNumber = m_frameNumber->isChecked();
     options.bookmarkLabels = m_bookmarkLabels->isChecked();
     options.bookmarkNotes = m_bookmarkNotes->isChecked();
+    if (m_comparison) return options;
     options.annotations = m_annotations->isChecked();
     options.annotationNotes = m_annotationNotes->isChecked();
     const auto after = AfterNote(m_afterNote->currentData().toInt());
@@ -100,8 +114,14 @@ void BurnInOptionsWidget::setOptions(const exporter::ExportBurnIns& options)
     m_frameNumber->setChecked(options.frameNumber);
     m_bookmarkLabels->setChecked(options.bookmarkLabels);
     m_bookmarkNotes->setChecked(options.bookmarkNotes);
-    m_annotations->setChecked(options.annotations);
-    m_annotationNotes->setChecked(options.annotationNotes);
+    m_annotations->setChecked(!m_comparison && options.annotations);
+    m_annotationNotes->setChecked(!m_comparison && options.annotationNotes);
+    if (m_comparison) {
+        m_tracingPaper->setCurrentIndex(0);
+        m_afterNote->setCurrentIndex(0);
+        refreshEnabled();
+        return;
+    }
     AfterNote after = AfterNote::PlayThrough;
     if (options.annotationFreezeFrames > 0) {
         after = AfterNote::Freeze;

@@ -4,6 +4,7 @@
 #include "media/MediaMetadata.h"
 
 #include <QString>
+#include <QHash>
 #include <QIcon>
 #include <QWidget>
 
@@ -35,6 +36,9 @@ public:
 
     /// Updates the play/pause button to match the transport.
     void setPlaying(bool playing);
+    void setPlaybackFolder(const QString& folder, bool loop);
+    QAction* folderPassAction() const { return m_folderPass; }
+    QAction* folderLoopAction() const { return m_folderLoop; }
     void setVolumePercent(int percent);
     void setMuted(bool muted);
     /// Shows the playback speed on the speed button as the frame rate it
@@ -51,6 +55,7 @@ public:
     void addRangeControls(const QList<QToolButton*>& buttons);
 
 signals:
+    void clearFolderRequested();
     void volumeChanged(int percent);
     /// A speed (multiple of the media rate) was picked from the speed menu.
     void playbackSpeedRequested(double speed);
@@ -59,8 +64,11 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void arrangeButtons();
+    void populateOverflow();
     QToolButton* makeCommandButton(commands::CommandId id,
                                    const QIcon& icon,
                                    const QString& tooltip,
@@ -68,6 +76,11 @@ private:
 
     CommandRegistry* m_registry = nullptr;
     QToolButton* m_playPauseButton = nullptr;
+    QToolButton* m_folderButton = nullptr;
+    QToolButton* m_more = nullptr;
+    QHash<commands::CommandId, QToolButton*> m_buttons;
+    QAction* m_folderPass = nullptr;
+    QAction* m_folderLoop = nullptr;
     QToolButton* m_volumeButton = nullptr;
     QToolButton* m_speedButton = nullptr;
     QToolButton* m_zoomButton = nullptr;

@@ -338,6 +338,23 @@ QSet<QUuid> SourcesPanel::selectedSourceIds() const
     return ids;
 }
 
+void SourcesPanel::restoreSelection(const QSet<QUuid>& ids, const QUuid& current)
+{
+    m_list->clearSelection();
+    QListWidgetItem* focus = nullptr;
+    for (int row = 0; row < m_list->count(); ++row) {
+        auto* item = m_list->item(row);
+        const auto id = item->data(Qt::UserRole).toUuid();
+        if (!ids.contains(id) || item->isHidden() || item->data(playlistrole::FolderCollapsed).toBool()) continue;
+        item->setSelected(true);
+        if (!focus || id == current) focus = item;
+    }
+    if (focus) {
+        m_list->setCurrentItem(focus, QItemSelectionModel::NoUpdate);
+        m_list->scrollToItem(focus);
+    }
+}
+
 int SourcesPanel::selectedIndex() const
 {
     const auto ids = selectedSourceIds();

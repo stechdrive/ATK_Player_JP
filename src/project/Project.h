@@ -181,7 +181,14 @@ public:
     void removeSourceAt(int index);
     /// Remove a selection in one change so observers never load a clip
     /// that is about to disappear. Surviving assignments follow their ids.
-    void removeSources(const QSet<QUuid>& ids);
+    struct RemovedSources {
+        QVector<std::pair<int, SourceEntry>> rows;
+        QUuid edit;
+        QHash<QUuid, timeline::SequenceTake> takes;
+        QVector<timeline::ReviewSequence::TakeChange> changes;
+    };
+    RemovedSources removeSources(const QSet<QUuid>& ids);
+    bool restoreSources(const RemovedSources& removed);
     void moveSource(int fromIndex, int toIndex);
     void clear();
 

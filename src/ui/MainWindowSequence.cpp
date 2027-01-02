@@ -1,5 +1,6 @@
 #include "ui/MainWindow.h"
 
+#include "annotation/AnnotationStore.h"
 #include "media/SequenceDecoder.h"
 #include "playback/CompareSession.h"
 #include "project/Project.h"
@@ -205,7 +206,38 @@ void MainWindow::importSequenceRoll(const QStringList& paths, bool recursive)
             const bool replacedCurrent = roll.overwritten.contains(m_project->currentSourceId());
             if (isComparisonActive() && roll.overwritten.contains(m_compare->sourceBId())) exitComparison();
             if (through || replacedCurrent) saveActiveReviewState();
+            const auto before = m_project->sequence()->cuts;
             const auto result = m_project->applySequenceRoll(roll);
+            const auto changes = m_project->sequence()->takeChanges(before);
+            if (!changes.isEmpty()) {
+                // Keep the new candidates in the playlist. Undo touches only
+                // assignments that still match the result of this import.
+                const auto id = m_project->sequence()->editId;
+                m_annotations->pushProjectEdit(tr("Roll assignments"),
+                    [this, generation, id, changes, initial = true](bool forward) mutable {
+                        if (std::exchange(initial, false)) return true;
+                        auto* edit = m_project->sequence();
+                        if (generation != m_projectGeneration || !edit || edit->editId != id) return false;
+                        const bool active = edit->active;
+                        const bool play = m_playback->isPlaying();
+                        if (active) saveActiveReviewState();
+                        const int applied = edit->replayTakes(changes, forward);
+                        const auto notice = (forward ? tr("Reapplied %1 of %2 take assignments.")
+                                                      : tr("Restored %1 of %2 take assignments."))
+                            .arg(applied).arg(changes.size());
+                        if (applied) {
+                            m_project->markSequenceModified();
+                            m_sequenceBar->setRollReport({}, {});
+                            if (active) {
+                                m_rollNotice = notice;
+                                openSequence(play);
+                            } else refreshSequenceUi();
+                            updateWindowTitle();
+                        }
+                        statusBar()->showMessage(notice, 6000);
+                        return applied > 0;
+                    });
+            }
             const bool reload = replacedCurrent || (through && (result.changed || result.added || !roll.overwritten.isEmpty()));
             QString message = tr("Roll  ·  %1 added  ·  %2 replaced  ·  %3 retained  ·  %4 to check")
                 .arg(result.added).arg(result.changed).arg(result.kept).arg(result.check.size());
@@ -318,6 +350,7 @@ void MainWindow::refreshSequenceUi()
     const auto* edit = m_project->sequence();
     m_sources->refreshSequence();
     m_sequenceBar->setSequence(edit);
+    refreshSequenceAudio();
     m_sequenceBar->setVisible(edit && !m_cinemaMode);
     QVector<qint64> heads, changed;
     if (edit && edit->active) {
@@ -329,6 +362,23 @@ void MainWindow::refreshSequenceUi()
         showSequenceFrame();
     }
     m_timelineWidget->setSequenceCuts(std::move(heads), std::move(changed));
+}
+
+void MainWindow::refreshSequenceAudio()
+{
+    const auto* s = m_project->sequence();
+    if (!s) return;
+    const auto& meta = m_playback->metadata();
+    const bool loading = m_playback->state() == playback::PlayerState::Loading;
+    if (s->active) {
+        m_sequenceBar->setAudioState(loading, meta.isReviewSequence && meta.hasAudio && meta.sequenceMix == s->mix);
+    } else if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::EditMix) {
+        m_sequenceBar->setAudioState(false, false, tr("Comparison audio"));
+    } else if (m_playback->hasEditReview()) {
+        m_sequenceBar->setAudioState(loading || m_playback->editAudioPending(), m_playback->editAudio().error.isEmpty());
+    } else {
+        m_sequenceBar->setAudioState(loading, false, !loading && meta.hasAudio ? tr("Clip audio") : QString());
+    }
 }
 
 void MainWindow::showSequenceFrame()

@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -20,9 +21,14 @@ namespace atk::ui {
 SequenceBar::SequenceBar(QAction* previousCut, QAction* nextCut, QWidget* parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("SequenceBar"));
-    auto* row = new QHBoxLayout(this);
-    row->setContentsMargins(8, 4, 8, 3);
-    row->setSpacing(5);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_grid = new QGridLayout(this);
+    m_grid->setContentsMargins(8, 4, 8, 3);
+    m_grid->setSpacing(5);
+    m_navigation = new QHBoxLayout;
+    m_details = new QHBoxLayout;
+    m_actions = new QHBoxLayout;
+    auto* row = m_navigation;
     auto button = [&](const char* name, const QString& title, const QString& hint) {
         auto* b = new QToolButton(this);
         b->setObjectName(QString::fromLatin1(name));
@@ -50,15 +56,18 @@ SequenceBar::SequenceBar(QAction* previousCut, QAction* nextCut, QWidget* parent
     m_latest->setObjectName(QStringLiteral("SequenceLatest"));
     m_latest->setFocusPolicy(Qt::NoFocus);
     row->addWidget(m_latest);
+    row = m_details;
     m_info = new QLabel(this);
     m_info->setObjectName(QStringLiteral("SequenceInfo"));
     m_info->setTextFormat(Qt::PlainText);
+    m_info->installEventFilter(this);
     m_info->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     row->addWidget(m_info, 1);
     m_audio = new ReviewAudioButton(this);
     m_audio->setObjectName(QStringLiteral("SequenceAudio"));
     row->addWidget(m_audio);
     connect(m_audio, &ReviewAudioButton::selected, this, &SequenceBar::switchAudio, Qt::QueuedConnection);
+    row = m_actions;
     m_shot = button("SequenceShot", tr("Review shot"), tr("Open the adopted take at this frame"));
     m_compare = button("SequenceCompare", tr("Compare previous"), tr("Compare this take with the previous take"));
     m_choose = button("SequenceChoose", tr("Choose take…"), tr("Select a take, check the trim or lock a shot"));
@@ -112,7 +121,41 @@ SequenceBar::SequenceBar(QAction* previousCut, QAction* nextCut, QWidget* parent
     connect(m_shot, &QToolButton::clicked, this, [this] { emit openShot(false); });
     connect(m_compare, &QToolButton::clicked, this, [this] { emit openShot(true); });
     connect(m_choose, &QToolButton::clicked, this, &SequenceBar::chooseTake);
+    arrange();
     hide();
+}
+
+void SequenceBar::arrange()
+{
+    const int controls = m_navigation->sizeHint().width() + m_actions->sizeHint().width() + 26;
+    const int details = m_audio->sizeHint().width() + fontMetrics().horizontalAdvance(QStringLiteral("00:00:00:00")) + 75;
+    const int rows = width() >= controls + details ? 1 : width() >= controls ? 2 : 3;
+    if (m_rows == rows) return;
+    if (m_rows) {
+        for (auto* row : {m_navigation, m_details, m_actions}) m_grid->removeItem(row);
+    }
+    m_rows = rows;
+    m_grid->addLayout(m_navigation, 0, 0, 1, rows == 3 ? 3 : 1);
+    m_grid->addLayout(m_details, rows == 1 ? 0 : 1, rows == 1 ? 1 : 0, 1, rows == 1 ? 1 : 3);
+    m_grid->addLayout(m_actions, rows == 3 ? 2 : 0, rows == 3 ? 0 : 2, 1, rows == 3 ? 3 : 1);
+    m_grid->setColumnStretch(1, 1);
+}
+
+void SequenceBar::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    arrange();
+}
+
+bool SequenceBar::eventFilter(QObject* object, QEvent* event)
+{
+    if (object == m_info && event->type() == QEvent::Resize) updateInfo();
+    return QWidget::eventFilter(object, event);
+}
+
+void SequenceBar::updateInfo()
+{
+    m_info->setText(m_info->fontMetrics().elidedText(m_fullInfo, Qt::ElideRight, m_info->width()));
 }
 
 void SequenceBar::setRollReport(const QString& summary, const QStringList& details)
@@ -125,6 +168,12 @@ void SequenceBar::setRollReport(const QString& summary, const QStringList& detai
 bool SequenceBar::latestOnly() const
 {
     return m_latest->isChecked();
+}
+
+void SequenceBar::setAudioState(bool loading, bool available, const QString& other)
+{
+    m_audio->setSourceState(loading, available, other);
+    arrange();
 }
 
 void SequenceBar::setSequence(const timeline::ReviewSequence* edit)
@@ -146,12 +195,15 @@ void SequenceBar::setSequence(const timeline::ReviewSequence* edit)
     m_shot->setEnabled(false);
     m_compare->setEnabled(false);
     m_lastInfo.clear();
+    m_fullInfo.clear();
     m_info->clear();
     m_info->setToolTip({});
     if (!s.active) {
         const int cut = s.cutAt(s.position);
         const auto shot = cut < 0 ? QString() : s.cuts.at(cut).label();
-        m_info->setText(shot + QStringLiteral("   ") + timeline::timecode::fromFrame(s.first + s.position, s.rate()));
+        m_fullInfo = shot + QStringLiteral("   ") + timeline::timecode::fromFrame(s.first + s.position, s.rate());
+        updateInfo();
+        arrange();
         return;
     }
     bool any = false;
@@ -176,6 +228,7 @@ void SequenceBar::setSequence(const timeline::ReviewSequence* edit)
         m_cuts->setItemData(m_cuts->count() - 1, timeline::timecode::fromFrame(shot.firstVisible + s.first, s.rate()), Qt::ToolTipRole);
     }
     m_cuts->setCurrentIndex(-1);
+    arrange();
 }
 
 void SequenceBar::showFrame(const timeline::ReviewSequence& s, const media::VideoFrame& frame,
@@ -206,8 +259,8 @@ void SequenceBar::showFrame(const timeline::ReviewSequence& s, const media::Vide
         m_lastInfo = key;
     }
     m_back->setEnabled(s.adjacent(-1, frame.frameIndex, latestOnly()) >= 0);
-    const auto line = timeline::timecode::fromFrame(record, s.rate()) + QStringLiteral("   ") + m_status;
-    m_info->setText(m_info->fontMetrics().elidedText(line, Qt::ElideRight, m_info->width()));
+    m_fullInfo = timeline::timecode::fromFrame(record, s.rate()) + QStringLiteral("   ") + m_status;
+    updateInfo();
 }
 
 } // namespace atk::ui

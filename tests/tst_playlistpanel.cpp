@@ -6,6 +6,7 @@
 #include "ui/AnnotationToolbar.h"
 #include "ui/ArrangePlaylistDialog.h"
 #include "ui/MainWindow.h"
+#include "ui/NotesPanel.h"
 #include "ui/PlaylistCardDelegate.h"
 #include "ui/PlaylistFolderImport.h"
 #include "ui/Language.h"
@@ -21,6 +22,10 @@
 #include <QComboBox>
 #include <QToolButton>
 #include <QLabel>
+#include <QPlainTextEdit>
+#include <QTimer>
+#include <QStatusBar>
+#include <QStyle>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QFile>
@@ -118,6 +123,10 @@ private slots:
     void multiFolderDropAndFold();
     void keepLastFolderInView();
     void playJustOneFolder();
+    void loopFolderOrWholePlaylist();
+    void removeAndRestoreReview_data();
+    void removeAndRestoreReview();
+    void draftsAreLocalToProjectAndFrame();
     void chooseImageGroupsOnceAndCancelOnProjectChange();
     void cancelFolderThenImportAnother();
 };
@@ -397,6 +406,210 @@ void TestPlaylistPanel::playJustOneFolder()
     QCOMPARE(p->activeIndex(), 0);
     clear->click();
     QCOMPARE(w.playlistMode(), Mode::LoopClip);
+}
+
+void TestPlaylistPanel::loopFolderOrWholePlaylist()
+{
+    QTemporaryDir dir;
+    const auto a = dir.filePath(QStringLiteral("one"));
+    const auto b = dir.filePath(QStringLiteral("two"));
+    QVERIFY(QDir().mkdir(a) && QDir().mkdir(b));
+    for (const auto& file : QStringList{a + "/C1.mp4", a + "/C2.mp4", b + "/C3.mp4", b + "/C4.mp4"})
+        QVERIFY(QFile::copy(fixture("atk_fixture_48f.mp4"), file));
+    ui::MainWindow w(dir.filePath(QStringLiteral("settings.ini")));
+    w.show();
+    auto* pc = w.playbackController();
+    pc->setVolume(0);
+    auto* p = w.project();
+    auto* panel = w.findChild<ui::SourcesPanel*>();
+    auto* folder = w.findChild<QAction*>(QStringLiteral("PlaylistLoopFolder"));
+    auto* all = w.findChild<QAction*>(QStringLiteral("playback.loopPlaylist"));
+    auto* scope = w.findChild<QToolButton*>(QStringLiteral("TransportClearFolder"));
+    auto* toggle = w.findChild<QAction*>(QStringLiteral("view.toggleSources"));
+    QVERIFY(dropFolders(panel, {a, b}));
+    QTRY_VERIFY(panel->list()->count() == 4 && pc->state() == playback::PlayerState::Ready);
+    const auto advance = [&](int row) {
+        pc->seekFrame(45);
+        QTRY_VERIFY_WITH_TIMEOUT(p->activeIndex() == row && pc->isPlaying(), 4000);
+    };
+    clickFolder(panel->list(), 0, true);
+    QTRY_VERIFY(pc->isPlaying());
+    QVERIFY(folder->isVisible() && scope->isVisible() && scope->text().contains(QStringLiteral("one")));
+    folder->trigger();
+    QVERIFY(folder->isChecked() && !all->isChecked());
+    toggle->trigger();
+    QVERIFY(!panel->isVisible() && scope->isVisible());
+    advance(1);
+    advance(0);
+    QCOMPARE(panel->playbackFolder(), a);
+    all->trigger();
+    QVERIFY(panel->playbackFolder().isEmpty() && !scope->isVisible());
+    QVERIFY(all->isChecked() && !folder->isVisible());
+    for (int row : {1, 2, 3, 0}) advance(row);
+    toggle->trigger();
+    clickFolder(panel->list(), 0, true);
+    QTRY_VERIFY(scope->isVisible());
+    scope->click();
+    QVERIFY(panel->playbackFolder().isEmpty() && all->isChecked());
+}
+
+void TestPlaylistPanel::removeAndRestoreReview_data()
+{
+    QTest::addColumn<int>("count");
+    QTest::newRow("active") << 1;
+    QTest::newRow("disjoint") << 2;
+    QTest::newRow("all") << 3;
+}
+
+void TestPlaylistPanel::removeAndRestoreReview()
+{
+    QFETCH(int, count);
+    QTemporaryDir dir;
+    project::Project initial;
+    QList<QUuid> order;
+    for (const auto* movie : {"atk_fixture_48f.mp4", "atk_fixture_48f.mkv", "atk_longgop_96f.mp4"}) {
+        initial.addSource(std::make_shared<media::MediaSource>(fixture(movie)));
+        order << initial.entries().last().id;
+    }
+    initial.setActiveIndex(0);
+    annotation::FrameAnnotation frame;
+    frame.frame = 8;
+    annotation::AnnotationItem stroke;
+    stroke.id = 1;
+    stroke.points = {{0.1f, 0.1f, 1, 0, 0}, {0.2f, 0.2f, 1, 0, 0}};
+    frame.items = {stroke};
+    annotation::FrameNote note;
+    note.id = 2;
+    note.text = QStringLiteral("hold longer");
+    note.author = QStringLiteral("Review A");
+    frame.notes = {note};
+    annotation::SourceAnnotations annotations;
+    annotations.setFrame(frame);
+    QVERIFY(initial.setAnnotations(order[0], annotations));
+    const auto path = dir.filePath(QStringLiteral("restore.atkproj"));
+    QVERIFY(project::ProjectSerializer::save(initial, path).ok);
+    ui::MainWindow w(dir.filePath(QStringLiteral("settings.ini")));
+    w.show();
+    QVERIFY(w.openProjectFile(path));
+    auto* list = w.findChild<ui::SourcesPanel*>()->list();
+    auto* p = w.project();
+    auto* pc = w.playbackController();
+    QTRY_VERIFY(pc->currentVideoFrame().isValid() && list->count() == 3);
+    pc->seekFrame(8);
+    QTRY_COMPARE(pc->currentFrame(), 8);
+    list->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+    if (count >= 2) list->item(2)->setSelected(true);
+    if (count == 3) list->item(1)->setSelected(true);
+    auto* remove = w.findChild<QAction*>(QStringLiteral("playlist.remove"));
+    const auto respond = [&](QMessageBox::StandardButton answer) {
+        bool asked = false;
+        QTimer::singleShot(0, &w, [&] {
+            auto* box = w.findChild<QMessageBox*>(QStringLiteral("ConfirmClipRemoval"));
+            if (!box) return;
+            asked = box->defaultButton() == box->button(QMessageBox::Cancel)
+                && !box->informativeText().isEmpty();
+            box->button(answer)->click();
+        });
+        remove->trigger();
+        QVERIFY(asked);
+    };
+    respond(QMessageBox::Cancel);
+    QCOMPARE(p->entries().size(), 3);
+    respond(QMessageBox::Ok);
+    for (int n = 0; n < 2; ++n) {
+        QTRY_COMPARE(list->count(), 3 - count);
+        if (count < 3) QTRY_VERIFY(pc->currentVideoFrame().isValid());
+        auto* undo = w.findChild<QAction*>(QStringLiteral("draw.undo"));
+        QVERIFY(undo->isEnabled());
+        undo->trigger();
+        QTRY_VERIFY(pc->currentFrame() == 8 && p->currentSourceId() == order[0]);
+        QCOMPARE(list->count(), 3);
+        QCOMPARE(list->currentRow(), 0);
+        QCOMPARE(list->selectedItems().size(), count);
+        if (!n) w.findChild<QAction*>(QStringLiteral("draw.redo"))->trigger();
+    }
+    w.findChild<QAction*>(QStringLiteral("file.saveProject"))->trigger();
+    QVERIFY(w.openProjectFile(path));
+    QTRY_VERIFY(pc->currentVideoFrame().isValid());
+    for (int i = 0; i < 3; ++i) QCOMPARE(p->entries().at(i).id, order[i]);
+    const auto restored = p->entries().first().annotations.frame(8);
+    QCOMPARE(restored.items.size(), 1);
+    QCOMPARE(restored.notes.size(), 1);
+    QCOMPARE(restored.notes.first().author, note.author);
+    QCOMPARE(restored.notes.first().text, note.text);
+}
+
+void TestPlaylistPanel::draftsAreLocalToProjectAndFrame()
+{
+    QTemporaryDir dir;
+    const auto settings = dir.filePath(QStringLiteral("settings.ini"));
+    const auto file = dir.filePath(QStringLiteral("notes.atkproj"));
+    project::Project initial;
+    for (const auto* media : {"atk_fixture_48f.mp4", "atk_fixture_48f.mkv"})
+        initial.addSource(std::make_shared<atk::media::MediaSource>(fixture(media)));
+    initial.setActiveIndex(0);
+    QVERIFY(project::ProjectSerializer::save(initial, file).ok);
+    {
+        ui::MainWindow w(settings);
+        w.show();
+        QVERIFY(w.openProjectFile(file));
+        auto* pc = w.playbackController();
+        auto* notes = w.findChild<ui::NotesPanel*>();
+        w.findChild<QAction*>(QStringLiteral("view.toggleNotes"))->trigger();
+        QTRY_VERIFY(pc->currentVideoFrame().isValid());
+        notes->setReviewerName(QStringLiteral("Reviewer"));
+        notes->composer()->setPlainText(QStringLiteral("draft-one"));
+        pc->seekFrame(12);
+        QTRY_COMPARE(pc->currentFrame(), 12);
+        notes->composer()->setPlainText(QStringLiteral("draft-two"));
+        w.findChild<QAction*>(QStringLiteral("playlist.next"))->trigger();
+        QTRY_VERIFY(w.project()->activeIndex() == 1 && pc->currentVideoFrame().isValid());
+        notes->composer()->setPlainText(QStringLiteral("draft-three"));
+        QCOMPARE(notes->drafts().size(), 3);
+        notes->composer()->setFocus();
+        QTest::keyClick(notes->composer(), Qt::Key_S, Qt::ControlModifier);
+        QTRY_VERIFY(w.statusBar()->currentMessage().contains(QLatin1Char('3')));
+        QFile project(file);
+        QVERIFY(project.open(QIODevice::ReadOnly));
+        QVERIFY(!project.readAll().contains("draft-"));
+        for (const auto& entry : w.project()->entries()) QVERIFY(entry.annotations.isEmpty());
+        QVERIFY(w.exportSnapshot().annotations.isEmpty());
+        QVERIFY(w.close());
+    }
+    ui::Language language;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    const auto restoreStyle = qScopeGuard([style = qApp->styleSheet()] { qApp->setStyleSheet(style); });
+    qApp->setStyleSheet(ui::theme::styleSheet(true));
+    ui::MainWindow w(settings);
+    w.resize(1280, 720);
+    w.show();
+    QVERIFY(w.openProjectFile(file));
+    QTRY_VERIFY(w.playbackController()->currentVideoFrame().isValid());
+    auto* notes = w.findChild<ui::NotesPanel*>();
+    QCOMPARE(notes->drafts().size(), 3);
+    w.findChild<QAction*>(QStringLiteral("view.toggleNotes"))->trigger();
+    auto* drafts = w.findChild<QToolButton*>(QStringLiteral("NotesDrafts"));
+    QTRY_VERIFY(drafts->isVisible() && !drafts->visibleRegion().isEmpty());
+    const auto textWidth = drafts->fontMetrics().horizontalAdvance(drafts->text());
+    const int arrow = drafts->style()->pixelMetric(QStyle::PM_MenuButtonIndicator, nullptr, drafts);
+    QVERIFY(drafts->width() >= textWidth + arrow + 2 * 6);
+    QCOMPARE(w.size(), QSize(1280, 720));
+    auto* menu = drafts->menu();
+    menu->popup(drafts->mapToGlobal(QPoint()));
+    QCOMPARE(menu->actions().size(), 3);
+    menu->close();
+    for (auto* action : menu->actions())
+        if (action->toolTip() == QStringLiteral("draft-two")) action->trigger();
+    QTRY_COMPARE(w.playbackController()->currentFrame(), 12);
+    QCOMPARE(w.project()->activeIndex(), 0);
+    QTRY_COMPARE(notes->composer()->toPlainText(), QStringLiteral("draft-two"));
+    w.findChild<QPushButton*>(QStringLiteral("NotesSubmit"))->click();
+    QCOMPARE(notes->drafts().size(), 2);
+    w.findChild<QAction*>(QStringLiteral("file.saveProject"))->trigger();
+    QVERIFY(w.openProjectFile(file));
+    QTRY_VERIFY(w.playbackController()->currentVideoFrame().isValid());
+    QCOMPARE(notes->drafts().size(), 2);
+    QCOMPARE(w.project()->entries().first().annotations.frame(12).notes.size(), 1);
 }
 
 void TestPlaylistPanel::cancelFolderThenImportAnother()

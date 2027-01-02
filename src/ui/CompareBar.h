@@ -15,6 +15,7 @@ public:
     CompareBar(CommandRegistry* commands, QWidget* parent = nullptr);
     void setProject(project::Project* project);
     void refresh(const QUuid& sourceAId, const QUuid& sourceBId);
+    void setCoverage(int heldEdge, QPair<qint64, qint64> common);
     void setAudioState(playback::CompareAudioMode mode, const QString& path,
                        bool aHasAudio, bool bHasAudio);
     void setComparisonState(playback::CompareLayout layout, int bOffsetFrames,
@@ -35,6 +36,7 @@ private:
     QComboBox* m_sourceB = nullptr;
     QComboBox* m_audioMode = nullptr;
     QLabel* m_externalName = nullptr;
+    QLabel* m_coverage = nullptr;
     QWidget* m_externalControls = nullptr;
     QComboBox* m_viewMode = nullptr;
     QSpinBox* m_bOffset = nullptr;

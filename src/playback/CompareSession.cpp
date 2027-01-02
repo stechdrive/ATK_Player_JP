@@ -16,9 +16,10 @@ bool CompareSession::setSources(const QUuid& a, const QUuid& b)
 {
     if (a.isNull() || b.isNull() || a == b) return false;
     if (m_sourceAId == a && m_sourceBId == b) return true;
-    const bool bChanged = m_sourceBId != b;
+    if (m_sourceAId != a) setExternalAudioOffsetUs(0);
     m_sourceAId = a; m_sourceBId = b;
-    if (bChanged && m_sourceBOffsetUs != 0) { m_sourceBOffsetUs = 0; emit offsetChanged(0); }
+    // Synchronization is relative to this pair, including the master.
+    if (m_sourceBOffsetUs != 0) { m_sourceBOffsetUs = 0; emit offsetChanged(0); }
     bumpGeneration(); emit sourcesChanged(a, b); return true;
 }
 void CompareSession::setLayout(CompareLayout value) { if (m_layout == value) return; m_layout = value; emit layoutChanged(value); }
@@ -41,8 +42,9 @@ qint64 CompareSession::constantRateFrameForSourcePts(
     qint64 aPtsTicks, const media::TimeBase& aTimeBase, qint64 aStartTimeTicks,
     qint64 aStartFrame,
     const media::FrameRate& aRate, qint64 bStartFrame, qint64 bEndFrame,
-    const media::FrameRate& bRate, qint64 offsetUs)
+    const media::FrameRate& bRate, qint64 offsetUs, int* heldEdge)
 {
+    if (heldEdge) *heldEdge = 0;
     if (!aTimeBase.isValid() || !aRate.isValid() || !bRate.isValid()) return bStartFrame;
     const AVRational aTb{aTimeBase.numerator, aTimeBase.denominator};
     const AVRational aFrameDuration{aRate.denominator, aRate.numerator};
@@ -67,6 +69,8 @@ qint64 CompareSession::constantRateFrameForSourcePts(
             offsetUs, microseconds, bFrameDuration,
             rounding);
     }
+    if (heldEdge)
+        *heldEdge = relativeBFrames < 0 ? -1 : relativeBFrames > bEndFrame - bStartFrame ? 1 : 0;
     return std::clamp(bStartFrame + relativeBFrames,
                       bStartFrame, std::max(bStartFrame, bEndFrame));
 }

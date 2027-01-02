@@ -2440,6 +2440,10 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
             <source>Fade the picture under the drawings, as tracing paper does in the viewer</source>
             <translation>元の映像に白を重ねて、描き込みを見やすくします。</translation>
         </message>
+        <message>
+            <source>Comparisons omit drawings and frame notes. Use Export Source A with Notes to include them.</source>
+            <translation>比較動画には描き込みとメモが入りません。Aの映像に入れるには、［ファイル］→［Aのメモ付き動画を書き出す（MP4）…］を選びます。</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::CompareBar</name>
@@ -2578,6 +2582,26 @@ Freeze: the picture stops on the drawn frame, then plays on (the video gets long
         <message>
             <source> (Unavailable)</source>
             <translation> （使用不可）</translation>
+        </message>
+        <message>
+            <source>No overlap</source>
+            <translation>共通区間なし</translation>
+        </message>
+        <message>
+            <source>Overlap %1–%2</source>
+            <translation>共通区間 %1～%2 コマ</translation>
+        </message>
+        <message>
+            <source>Before B · first frame held</source>
+            <translation>B開始前・先頭コマを表示中</translation>
+        </message>
+        <message>
+            <source>After B · last frame held</source>
+            <translation>B終了・最終コマを表示中</translation>
+        </message>
+        <message>
+            <source>Different shot %1 · %2</source>
+            <translation>別カット %1 ・ %2</translation>
         </message>
     </context>
     <context>
@@ -2740,6 +2764,18 @@ Kept once the project is saved.</source>
         <message>
             <source>Reviewers</source>
             <translation>記入者</translation>
+        </message>
+        <message>
+            <source>Source A only</source>
+            <translation>Aのみ</translation>
+        </message>
+        <message>
+            <source>Export Comparison Video</source>
+            <translation>比較動画を書き出す</translation>
+        </message>
+        <message>
+            <source>Export Source A with Notes</source>
+            <translation>Aのメモ付き動画を書き出す</translation>
         </message>
     </context>
     <context>
@@ -4314,6 +4350,92 @@ Remove the review from the library?</source>
             <source>No playable clips in this folder.</source>
             <translation>このフォルダーに再生できるクリップがありません。</translation>
         </message>
+        <message>
+            <source>This command</source>
+            <translation>この操作</translation>
+        </message>
+        <message>
+            <source>Export Comparison Video…</source>
+            <translation>比較動画を書き出す…</translation>
+        </message>
+        <message>
+            <source>Export Source A with Notes (MP4)…</source>
+            <translation>Aのメモ付き動画を書き出す（MP4）…</translation>
+        </message>
+        <message>
+            <source>Remove from Playlist</source>
+            <translation>プレイリストから外す</translation>
+        </message>
+        <message>
+            <source>Remove %1 clips and their review information from this project?</source>
+            <translation>%1本のクリップをレビュー内容と一緒にプレイリストから外しますか？</translation>
+        </message>
+        <message>
+            <source>Notes: %1 · Frames with drawings: %2 · Drafts: %3 · Assigned shots: %4
+The media files stay on disk. Use Undo to restore the clips.</source>
+            <translation>メモ %1件 ・ 描き込み %2コマ ・ 下書き %3件 ・ 通しで採用中 %4カット
+素材ファイルは残ります。［編集］から元に戻せます。</translation>
+        </message>
+        <message>
+            <source>Playlist removal</source>
+            <translation>プレイリストからの取り外し</translation>
+        </message>
+        <message>
+            <source>Save changes to the project and keep unposted drafts on this device?</source>
+            <translation>プロジェクトを保存し、メモの下書きをこの端末に残しますか？</translation>
+        </message>
+        <message>
+            <source>The project was saved, but the drafts could not be saved on this device. Keep this window open and add your notes or try saving again.</source>
+            <translation>プロジェクトは保存できましたが、下書きをこの端末に保存できませんでした。ウィンドウを閉じずに、メモを追加するか、もう一度保存してください。</translation>
+        </message>
+        <message>
+            <source>Saved %1. %2 unposted drafts kept on this device.</source>
+            <translation>%1 を保存しました。未追加の下書き %2件をこの端末に残しました。</translation>
+        </message>
+        <message>
+            <source>Add to playlist</source>
+            <translation>プレイリストに追加</translation>
+        </message>
+        <message>
+            <source>Update sequence takes</source>
+            <translation>通しのテイクを更新</translation>
+        </message>
+        <message>
+            <source>Finish editing the note with Save or Cancel in the Notes panel first.</source>
+            <translation>編集中のメモを［メモ］パネルで［保存］または［キャンセル］してください。</translation>
+        </message>
+        <message>
+            <source>Could not open local drafts.</source>
+            <translation>この端末の下書きを開けませんでした。</translation>
+        </message>
+        <message>
+            <source>Restored %1 local drafts. Open Drafts in the Notes panel.</source>
+            <translation>この端末の下書き %1件を復元しました。［メモ］パネルの［下書き］から選べます。</translation>
+        </message>
+        <message>
+            <source>%1 · frame %2 · %3</source>
+            <translation>%1 ・ %2コマ目 ・ %3</translation>
+        </message>
+        <message>
+            <source>Roll assignments</source>
+            <translation>ロールの採用変更</translation>
+        </message>
+        <message>
+            <source>Reapplied %1 of %2 take assignments.</source>
+            <translation>%2件中%1件の採用変更をやり直しました。</translation>
+        </message>
+        <message>
+            <source>Restored %1 of %2 take assignments.</source>
+            <translation>%2件中%1件の採用を元に戻しました。</translation>
+        </message>
+        <message>
+            <source>Comparison audio</source>
+            <translation>比較の音声</translation>
+        </message>
+        <message>
+            <source>Clip audio</source>
+            <translation>クリップの音声</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::MediaInformationDialog</name>
@@ -4830,6 +4952,26 @@ Write one below…</source>
         <message>
             <source>Copy for Retake Sheet…</source>
             <translation>リテイク表用にコピー…</translation>
+        </message>
+        <message>
+            <source>Unposted drafts on this device. Select a draft to resume writing.</source>
+            <translation>この端末にある未追加の下書きです。選ぶとそのコマで続きを書けます。</translation>
+        </message>
+        <message>
+            <source>Video of A…</source>
+            <translation>Aの動画…</translation>
+        </message>
+        <message>
+            <source>Export source A only, including its notes and drawings.</source>
+            <translation>Aの映像にメモと描き込みを入れて書き出します。</translation>
+        </message>
+        <message>
+            <source>Drafts (%1)</source>
+            <translation>下書き（%1）</translation>
+        </message>
+        <message>
+            <source>Draft · %1</source>
+            <translation>下書き ・ %1</translation>
         </message>
     </context>
     <context>
@@ -5810,6 +5952,30 @@ Shift+drag across the timeline to select several markers and move them together.
         <message>
             <source>Pause</source>
             <translation>一時停止</translation>
+        </message>
+        <message>
+            <source>Play Through This Folder</source>
+            <translation>このフォルダーを連続再生</translation>
+        </message>
+        <message>
+            <source>Loop This Folder</source>
+            <translation>このフォルダーをループ</translation>
+        </message>
+        <message>
+            <source>Clear folder playback</source>
+            <translation>フォルダー限定を解除</translation>
+        </message>
+        <message>
+            <source>More playback controls</source>
+            <translation>その他の再生操作</translation>
+        </message>
+        <message>
+            <source>Loop %1 ×</source>
+            <translation>ループ %1 ×</translation>
+        </message>
+        <message>
+            <source>Only %1 ×</source>
+            <translation>%1 のみ ×</translation>
         </message>
     </context>
     <context>
@@ -7174,6 +7340,22 @@ Latest release: %2</source>
         <message>
             <source>Audio source</source>
             <translation>音源</translation>
+        </message>
+        <message>
+            <source>No audio</source>
+            <translation>音声なし</translation>
+        </message>
+        <message>
+            <source>Loading %1…</source>
+            <translation>切替中 %1…</translation>
+        </message>
+        <message>
+            <source>No audio · %1</source>
+            <translation>音声なし ・ %1</translation>
+        </message>
+        <message>
+            <source>Audio · %1</source>
+            <translation>音源 ・ %1</translation>
         </message>
     </context>
     <context>

@@ -26,6 +26,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
@@ -107,6 +108,9 @@ void capture(QWidget& widget, const QString& name)
 class TestReviewUi : public QObject {
     Q_OBJECT
 private slots:
+    void libraryKeepsPlayerPaused();
+    void compactReviewPanels_data();
+    void compactReviewPanels();
     void startupUsesJapanese();
     void guideOpensBesidePlayer();
     void guideSearchAndNavigation();
@@ -130,6 +134,110 @@ private slots:
     void counterFollowsDisplayedFrame_data();
     void counterFollowsDisplayedFrame();
 };
+
+void TestReviewUi::libraryKeepsPlayerPaused()
+{
+    QTemporaryDir dir;
+    ui::MainWindow w(dir.filePath(QStringLiteral("settings.ini")));
+    w.show();
+    w.openMediaFile(QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv"));
+    auto* pc = w.playbackController();
+    auto* model = w.findChild<ui::TimelineWidget*>()->model();
+    QTRY_VERIFY(pc->currentVideoFrame().isValid());
+    pc->seekFrame(19);
+    QTRY_COMPARE(pc->currentFrame(), 19);
+    auto* play = w.findChild<QAction*>(QStringLiteral("playback.playPause"));
+    auto* mark = w.findChild<QAction*>(QStringLiteral("playback.setRangeIn"));
+    auto* undo = w.findChild<QAction*>(QStringLiteral("draw.undo"));
+    QVERIFY(play->isEnabled() && mark->isEnabled() && !undo->isEnabled());
+    w.showReviewLibrary();
+    auto* conversion = w.findChild<QMenu*>(QStringLiteral("VideoColorMenu"));
+    QVERIFY(conversion && !conversion->isEnabled());
+    auto* sections = w.findChild<QListWidget*>(QStringLiteral("ReviewSections"));
+    auto* search = w.findChild<QLineEdit*>(QStringLiteral("ReviewLibrarySearch"));
+    QVERIFY(sections && search);
+    QVERIFY(w.findChild<QAction*>(QStringLiteral("file.saveProject"))->isEnabled());
+    QVERIFY(w.findChild<QAction*>(QStringLiteral("file.openProject"))->isEnabled());
+    for (const auto* name : {"playback.playPause", "playback.nextFrame", "playback.setRangeIn",
+                              "playback.addBookmark", "view.addFootageMarker", "view.toggleNotes", "draw.undo"}) {
+        auto* action = w.findChild<QAction*>(QString::fromLatin1(name));
+        QVERIFY2(action && !action->isEnabled(), name);
+    }
+    // Also exercise a refresh from the controller while this page is up.
+    model->setFrameCount(121);
+    QVERIFY(!play->isEnabled() && !mark->isEnabled());
+    sections->setFocus();
+    for (auto key : {Qt::Key_Space, Qt::Key_I, Qt::Key_B, Qt::Key_Right, Qt::Key_F6})
+        QTest::keyClick(sections, key);
+    search->setFocus();
+    QTest::keyClicks(search, QStringLiteral("i b"));
+    QCOMPARE(search->text(), QStringLiteral("i b"));
+    QVERIFY(w.isShowingReviewLibrary() && !pc->isPlaying());
+    QCOMPARE(pc->currentFrame(), 19);
+    QVERIFY(!model->playbackRange().enabled && model->bookmarks().isEmpty());
+    QVERIFY(w.project()->entries().first().annotations.isEmpty());
+    w.showPlayer();
+    QVERIFY(conversion->isEnabled());
+    QVERIFY(play->isEnabled() && mark->isEnabled() && !undo->isEnabled());
+    mark->trigger();
+    QCOMPARE(model->effectiveStartFrame(), 19);
+}
+
+void TestReviewUi::compactReviewPanels_data()
+{
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<bool>("notesFirst");
+    for (const auto size : {QSize(1280, 720), QSize(1366, 768), QSize(1536, 864)}) {
+        QTest::addRow("notes-%d", size.width()) << size << true;
+        QTest::addRow("bookmarks-%d", size.width()) << size << false;
+    }
+}
+
+void TestReviewUi::compactReviewPanels()
+{
+    QFETCH(QSize, size);
+    QFETCH(bool, notesFirst);
+    QTemporaryDir dir;
+    ui::MainWindow w(dir.filePath(QStringLiteral("settings.ini")));
+    w.resize(size);
+    w.show();
+    w.showReviewLibrary();
+    w.showPlayer();
+    auto* notes = w.findChild<QDockWidget*>(QStringLiteral("NotesDock"));
+    auto* marks = w.findChild<QDockWidget*>(QStringLiteral("BookmarksDock"));
+    auto* showNotes = w.findChild<QAction*>(QStringLiteral("view.toggleNotes"));
+    auto* showMarks = w.findChild<QAction*>(QStringLiteral("view.toggleBookmarks"));
+    (notesFirst ? showNotes : showMarks)->trigger();
+    (notesFirst ? showMarks : showNotes)->trigger();
+    QTRY_VERIFY(w.tabifiedDockWidgets(notes).contains(marks));
+    if (notesFirst) showNotes->trigger();
+    QTRY_VERIFY(!notes->visibleRegion().isEmpty());
+    const auto onScreen = [&w](QWidget* widget) {
+        return widget && widget->isVisible() && !widget->visibleRegion().isEmpty()
+            && w.rect().contains(QRect(widget->mapTo(&w, QPoint()), widget->size()));
+    };
+    QTRY_VERIFY(onScreen(w.findChild<QPushButton*>(QStringLiteral("NotesSubmit"))));
+    for (const auto* name : {"playback.previousFrame", "playback.playPause", "playback.nextFrame"}) {
+        auto* action = w.findChild<QAction*>(QString::fromLatin1(name));
+        bool usable = false;
+        for (auto* b : w.findChildren<QToolButton*>())
+            if (action && b->defaultAction() == action && onScreen(b) && b->width() >= 24) usable = true;
+        QVERIFY2(usable, name);
+    }
+    QCOMPARE(w.size(), size);
+    auto* more = w.findChild<QToolButton*>(QStringLiteral("TransportMore"));
+    if (more->isVisible()) {
+        QVERIFY(onScreen(more));
+        more->menu()->popup(more->mapToGlobal(QPoint()));
+        QVERIFY(!more->menu()->actions().isEmpty());
+        more->menu()->close();
+    }
+    notes->close();
+    QTRY_VERIFY(!marks->visibleRegion().isEmpty());
+    marks->close();
+    QVERIFY(notes->isHidden() && marks->isHidden());
+    QCOMPARE(w.size(), size);
+}
 
 void TestReviewUi::startupUsesJapanese()
 {

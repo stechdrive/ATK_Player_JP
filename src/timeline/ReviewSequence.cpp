@@ -79,6 +79,7 @@ bool ReviewSequence::canKeepAssignments(const EditReview& review, int slate, int
 bool ReviewSequence::build(const EditReview& review)
 {
     if (!review.error().isEmpty() || !review.rate().isValid() || review.events().isEmpty()) return false;
+    editId = QUuid::createUuid();
     index = review;
     cuts.clear();
     tracks.clear();
@@ -313,6 +314,40 @@ int ReviewSequence::assignedCount() const
 {
     return int(std::count_if(visibleCuts.cbegin(), visibleCuts.cend(),
         [this](int i) { return !cuts.at(i).source.isNull(); }));
+}
+
+static bool sameAssignment(const SequenceCut& a, const SequenceCut& b)
+{
+    return a.key == b.key && a.occurrence == b.occurrence && a.in == b.in && a.out == b.out
+        && a.source == b.source && a.previous == b.previous && a.path == b.path
+        && a.locked == b.locked && a.check == b.check && a.lastChange == b.lastChange;
+}
+
+QVector<ReviewSequence::TakeChange> ReviewSequence::takeChanges(const QVector<SequenceCut>& before) const
+{
+    QVector<TakeChange> result;
+    if (before.size() != cuts.size()) return result;
+    for (int i = 0; i < cuts.size(); ++i)
+        if (!sameAssignment(before.at(i), cuts.at(i)))
+            result.append({i, before.at(i), cuts.at(i)});
+    return result;
+}
+
+int ReviewSequence::replayTakes(const QVector<TakeChange>& changes, bool forward)
+{
+    int applied = 0;
+    for (const auto& change : changes) {
+        const auto& from = forward ? change.before : change.after;
+        const auto& to = forward ? change.after : change.before;
+        if (change.row < 0 || change.row >= cuts.size()
+            || !sameAssignment(cuts.at(change.row), from)
+            || (!to.source.isNull() && !takes.contains(to.source))
+            || (!to.previous.isNull() && !takes.contains(to.previous))) continue;
+        cuts[change.row] = to;
+        ++applied;
+    }
+    if (applied) updateVisibleCuts();
+    return applied;
 }
 
 void ReviewSequence::forget(const QSet<QUuid>& ids)

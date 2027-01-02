@@ -25,6 +25,11 @@ public:
     void updateMediaPath(const QString& oldPath, const QString& newPath);
     void setVideoColorMode(media::VideoColorMode mode);
     void synchronizeTo(qint64 targetUs);
+    /// Negative at B's held first frame, positive at its held last frame.
+    /// At the actual first and last frames this is zero.
+    int heldEdge() const { return m_heldEdge; }
+    QPair<qint64, qint64> overlap(const media::FrameRate& rateA, qint64 firstA,
+                                  qint64 lastA, qint64 offsetUs);
     bool synchronizeToEdit(const timeline::EditPath& path, qint64 position, int offsetFrames);
     void synchronizeToSourceFrame(const media::VideoFrame& sourceAFrame,
                                   const media::MediaMetadata& sourceAMetadata,
@@ -66,6 +71,14 @@ private:
     qint64 m_rangeStartFrame = 0;
     qint64 m_rangeEndFrame = 0;
     bool m_rangeToLastFrame = false;
+    int m_heldEdge = 0;
+    struct OverlapKey {
+        media::FrameRate rate;
+        qint64 first, last, offset;
+        bool operator==(const OverlapKey&) const = default;
+    };
+    OverlapKey m_overlapKey{};
+    QPair<qint64, qint64> m_overlap{-1, -1};
     qint64 m_latestTargetUs = 0;
     qint64 m_presentedPtsUs = -1;
     qint64 m_presentedFrameIndex = -1;

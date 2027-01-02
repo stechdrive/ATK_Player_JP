@@ -171,8 +171,7 @@ void MainWindow::inspectOfflineClip(const QUuid& id)
     m_reviewOfflineId = id;
     refreshNotesPanel();
     if (!id.isNull()) {
-        m_notesDock->show();
-        m_notesDock->raise();
+        showReviewDock(m_notesDock);
     }
 }
 

@@ -1,6 +1,7 @@
 #include "ui/CompareBar.h"
 #include "core/commands/CommandId.h"
 #include "project/Project.h"
+#include "timeline/EditReview.h"
 #include "playback/CompareSession.h"
 #include "ui/commands/CommandRegistry.h"
 #include <QAction>
@@ -98,6 +99,10 @@ CompareBar::CompareBar(CommandRegistry* commands, QWidget* parent) : QWidget(par
     m_audioMode->setToolTip(tr("Comparison Audio Source"));
     m_audioMode->setAccessibleName(tr("Comparison Audio Source"));
     layout->addWidget(m_audioMode);
+    m_coverage = sectionLabel({}, QStringLiteral("CompareCoverage"), this);
+    m_coverage->setStyleSheet(QStringLiteral("color: #ffd08a;"));
+    m_coverage->hide();
+    layout->addWidget(m_coverage);
     layout->addStretch(1);
 
     m_externalControls = new QWidget(this);
@@ -212,6 +217,17 @@ void CompareBar::setComparisonState(playback::CompareLayout layout, int bFrames,
     m_blendControls->setVisible(layout == playback::CompareLayout::Blend);
 }
 void CompareBar::setProject(project::Project* project) { m_project = project; }
+void CompareBar::setCoverage(int heldEdge, QPair<qint64, qint64> common)
+{
+    const auto span = common.first < 0 ? QString() : common.first > common.second ? tr("No overlap")
+        : tr("Overlap %1–%2").arg(common.first + 1).arg(common.second + 1);
+    const auto text = heldEdge < 0 ? tr("Before B · first frame held")
+        : heldEdge > 0 ? tr("After B · last frame held") : span;
+    if (m_coverage->text() != text) m_coverage->setText(text);
+    m_coverage->setToolTip(span);
+    m_coverage->setVisible(!text.isEmpty());
+}
+
 void CompareBar::refresh(const QUuid& a, const QUuid& b)
 {
     QSignalBlocker blockA(m_sourceA), blockB(m_sourceB); m_sourceA->clear(); m_sourceB->clear();
@@ -227,6 +243,11 @@ void CompareBar::refresh(const QUuid& a, const QUuid& b)
         }
     }
     m_sourceA->setCurrentIndex(m_project->indexForId(a)); m_sourceB->setCurrentIndex(m_project->indexForId(b));
+    const auto shotA = timeline::EditReview::shotKey(m_sourceA->currentText());
+    const auto shotB = timeline::EditReview::shotKey(m_sourceB->currentText());
+    if (!shotA.isEmpty() && !shotB.isEmpty() && shotA != shotB)
+        m_sourceB->setItemText(m_sourceB->currentIndex(), tr("Different shot %1 · %2")
+            .arg(shotB.section(QLatin1Char('/'), -1), m_sourceB->currentText()));
     const auto updateTip = [](QComboBox* combo, const QString& role) {
         const QString full = combo->currentText();
         combo->setToolTip(QStringLiteral("%1: %2").arg(role, full));

@@ -45,6 +45,7 @@ void CompareVideoLane::open(const QUuid& id, const std::shared_ptr<media::MediaS
     if (id.isNull() || !source) return;
     m_sourceId = id; m_rangeStartFrame = std::max<qint64>(0, start); m_rangeEndFrame = std::max(m_rangeStartFrame, end);
     m_rangeToLastFrame = end < 0;
+    m_heldEdge = 0;
     const quint64 generation = m_generations->bumpSource();
     m_cache.setSourceGeneration(generation);
     emit loadingChanged(true);
@@ -68,6 +69,9 @@ void CompareVideoLane::setVideoColorMode(media::VideoColorMode mode)
 }
 void CompareVideoLane::close()
 {
+    m_overlapKey = {};
+    m_overlap = {-1, -1};
+    m_heldEdge = 0;
     m_generations->bumpSource(); emit requestClose(); m_cache.clear(); m_metadata = {}; m_sourceId = {};
     m_presentedPtsUs = -1; m_presentedFrameIndex = -1; m_presentedFrame = {};
     m_pendingFrame = -1; m_requested.clear();
@@ -113,6 +117,8 @@ bool CompareVideoLane::synchronizeToEdit(const timeline::EditPath& path, qint64 
         return std::clamp<qint64>(path.sourceAt(offset) + offsetFrames, 0, m_metadata.frameCount - 1);
     };
     const auto target = frameAt(position);
+    const qint64 original = path.sourceAt(position) + offsetFrames;
+    m_heldEdge = original < 0 ? -1 : original >= m_metadata.frameCount ? 1 : 0;
     m_latestTargetUs = CompareSession::frameTimeUs(target, m_metadata.frameRate);
     requestTargetFrame(target);
     // Pre-decode the next pictures on B's own edit path. They go into the
@@ -141,7 +147,33 @@ void CompareVideoLane::synchronizeToSourceFrame(
         sourceAFrame.ptsTicks, sourceAMetadata.videoTimeBase,
         sourceAMetadata.videoStartTime,
         sourceARangeStartFrame, sourceAMetadata.frameRate,
-        m_rangeStartFrame, m_rangeEndFrame, m_metadata.frameRate, sourceBOffsetUs));
+        m_rangeStartFrame, m_rangeEndFrame, m_metadata.frameRate, sourceBOffsetUs, &m_heldEdge));
+}
+
+QPair<qint64, qint64> CompareVideoLane::overlap(const media::FrameRate& rateA, qint64 firstA,
+                                                qint64 lastA, qint64 offsetUs)
+{
+    if (!m_ready || !rateA.isValid() || !m_metadata.frameRate.isValid() || lastA < firstA)
+        return {-1, -1};
+    const OverlapKey key{rateA, firstA, lastA, offsetUs};
+    if (key == m_overlapKey) return m_overlap;
+    // Search on A's rational frame grid, using the same rounding and sign
+    // as decoding. An empty intersection has first > last.
+    const auto boundary = [&](int edge) {
+        qint64 low = firstA, high = lastA + 1;
+        while (low < high) {
+            const qint64 mid = low + (high - low) / 2;
+            int side = 0;
+            CompareSession::constantRateFrameForSourcePts(mid, {rateA.denominator, rateA.numerator},
+                0, firstA, rateA, m_rangeStartFrame, m_rangeEndFrame, m_metadata.frameRate, offsetUs, &side);
+            if (side < edge) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    };
+    m_overlapKey = key;
+    m_overlap = {boundary(0), boundary(1) - 1};
+    return m_overlap;
 }
 
 void CompareVideoLane::requestTargetFrame(qint64 frame)

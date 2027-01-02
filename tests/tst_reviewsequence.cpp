@@ -10,6 +10,7 @@
 #include "ui/EditReviewDialog.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
+#include "ui/ReviewAudioButton.h"
 #include "ui/PlaylistCardDelegate.h"
 #include "ui/SequenceTakeDialog.h"
 #include "ui/SourcesPanel.h"
@@ -135,6 +136,7 @@ private slots:
     void playlistDestinations();
     void groupedRollsAndReturn();
     void playlistUsesSequenceMix();
+    void audioNamesStayDistinct();
     void cutNavigation();
     void playerRoundTrip_data();
     void playerRoundTrip();
@@ -873,6 +875,24 @@ void TestReviewSequence::groupedRollsAndReturn()
     QCOMPARE(p->sequence()->batch, 1);
 }
 
+void TestReviewSequence::audioNamesStayDistinct()
+{
+    ui::ReviewAudioButton button(nullptr);
+    const auto one = QDir::current().filePath(u"first/Audio/mix.wav"_s);
+    const auto two = QDir::current().filePath(u"second/Audio/mix.wav"_s);
+    button.setSources(one, {{two, {0, 0}}});
+    QVERIFY(button.text().contains(u"first"_s));
+    const auto label = button.text();
+    button.setSourceState(true, false);
+    QVERIFY(button.text() != label);
+    button.setSources(two, {{one, {0, 0}}});
+    QVERIFY(button.text().contains(u"second"_s) && button.text() != label);
+    button.setSources(one, {});
+    QVERIFY(!button.isHidden() && button.text().contains(u"mix.wav"_s));
+    button.setSources({}, {});
+    QVERIFY(!button.isHidden() && !button.text().isEmpty() && !button.text().contains(u"mix.wav"_s));
+}
+
 void TestReviewSequence::playlistUsesSequenceMix()
 {
     QTemporaryDir dir;
@@ -922,15 +942,19 @@ void TestReviewSequence::playlistUsesSequenceMix()
     auto* audioMenu = w.findChild<QToolButton*>(u"SequenceAudio"_s);
     QVERIFY(audioMenu && audioMenu->isVisible() && audioMenu->menu()->actions().size() == 2);
     QCOMPARE(audioMenu->menu()->actions().last()->data().toString(), effects);
+    const auto guideName = audioMenu->text();
+    QVERIFY(guideName.contains(QFileInfo(guide).fileName()));
     audioMenu->menu()->actions().last()->trigger();
     QTRY_VERIFY(pc->metadata().sequenceMix == effects && pc->currentVideoFrame().sequenceSource == selected
                 && pc->currentFrame() == 8);
     QCOMPARE(w.project()->sequence()->offset48k, -510);
+    QTRY_VERIFY(audioMenu->text().contains(u"FX.wav"_s));
     audioMenu->menu()->actions().last()->trigger();
     QTRY_VERIFY(pc->metadata().sequenceMix == guide && pc->currentVideoFrame().sequenceSource == selected
                 && pc->currentFrame() == 8);
     open(1);
     QTRY_VERIFY(pc->hasEditReview() && !pc->editAudioPending() && pc->currentFrame() == 8);
+    QTRY_COMPARE(audioMenu->text(), guideName);
     QVERIFY(pc->editOnly() && !pc->isPlaying());
     QCOMPARE(pc->editPosition(), 0);
     QCOMPARE(pc->editPath(), skip);
@@ -940,6 +964,7 @@ void TestReviewSequence::playlistUsesSequenceMix()
     audioMenu->menu()->actions().last()->trigger();
     QTRY_VERIFY(pc->editAudio().request.path == effects && !pc->editAudioPending());
     QCOMPARE(pc->editAudio().request.offset48k, -510);
+    QTRY_VERIFY(audioMenu->text().contains(u"FX.wav"_s));
     QCOMPARE(pc->editPosition(), offset);
     QCOMPARE(pc->editPath(), skip);
     QTRY_COMPARE(pc->currentVideoFrame().frameIndex, 13);
@@ -1067,6 +1092,22 @@ void TestReviewSequence::playlistDestinations()
     QDragLeaveEvent leave;
     QApplication::sendEvent(&w, &leave);
     QCOMPARE(clips->text(), u"バラチェック  ·  0 本"_s);
+    auto* add = w.findChild<QLabel*>(u"DropAddClips"_s);
+    auto* update = w.findChild<QLabel*>(u"DropUpdateTakes"_s);
+    QVERIFY(add && update && !add->isVisible() && !update->isVisible());
+    const auto dropZone = [&](const QString& path, QLabel* zone) {
+        QMimeData mime;
+        mime.setUrls({QUrl::fromLocalFile(path)});
+        QDragEnterEvent start(DragPoint(w.rect().center()), actions, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&w, &start);
+        QVERIFY(start.isAccepted() && add->isVisible() && update->isVisible());
+        QDragMoveEvent hover(over(zone), actions, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&w, &hover);
+        QVERIFY(zone->property("target").toBool());
+        QDropEvent release(over(zone), actions, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&w, &release);
+        QVERIFY(release.isAccepted() && !add->isVisible() && !update->isVisible());
+    };
 
     // A first folder in the empty list must not interrupt the sequence.
     QVERIFY(dropFiles(*hint, {extras}));
@@ -1081,8 +1122,11 @@ void TestReviewSequence::playlistDestinations()
     const auto t1 = p->entries().at(1).id;
     QTRY_VERIFY(pc->currentVideoFrame().sequenceSource == t1 && pc->currentFrame() == 7);
     // Even a matching replacement dropped on the list is just a clip.
-    QVERIFY(dropFiles(*list->viewport(), {b}));
+    toggle->trigger();
+    QVERIFY(!list->isVisible());
+    dropZone(b, add);
     QTRY_COMPARE(list->count(), 3);
+    toggle->trigger();
     QCOMPARE(clips->text(), u"バラチェック  ·  3 本"_s);
     QCOMPARE(p->sequence()->batch, 1);
     QCOMPARE(p->sequence()->cuts.first().source, t1);
@@ -1093,14 +1137,38 @@ void TestReviewSequence::playlistDestinations()
                 && pc->hasMedia() && !pc->metadata().isReviewSequence);
     QCOMPARE(p->sequence()->position, 7);
     QVERIFY(!pc->hasEditReview()); // A sequence without a configured mix leaves clips alone.
-    // An explicit drop on the pin adopts the existing clip, without a
+    // An explicit drop on the update target adopts the existing clip, without a
     // duplicate or a jump away from the unrelated clip being reviewed.
-    QVERIFY(dropFiles(*pin, {b}));
+    toggle->trigger();
+    dropZone(b, update);
     QTRY_COMPARE(p->sequence()->cuts.first().source, t2);
+    toggle->trigger();
     QCOMPARE(p->sequence()->cuts.first().previous, t1);
     QCOMPARE(list->count(), 3);
     QCOMPARE(p->activeIndex(), 0);
     QVERIFY(!p->playingSequence());
+    auto* undo = w.findChild<QAction*>(u"draw.undo"_s);
+    auto* redo = w.findChild<QAction*>(u"draw.redo"_s);
+    QVERIFY(undo->isEnabled());
+    undo->trigger();
+    QCOMPARE(p->sequence()->cuts.first().source, t1);
+    QCOMPARE(p->entries().size(), 3);
+    QVERIFY(p->sequence()->takes.contains(t2));
+    redo->trigger();
+    QCOMPARE(p->sequence()->cuts.first().source, t2);
+    QCOMPARE(p->sequence()->cuts.first().previous, t1);
+    list->setCurrentRow(2, QItemSelectionModel::ClearAndSelect);
+    QTimer::singleShot(0, &w, [&] {
+        auto* box = w.findChild<QMessageBox*>(u"ConfirmClipRemoval"_s);
+        if (box) box->button(QMessageBox::Ok)->click();
+    });
+    w.findChild<QAction*>(u"playlist.remove"_s)->trigger();
+    QCOMPARE(p->entries().size(), 2);
+    QVERIFY(p->sequence()->cuts.first().source.isNull());
+    undo->trigger();
+    QCOMPARE(p->sequence()->cuts.first().source, t2);
+    QCOMPARE(p->sequence()->cuts.first().previous, t1);
+    QCOMPARE(p->entries().at(2).id, t2);
     save->trigger();
     QVERIFY(!p->needsSavePrompt());
     pin->click();
@@ -1114,11 +1182,33 @@ void TestReviewSequence::playlistDestinations()
     pin->click();
     QTRY_VERIFY(pc->currentVideoFrame().sequenceSource == t2 && pc->currentFrame() == 7);
 
+    const auto preview = [&](QWidget* host, bool sequence) {
+        QDragEnterEvent drag(DragPoint(host->rect().center()), actions, &files, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(host, &drag);
+        QVERIFY(drag.isAccepted());
+        auto* clipsTarget = host->findChild<QLabel*>(u"DropAddClips"_s, Qt::FindDirectChildrenOnly);
+        auto* rollTarget = host->findChild<QLabel*>(u"DropUpdateTakes"_s, Qt::FindDirectChildrenOnly);
+        QVERIFY(clipsTarget && rollTarget && clipsTarget->isVisible() && rollTarget->isVisible());
+        QCOMPARE(rollTarget->property("target").toBool(), sequence);
+        QCOMPARE(clipsTarget->property("target").toBool(), !sequence);
+        QVERIFY(!host->grab().isNull());
+        QDragLeaveEvent cancel;
+        QApplication::sendEvent(host, &cancel);
+        QVERIFY(!clipsTarget->isVisible() && !rollTarget->isVisible());
+    };
     w.enterVideoFullScreen();
     auto* full = w.findChild<ui::VideoFullscreenWindow*>();
     QTRY_VERIFY(full && full->isVisible());
+    preview(full, true);
+    QCOMPARE(add->parentWidget(), &w);
     QVERIFY(dropFiles(*full, {projectPath}));
-    QTRY_VERIFY(!w.isVideoFullScreen() && !p->playingSequence() && p->activeIndex() == 0);
+    QTRY_VERIFY(!w.isVideoFullScreen() && !p->playingSequence() && p->activeIndex() == 0
+                && pc->hasMedia() && !pc->metadata().isReviewSequence && pc->currentVideoFrame().isValid());
+    preview(&w, false);
+    w.enterVideoFullScreen();
+    QTRY_VERIFY(full->isVisible());
+    preview(full, false);
+    w.exitVideoFullScreen();
     QCOMPARE(list->count(), 3);
     pin->click();
     QTRY_VERIFY(pc->currentVideoFrame().sequenceSource == t2 && pc->currentFrame() == 7);

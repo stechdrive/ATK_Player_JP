@@ -87,6 +87,15 @@ public:
     };
     PlaylistMatch playlistMatch(const QUuid& id, const media::MediaMetadata& movie) const;
     bool assign(int cut, const QUuid& id, const EditPath& path, bool pin);
+    // Undo changes only to the affected occurrences. Never replace the
+    // current mix, bookmarks, position or a later manual take decision.
+    struct TakeChange {
+        int row;
+        SequenceCut before, after;
+    };
+    QUuid editId; // in-memory identity, renewed when the edit is rebuilt
+    QVector<TakeChange> takeChanges(const QVector<SequenceCut>& before) const;
+    int replayTakes(const QVector<TakeChange>& changes, bool forward);
     void forget(const QSet<QUuid>& ids);
     int assignedCount() const;
     static QString takeTag(const QString& name);

@@ -3,6 +3,7 @@
 #include "annotation/ReviewLayers.h"
 
 #include <QHash>
+#include <QMap>
 #include <QVector>
 #include <QWidget>
 
@@ -12,6 +13,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QListWidgetItem;
+class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QStackedWidget;
@@ -48,6 +50,13 @@ public:
 
     /// Numeric note IDs and frame numbers are only unique within a clip.
     void setReviewSource(const QUuid& clip, bool resetProject = false);
+    using Drafts = QMap<QPair<QUuid, qint64>, QString>;
+    const Drafts& drafts() const { return m_drafts; }
+    /// Called from addNoteRequested when the store cannot accept this note.
+    void keepDraft() { m_submissionFailed = true; }
+    void setDrafts(Drafts drafts);
+    void setComparison(bool comparing);
+    bool hasUnfinishedEdit() const;
 
     /// The frame new notes go to. `available` is false with no clip open.
     void setCurrentFrame(qint64 frame, const QString& timecode, bool available);
@@ -81,6 +90,7 @@ public:
     bool isEditing() const { return m_editNoteId != 0; }
 
 signals:
+    void draftMenuRequested(QMenu* menu);
     void addNoteRequested(qint64 frame, const QString& text);
     void updateNoteRequested(qint64 frame, const atk::annotation::FrameNote& note);
     void changeAuthorRequested(const atk::annotation::FrameNote& note);
@@ -113,6 +123,7 @@ private:
     /// scrubbing past many notes stays quick.
     void markCurrentFrame();
     void refreshComposer();
+    void refreshDrafts();
     void setComposerActive(bool active);
     void showContextMenu(const QPoint& position);
     const NoteRow* rowFor(QListWidgetItem* item) const;
@@ -145,7 +156,9 @@ private:
 
     QVector<NoteRow> m_rows;
     QUuid m_reviewSource;
-    QHash<QPair<QUuid, qint64>, QString> m_drafts; // unsent text per clip and frame
+    Drafts m_drafts;
+    bool m_submissionFailed = false;
+    QToolButton* m_draftList = nullptr;
     qint64 m_currentFrame = -1;
     QString m_currentTimecode;
     void refreshSortButton();

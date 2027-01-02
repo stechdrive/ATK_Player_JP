@@ -8,6 +8,7 @@
 #include <QObject>
 
 class QAction;
+class QActionGroup;
 class QKeySequence;
 
 namespace atk::ui {
@@ -51,6 +52,8 @@ public:
 
     /// Enable brush-size shortcuts while drawing, including shared custom bindings.
     void setDrawing(bool drawing);
+    static bool availableInLibrary(commands::CommandId id);
+    void setLibraryActive(bool active);
     bool isDrawing() const { return m_drawing; }
 
 protected:
@@ -68,6 +71,8 @@ private:
 
     QHash<int, QAction*> m_actions;
     bool m_drawing = false;
+    bool m_libraryActive = false;
+    QList<QActionGroup*> m_playerGroups;
     QList<commands::CommandId> m_order;
 };
 

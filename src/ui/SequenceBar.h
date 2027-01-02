@@ -8,6 +8,8 @@
 class QAction;
 class QCheckBox;
 class QComboBox;
+class QHBoxLayout;
+class QGridLayout;
 class QLabel;
 class QToolButton;
 
@@ -20,6 +22,7 @@ class SequenceBar final : public QWidget {
 public:
     SequenceBar(QAction* previousCut, QAction* nextCut, QWidget* parent);
     void setSequence(const timeline::ReviewSequence* edit);
+    void setAudioState(bool loading, bool available, const QString& other = {});
     void showFrame(const timeline::ReviewSequence& edit, const media::VideoFrame& frame,
                    bool available, bool previousAvailable, bool audioAvailable);
     bool latestOnly() const;
@@ -35,7 +38,17 @@ signals:
     void configure();
     void switchAudio(const QString& path);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* object, QEvent* event) override;
+
 private:
+    void arrange();
+    void updateInfo();
+    QGridLayout* m_grid;
+    QHBoxLayout *m_navigation, *m_details, *m_actions;
+    int m_rows = 0;
+    QString m_fullInfo;
     QToolButton *m_back, *m_next, *m_shot, *m_compare, *m_choose, *m_return;
     ReviewAudioButton* m_audio;
     QAction* m_report;

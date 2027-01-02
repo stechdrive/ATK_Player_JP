@@ -74,6 +74,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QLabel>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSlider>
 #include <QSplitter>
 #include <QStyle>
@@ -569,9 +571,19 @@ void MainWindow::buildWidgets()
 
     m_bookmarks = new BookmarkPanel(this);
     m_bookmarks->setModel(m_timeline.get());
+    const auto scrollPanel = [](QWidget* panel) {
+        auto* scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        scroll->setMinimumWidth(std::max(220, panel->minimumSizeHint().width())
+                                + scroll->verticalScrollBar()->sizeHint().width());
+        scroll->setMinimumHeight(120);
+        scroll->setWidget(panel);
+        return scroll;
+    };
     m_bookmarksDock = new QDockWidget(tr("Bookmarks"), this);
     m_bookmarksDock->setObjectName(QStringLiteral("BookmarksDock"));
-    m_bookmarksDock->setWidget(m_bookmarks);
+    m_bookmarksDock->setWidget(scrollPanel(m_bookmarks));
     m_bookmarksDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_bookmarksDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
     addDockWidget(Qt::RightDockWidgetArea, m_bookmarksDock);
@@ -581,7 +593,7 @@ void MainWindow::buildWidgets()
     m_notesPanel->setReviewerName(m_settings->reviewerName());
     m_notesDock = new QDockWidget(tr("Notes"), this);
     m_notesDock->setObjectName(QStringLiteral("NotesDock"));
-    m_notesDock->setWidget(m_notesPanel);
+    m_notesDock->setWidget(scrollPanel(m_notesPanel));
     m_notesDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
     m_notesDock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetClosable);
     addDockWidget(Qt::RightDockWidgetArea, m_notesDock);
@@ -738,12 +750,16 @@ void MainWindow::buildMenus()
             }
             if (QAction* action = m_commands->action(definition.id)) {
                 menu->addAction(action);
+                if (definition.id == CommandId::PlaylistPlayThrough) menu->addAction(m_transport->folderPassAction());
+                if (definition.id == CommandId::PlaylistLoopAll) menu->addAction(m_transport->folderLoopAction());
             }
             first = false;
         }
         if (category == commands::CommandCategory::View) {
             buildVideoColorMenu(menu);
             if (m_displayColor) buildDisplayColorMenu(menu);
+            for (auto* item : menu->actions())
+                if (item->menu()) m_playerViewMenus.append(item->menu());
         }
     }
 
@@ -1029,13 +1045,18 @@ void MainWindow::connectSignals()
     // Notes panel: writes go through the same store as drawings, so they
     // share undo, saving and export.
     connect(m_notesPanel, &NotesPanel::addNoteRequested, this, [this](qint64 frame, const QString& text) {
-        if (m_annotationSourceId.isNull() || frame < 0) return;
+        if (m_annotationSourceId.isNull() || frame < 0) {
+            m_notesPanel->keepDraft();
+            return;
+        }
         annotation::FrameNote note;
         note.text = text;
         note.author = m_notesPanel->reviewerName();
         note.createdMsUtc = QDateTime::currentMSecsSinceEpoch();
-        if (m_annotations->addNote(frame, annotationMediaTimeUs(frame), note) == 0)
+        if (m_annotations->addNote(frame, annotationMediaTimeUs(frame), note) == 0) {
+            m_notesPanel->keepDraft();
             statusBar()->showMessage(tr("The note could not be added."), 4000);
+        }
     });
     connect(m_notesPanel, &NotesPanel::updateNoteRequested, this,
             [this](qint64 frame, const annotation::FrameNote& note) { m_annotations->updateNote(frame, note); });
@@ -1046,6 +1067,7 @@ void MainWindow::connectSignals()
     connect(m_notesPanel, &NotesPanel::deleteNoteRequested, this,
             [this](qint64 frame, quint64 id) { m_annotations->removeNote(frame, id); });
     connect(m_notesPanel, &NotesPanel::copyNoteRequested, this, &MainWindow::copyNote);
+    connect(m_notesPanel, &NotesPanel::draftMenuRequested, this, &MainWindow::populateDraftMenu);
     connect(m_timelineWidget, &TimelineWidget::annotatedFrameDropped, this, &MainWindow::moveAnnotatedFrame);
     connect(m_timelineWidget, &TimelineWidget::annotatedFramesDropped, this, &MainWindow::moveAnnotatedFrames);
     connect(m_notesPanel, &NotesPanel::noteActivated, this, [this](qint64 frame) {
@@ -1150,9 +1172,18 @@ void MainWindow::connectSignals()
     connect(m_project.get(), &project::Project::entriesChanged, this, &MainWindow::updateComparisonToggle);
     connect(m_project.get(), &project::Project::activeIndexChanged, this, &MainWindow::updateComparisonToggle);
     connect(m_project.get(), &project::Project::entriesChanged, this, [this] {
+        m_comparisonChoices.removeIf([this](auto it) {
+            return !sourceUsableForComparison(m_project->indexForId(it.key()))
+                || !sourceUsableForComparison(m_project->indexForId(it.value().b));
+        });
         if (!isComparisonActive()) return;
         const int a = m_project->indexForId(m_compare->sourceAId());
         const int b = m_project->indexForId(m_compare->sourceBId());
+        if (!sourceUsableForComparison(a) || !sourceUsableForComparison(b)) {
+            m_compare->setExternalAudioPath({});
+            if (m_compare->audioMode() != playback::CompareAudioMode::EditMix)
+                applyComparisonAudioMode(playback::CompareAudioMode::SourceA);
+        }
         if (!sourceUsableForComparison(a)) {
             const int replacementA = m_project->activeIndex();
             const int replacementB = defaultComparisonBIndex(replacementA);
@@ -1201,6 +1232,7 @@ void MainWindow::connectSignals()
         refreshFootageCounter();
     });
     connect(m_playback.get(), &playback::PlaybackController::editReviewChanged, this, [this] {
+        refreshSequenceAudio();
         m_timelineWidget->setEditPath(m_playback->editPath());
         updateInOutToolTips();
         if (m_playback->editOnly()) m_timelineWidget->setEditPosition(m_playback->editPosition());
@@ -1260,6 +1292,15 @@ void MainWindow::connectSignals()
         for (const CommandId id : {CommandId::PlaylistPlayThrough, CommandId::PlaylistStopAfterClip,
                                    CommandId::PlaylistLoopClip, CommandId::PlaylistLoopAll})
             if (QAction* action = m_commands->action(id)) modes->addAction(action);
+        modes->addAction(m_transport->folderPassAction());
+        modes->addAction(m_transport->folderLoopAction());
+        connect(m_transport, &TransportControls::clearFolderRequested, this, &MainWindow::clearFolderPlayback);
+        connect(m_transport->folderPassAction(), &QAction::triggered, this, [this] {
+            if (!m_sources->playbackFolder().isEmpty()) applyPlaylistMode(PlaylistMode::PlayThrough, false);
+        });
+        connect(m_transport->folderLoopAction(), &QAction::triggered, this, [this] {
+            if (!m_sources->playbackFolder().isEmpty()) applyPlaylistMode(PlaylistMode::LoopPlaylist, false);
+        });
         m_stopAfterEachClip = m_settings->stopAfterEachClip();
         m_loopWholePlaylist = m_settings->loopWholePlaylist();
         // Loop itself starts off each session, as it always has.
@@ -1327,6 +1368,8 @@ void MainWindow::connectSignals()
             [this](const timeline::PlaybackRange& range) {
                 m_viewer->discardPreparedFrame();
                 syncInOutButtons();
+                if (!m_restoringSourceState && isComparisonActive())
+                    synchronizeComparison(m_playback->currentVideoFrame());
                 if (m_project->playingSequence() && !m_restoringSourceState && m_playback->metadata().isReviewSequence) {
                     m_project->sequence()->range = range;
                     m_project->setModified(true);
@@ -1364,6 +1407,7 @@ void MainWindow::connectSignals()
 
 void MainWindow::onCommand(CommandId id, bool checked)
 {
+    if (isShowingReviewLibrary() && !CommandRegistry::availableInLibrary(id)) return;
     switch (id) {
     // --- Transport: fully wired ------------------------------------------
     case CommandId::PlayPause:
@@ -1402,6 +1446,10 @@ void MainWindow::onCommand(CommandId id, bool checked)
         m_playback->goToEnd();
         return;
     case CommandId::ToggleLoop:
+        if (!m_sources->playbackFolder().isEmpty()) {
+            applyPlaylistMode(checked ? PlaylistMode::LoopPlaylist : PlaylistMode::PlayThrough, false);
+            return;
+        }
         if (checked) setPlaylistMode(m_loopWholePlaylist ? PlaylistMode::LoopPlaylist : PlaylistMode::LoopClip);
         else setPlaylistMode(m_stopAfterEachClip ? PlaylistMode::StopAfterClip : PlaylistMode::PlayThrough);
         return;
@@ -1485,7 +1533,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
     }
     case CommandId::AddRangeBookmark: {
-        m_bookmarksDock->show();
+        showReviewDock(m_bookmarksDock);
         m_bookmarks->useCurrentReviewRange();
         statusBar()->showMessage(tr("Enter or confirm range bounds in the Bookmarks panel"), 2000);
         return;
@@ -1548,8 +1596,8 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
     }
     case CommandId::ToggleNotesPanel:
-        m_notesDock->setVisible(checked);
-        if (checked) m_notesDock->raise();
+        if (checked) showReviewDock(m_notesDock);
+        else m_notesDock->hide();
         return;
     case CommandId::ToggleAnnotationsVisible:
         m_viewer->setAnnotationsVisible(checked);
@@ -1697,7 +1745,8 @@ void MainWindow::onCommand(CommandId id, bool checked)
         m_sourcesDock->setVisible(checked);
         return;
     case CommandId::ToggleBookmarksPanel:
-        m_bookmarksDock->setVisible(checked);
+        if (checked) showReviewDock(m_bookmarksDock);
+        else m_bookmarksDock->hide();
         return;
 
     // --- Application ------------------------------------------------------
@@ -2047,6 +2096,32 @@ void MainWindow::restoreApplicationLayout()
     if (m_reviewHeaderToolbar) m_reviewHeaderToolbar->show();
 }
 
+void MainWindow::showReviewDock(QDockWidget* dock)
+{
+    dock->show();
+    fitReviewDocks(dock);
+    dock->raise();
+}
+
+void MainWindow::fitReviewDocks(QDockWidget* front)
+{
+    if (!m_notesDock || !m_bookmarksDock || m_notesDock->isHidden() || m_bookmarksDock->isHidden()
+        || m_notesDock->isFloating() || m_bookmarksDock->isFloating()
+        || dockWidgetArea(m_notesDock) != dockWidgetArea(m_bookmarksDock)
+        || tabifiedDockWidgets(m_notesDock).contains(m_bookmarksDock)) return;
+    const int panels = m_notesPanel->minimumSizeHint().height() + m_bookmarks->minimumSizeHint().height();
+    if (m_pages->height() >= panels + 2 * style()->pixelMetric(QStyle::PM_TitleBarHeight) + 8) return;
+    tabifyDockWidget(m_bookmarksDock, m_notesDock);
+    if (front) front->raise();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+    QMainWindow::resizeEvent(event);
+    if (isVisible() && m_notesDock && m_bookmarksDock && !m_notesDock->isHidden() && !m_bookmarksDock->isHidden())
+        QTimer::singleShot(0, this, [this] { fitReviewDocks(m_notesDock); });
+}
+
 void MainWindow::setCinemaMode(bool on)
 {
     if (QAction* action = m_commands->action(CommandId::ToggleCinemaMode)) {
@@ -2095,6 +2170,7 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
 {
     using playback::PlayerState;
 
+    refreshSequenceAudio();
     refreshUpdateNotice();
     if (state != PlayerState::Playing && state != PlayerState::Seeking) m_lastCutBack.invalidate();
     m_transport->setPlaying(state == PlayerState::Playing);
@@ -2195,6 +2271,11 @@ void MainWindow::updateTransportEnabled()
         m_commands->action(id)->setEnabled(source && m_playback->hasMedia() && notErrored);
     updateBoundaryActions();
 
+    m_commands->action(CommandId::ExportReview)->setText(isComparisonActive()
+        ? tr("Export Comparison Video…") : commands::find(CommandId::ExportReview)->title());
+    m_commands->action(CommandId::ExportNotesVideo)->setText(isComparisonActive()
+        ? tr("Export Source A with Notes (MP4)…") : commands::find(CommandId::ExportNotesVideo)->title());
+    m_notesPanel->setComparison(isComparisonActive());
     if (QAction* action = m_commands->action(CommandId::ExportReview))
         action->setEnabled(source && m_playback->hasMedia() && !exportInProgress());
     for (CommandId id : {CommandId::ExportCurrentFrame, CommandId::ExportImageSequence, CommandId::ExportNotesVideo})
@@ -2335,6 +2416,7 @@ void MainWindow::openMediaDialog()
 void MainWindow::beginProjectChange()
 {
     ++m_projectGeneration;
+    m_comparisonChoices.clear();
     clearFolderPlayback();
     m_sources->resetFolders();
     cancelSequenceImport();
@@ -2348,6 +2430,9 @@ void MainWindow::beginProjectChange()
     m_authorCounts.clear();
     m_offlineClips.clear();
     m_notesPanel->setReviewSource({}, true);
+    m_savedDrafts.clear();
+    m_draftNoticePending = false;
+    m_restoreClipFrame = {};
     refreshLayerAccess();
     cancelRelink();
     m_annotations->clearHistory();
@@ -2419,6 +2504,12 @@ void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
         else if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::SourceA)
             applyComparisonAudioMode(m_compare->audioMode());
     }
+    if (!m_restoreClipFrame.first.isNull()) {
+        const auto [clip, frame] = m_restoreClipFrame;
+        m_restoreClipFrame = {};
+        if (clip == m_project->currentSourceId() && !metadata.isReviewSequence && frame >= 0)
+            m_playback->seekFrame(frame);
+    }
 
     updateTransportEnabled();
     updateWindowTitle();
@@ -2426,6 +2517,8 @@ void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
 
     if (metadata.isReviewSequence && !m_rollNotice.isEmpty())
         statusBar()->showMessage(std::exchange(m_rollNotice, {}), 12000);
+    else if (std::exchange(m_draftNoticePending, false) && !m_savedDrafts.isEmpty())
+        statusBar()->showMessage(tr("Restored %1 local drafts. Open Drafts in the Notes panel.").arg(m_savedDrafts.size()), 7000);
     else statusBar()->showMessage(tr("Opened %1").arg(metadata.fileName), 3000);
     if (m_playAfterSourceOpen) {
         m_playAfterSourceOpen = false;
@@ -2484,13 +2577,15 @@ void MainWindow::clearFolderPlayback()
 {
     if (m_sources->playbackFolder().isEmpty()) return;
     m_sources->setPlaybackFolder({});
-    if (const auto previous = std::exchange(m_modeBeforeFolder, std::nullopt))
-        applyPlaylistMode(*previous, false);
+    const auto previous = std::exchange(m_modeBeforeFolder, std::nullopt);
+    applyPlaylistMode(previous.value_or(m_playlistMode), false);
 }
 
 void MainWindow::setPlaylistMode(PlaylistMode mode)
 {
     // An explicit transport choice supersedes the mode saved on folder play.
+    if (mode == PlaylistMode::LoopPlaylist || mode == PlaylistMode::PlayThrough)
+        m_sources->setPlaybackFolder({});
     m_modeBeforeFolder.reset();
     applyPlaylistMode(mode, true);
 }
@@ -2519,15 +2614,20 @@ void MainWindow::applyPlaylistMode(PlaylistMode mode, bool remember)
         }
     };
     check(CommandId::ToggleLoop, loop);
-    check(CommandId::PlaylistPlayThrough, mode == PlaylistMode::PlayThrough);
+    const bool scoped = !m_sources->playbackFolder().isEmpty();
+    m_transport->setPlaybackFolder(m_sources->playbackFolder(), mode == PlaylistMode::LoopPlaylist);
+    m_transport->folderPassAction()->setChecked(scoped && mode == PlaylistMode::PlayThrough);
+    m_transport->folderLoopAction()->setChecked(scoped && mode == PlaylistMode::LoopPlaylist);
+    check(CommandId::PlaylistPlayThrough, !scoped && mode == PlaylistMode::PlayThrough);
     check(CommandId::PlaylistStopAfterClip, mode == PlaylistMode::StopAfterClip);
     check(CommandId::PlaylistLoopClip, mode == PlaylistMode::LoopClip);
-    check(CommandId::PlaylistLoopAll, mode == PlaylistMode::LoopPlaylist);
+    check(CommandId::PlaylistLoopAll, !scoped && mode == PlaylistMode::LoopPlaylist);
 }
 
 void MainWindow::onMediaError(const QString& message)
 {
     m_playAfterSourceOpen = false;
+    m_restoreClipFrame = {};
     const int index = m_project->activeIndex();
     if (m_restoringSourceState && !m_playback->hasMedia() && index >= 0) {
         const auto& entry = m_project->entries().at(index);
@@ -2772,6 +2872,7 @@ void MainWindow::showReviewLibrary()
     // not full screen. The project stays open; the player is one click away.
     if (m_viewer->annotateMode()) setAnnotateMode(false);
     exitVideoFullScreen();
+    m_playAfterSourceOpen = false;
     if (m_playback->isPlaying()) m_playback->pause();
     m_hiddenForLibrary.clear();
     for (QWidget* widget : {static_cast<QWidget*>(m_sourcesDock), static_cast<QWidget*>(m_bookmarksDock),
@@ -2785,16 +2886,27 @@ void MainWindow::showReviewLibrary()
     m_viewerZoomStatus->hide();
     statusBar()->clearMessage();
     statusBar()->hide();
+    // A hidden page must not impose its minimum size on the active one.
+    m_playerPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_libraryPage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     m_pages->setCurrentWidget(m_libraryPage);
+    m_commands->setLibraryActive(true);
+    for (auto* menu : std::as_const(m_playerViewMenus)) menu->setEnabled(false);
     m_libraryPage->refresh();
 }
 
 void MainWindow::showPlayer()
 {
     if (!isShowingReviewLibrary()) return;
+    m_libraryPage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_playerPage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     m_pages->setCurrentWidget(m_playerPage);
+    m_commands->setLibraryActive(false);
+    for (auto* menu : std::as_const(m_playerViewMenus)) menu->setEnabled(true);
+    updateTransportEnabled();
     for (QWidget* widget : std::as_const(m_hiddenForLibrary)) widget->show();
     m_hiddenForLibrary.clear();
+    fitReviewDocks(m_notesDock);
     m_statusInfo->setReadoutVisible(true);
     m_viewerZoomStatus->show();
     statusBar()->show();
@@ -3306,6 +3418,7 @@ void MainWindow::activatePlaylistIndex(int index, bool continuePlayback)
     // The main transport is always A. Choosing the current B from the
     // playlist swaps the panes so the same clip never occupies both.
     if (isComparisonActive() && entry.id != m_compare->sourceAId()) {
+        rememberComparison();
         const bool swap = entry.id == m_compare->sourceBId();
         const QUuid b = swap ? m_compare->sourceAId() : m_compare->sourceBId();
         if (!m_compare->setSources(entry.id, b)) return;
@@ -3322,32 +3435,94 @@ void MainWindow::removeSelectedClips()
 {
     const auto ids = m_sources->selectedSourceIds();
     if (ids.isEmpty() || m_viewer->isDrawing()) return;
-    const bool removingCurrent = ids.contains(m_project->currentSourceId());
-    QUuid replacement;
-    if (removingCurrent) {
-        m_viewer->commitTextEdit();
+    if (!finishNoteEdit()) return;
+    m_viewer->commitTextEdit();
+    int notes = 0, drawings = 0, cuts = 0, drafts = 0;
+    for (const auto& entry : m_project->entries()) {
+        if (!ids.contains(entry.id)) continue;
+        for (const auto& frame : entry.annotations.frames()) {
+            notes += int(frame.notes.size());
+            if (!frame.items.isEmpty()) ++drawings;
+        }
+    }
+    const auto& pending = m_notesPanel->drafts();
+    for (auto i = pending.cbegin(); i != pending.cend(); ++i)
+        if (ids.contains(i.key().first)) ++drafts;
+    if (const auto* edit = m_project->sequence())
+        for (const auto& cut : edit->cuts)
+            if (ids.contains(cut.source)) ++cuts;
+    const auto generation = m_projectGeneration;
+    if (notes || drawings || cuts || drafts) {
+        QMessageBox confirm(QMessageBox::Question, tr("Remove from Playlist"),
+            tr("Remove %1 clips and their review information from this project?").arg(ids.size()),
+            QMessageBox::Ok | QMessageBox::Cancel, this);
+        confirm.setObjectName(QStringLiteral("ConfirmClipRemoval"));
+        confirm.setInformativeText(tr("Notes: %1 · Frames with drawings: %2 · Drafts: %3 · Assigned shots: %4\n"
+                                     "The media files stay on disk. Use Undo to restore the clips.")
+                                       .arg(notes).arg(drawings).arg(drafts).arg(cuts));
+        confirm.button(QMessageBox::Ok)->setText(tr("Remove from Playlist"));
+        confirm.setDefaultButton(QMessageBox::Cancel);
+        if (confirm.exec() != QMessageBox::Ok || generation != m_projectGeneration) return;
+    }
+    struct Removal {
+        project::Project::RemovedSources sources;
+        NotesPanel::Drafts drafts;
+        QUuid active;
+        qint64 frame = -1;
+    };
+    auto state = std::make_shared<Removal>();
+    m_annotations->pushProjectEdit(tr("Playlist removal"), [this, state, ids, generation](bool forward) {
+        if (generation != m_projectGeneration) return false;
         saveActiveReviewState();
-        // Prefer the next surviving visible clip, otherwise the previous one.
-        for (int i = 0; i < m_project->entries().size(); ++i) {
-            const auto& entry = m_project->entries().at(i);
-            if (ids.contains(entry.id) || !entry.canOpen()
-                || !inPlaybackScope(entry)) continue;
-            replacement = entry.id;
-            if (i > m_project->activeIndex()) break;
+        m_authorCounts.clear();
+        auto pending = m_notesPanel->drafts();
+        QUuid activate;
+        if (forward) {
+            const auto current = m_project->currentSourceId();
+            state->active = ids.contains(current) ? current : QUuid{};
+            state->frame = m_playback->currentFrame();
+            state->drafts.clear();
+            for (auto it = pending.begin(); it != pending.end();) {
+                if (!ids.contains(it.key().first)) { ++it; continue; }
+                state->drafts.insert(it.key(), it.value());
+                it = pending.erase(it);
+            }
+            if (!state->active.isNull()) {
+                // Prefer the next surviving visible clip, otherwise the previous one.
+                for (int i = 0; i < m_project->entries().size(); ++i) {
+                    const auto& entry = m_project->entries().at(i);
+                    if (ids.contains(entry.id) || !entry.canOpen() || !inPlaybackScope(entry)) continue;
+                    activate = entry.id;
+                    if (i > m_project->activeIndex()) break;
+                }
+            }
+            state->sources = m_project->removeSources(ids);
+            if (state->sources.rows.isEmpty()) return false;
+        } else {
+            if (!m_project->restoreSources(state->sources)) return false;
+            pending.insert(state->drafts);
+            startPlaylistProbes();
+            activate = state->active;
         }
-    }
-    if (m_project->playingSequence()) saveActiveReviewState();
-    m_project->removeSources(ids);
-    if (m_project->playingSequence()) openSequence();
-    else if (m_project->sequence()) refreshSequenceUi();
-    if (removingCurrent) {
-        const int next = m_project->indexForId(replacement);
-        if (next >= 0) activatePlaylistIndex(next);
+        m_notesPanel->setDrafts(std::move(pending));
+        if (m_project->playingSequence()) openSequence();
         else {
-            clearFolderPlayback();
-            m_playback->closeMedia();
+            if (m_project->sequence()) refreshSequenceUi();
+            const auto next = m_project->indexForId(activate);
+            if (next >= 0) {
+                if (!forward) m_restoreClipFrame = {activate, state->frame};
+                activatePlaylistIndex(next);
+            } else if (forward && !state->active.isNull()) {
+                clearFolderPlayback();
+                m_playback->closeMedia();
+            }
         }
-    }
+        if (!forward) m_sources->restoreSelection(ids, state->active);
+        refreshReviewSources();
+        refreshAnnotationView();
+        updateWindowTitle();
+        return true;
+    });
 }
 
 void MainWindow::arrangePlaylist()
@@ -3398,9 +3573,12 @@ void MainWindow::applyPlaylistArrangement(const QVector<ArrangePlaylistDialog::C
 bool MainWindow::confirmDiscardChanges()
 {
     m_viewer->commitTextEdit();
-    if (!m_project->needsSavePrompt()) return true;
+    if (!finishNoteEdit()) return false;
+    const bool changedDrafts = m_savedDrafts != m_notesPanel->drafts();
+    if (!m_project->needsSavePrompt() && !changedDrafts) return true;
     const auto choice = QMessageBox::warning(this, tr("Unsaved Project"),
-        tr("Save changes to the current project?"),
+        changedDrafts ? tr("Save changes to the project and keep unposted drafts on this device?")
+                      : tr("Save changes to the current project?"),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
     if (choice == QMessageBox::Cancel) return false;
     if (choice == QMessageBox::Save) return saveProject();
@@ -3538,6 +3716,7 @@ void MainWindow::addExistingReviewDialog()
 bool MainWindow::saveProjectTo(const QString& path, bool saveAs, bool showError)
 {
     m_viewer->commitTextEdit();
+    if (!finishNoteEdit()) return false;
     saveActiveReviewState();
     const QString absolutePath = QFileInfo(path).absoluteFilePath();
     const QString fileName = QFileInfo(absolutePath).fileName();
@@ -3556,15 +3735,25 @@ bool MainWindow::saveProjectTo(const QString& path, bool saveAs, bool showError)
         if (showError) QMessageBox::critical(this, tr("Save Project"), result.errorMessage);
         return false;
     }
-    statusBar()->showMessage(tr("Saved %1 at %2")
-                                 .arg(fileName, QLocale().toString(QTime::currentTime(), QLocale::ShortFormat)),
-                             6000);
+    const bool savedDrafts = saveDrafts(absolutePath);
     m_project->setFilePath(absolutePath);
     if (saveAs) m_project->setName(QFileInfo(absolutePath).completeBaseName());
     m_project->setModified(false);
     m_settings->addRecentProject(absolutePath); refreshRecentProjectsMenu();
     syncReviewLibraryEntry();
-    updateWindowTitle(); return true;
+    updateWindowTitle();
+    if (!savedDrafts) {
+        m_lastProjectSaveError = tr("The project was saved, but the drafts could not be saved on this device. "
+                                    "Keep this window open and add your notes or try saving again.");
+        statusBar()->showMessage(m_lastProjectSaveError, 10000);
+        if (showError) QMessageBox::warning(this, tr("Save Project"), m_lastProjectSaveError);
+        return false;
+    }
+    const auto message = m_savedDrafts.isEmpty()
+        ? tr("Saved %1 at %2").arg(fileName, QLocale().toString(QTime::currentTime(), QLocale::ShortFormat))
+        : tr("Saved %1. %2 unposted drafts kept on this device.").arg(fileName).arg(m_savedDrafts.size());
+    statusBar()->showMessage(message, 6000);
+    return true;
 }
 
 void MainWindow::refreshRecentProjectsMenu()
@@ -3640,7 +3829,7 @@ bool MainWindow::saveProjectAs()
     return saveProjectTo(path, true);
 }
 
-exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath) const
+exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath, bool sourceAOnly) const
 {
     exporter::ExportSpec spec;
     int aIndex = m_project->activeIndex();
@@ -3668,7 +3857,7 @@ exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath) const
             bookmark.isRange() ? bookmark.endFrame : bookmark.frame,
             bookmark.name, bookmark.note, bookmark.colorIndex});
     }
-    spec.comparison = isComparisonActive();
+    spec.comparison = isComparisonActive() && !sourceAOnly;
     // Exports keep the viewer's tracing paper unless it is turned off there.
     if (!spec.comparison) spec.burnIns.tracingPaperPercent = m_tracingPaper;
     // Drawings and notes of Source A. On by default when there are any, so
@@ -3680,7 +3869,9 @@ exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath) const
             spec.burnIns.annotationNotes = true;
         }
     }
-    if (spec.comparison) {
+    if (isComparisonActive()) {
+        // Protect B from being selected as the destination even for an
+        // A-only handoff. Its picture and audio are not part of that export.
         const int bIndex = m_project->indexForId(m_compare->sourceBId());
         if (bIndex >= 0) {
             const auto& b = m_project->entries().at(bIndex);
@@ -3689,6 +3880,8 @@ exporter::ExportSpec MainWindow::exportSnapshot(const QString& outputPath) const
                 b.playbackRange.enabled ? b.playbackRange.startFrame : 0,
                 b.playbackRange.enabled ? b.playbackRange.endFrame : last);
         }
+    }
+    if (spec.comparison) {
         spec.layout = m_compare->layout();
         spec.sourceBOffsetUs = m_compare->sourceBOffsetUs();
         spec.wipePosition = m_compare->wipePosition();
@@ -3749,15 +3942,16 @@ bool MainWindow::exportInProgress() const
 void MainWindow::exportReview(bool withNotes)
 {
     if (exportInProgress()) return;
-    exporter::ExportSpec spec = exportSnapshot();
-    if (withNotes && !spec.comparison) {
+    const bool onlyA = withNotes && isComparisonActive();
+    exporter::ExportSpec spec = exportSnapshot({}, onlyA);
+    if (withNotes) {
         spec.burnIns.annotations = true;
         spec.burnIns.annotationNotes = true;
         const QFileInfo out(spec.outputPath);
         spec.outputPath = QDir(out.absolutePath()).filePath(out.completeBaseName().replace(
             QStringLiteral("_review"), QStringLiteral("_notes")) + QStringLiteral(".mp4"));
     }
-    ExportDialog dialog(spec, this);
+    ExportDialog dialog(spec, this, onlyA);
     dialog.setVisibleReviewers(visibleReviewers());
     dialog.setOpenWhenDone(m_settings->openExportsWhenDone());
     dialog.setProjectFolder(m_project->exportFolder(), !m_project->filePath().isEmpty());
@@ -3783,7 +3977,19 @@ void MainWindow::exportReview(bool withNotes)
     spec.annotations = annotation::filterAuthors(spec.annotations, dialog.reviewers());
     // "Use Defaults" is for this export only: the saved choices stay.
     if (!dialog.rememberBurnIns()) rememberExportBurnIns(std::nullopt);
-    else if (!dialog.defaultsForThisExportOnly()) rememberExportBurnIns(spec.burnIns);
+    else if (!dialog.defaultsForThisExportOnly()) {
+        auto choices = spec.burnIns;
+        if (spec.comparison) {
+            // Disabled controls must not erase the last single-source choices.
+            const auto previous = m_project->exportBurnIns().value_or(exporter::ExportBurnIns{});
+            choices.annotations = previous.annotations;
+            choices.annotationNotes = previous.annotationNotes;
+            choices.annotationHoldFrames = previous.annotationHoldFrames;
+            choices.annotationFreezeFrames = previous.annotationFreezeFrames;
+            choices.tracingPaperPercent = previous.tracingPaperPercent;
+        }
+        rememberExportBurnIns(choices);
+    }
     m_settings->setOpenExportsWhenDone(dialog.openWhenDone());
     m_openExportWhenDone = dialog.openWhenDone();
     if (QFileInfo::exists(spec.outputPath)
@@ -4407,6 +4613,66 @@ void MainWindow::chooseReferenceImage()
     startImageInsert(ImageInput::File, path);
 }
 
+bool MainWindow::targetsSequence(QWidget* host, const QPoint& point) const
+{
+    if (isShowingReviewLibrary() || !m_project->sequence()) return false;
+    for (auto* target : {m_dropClips.data(), m_dropRoll.data()}) {
+        if (target && target->parentWidget() == host && !target->isHidden() && target->geometry().contains(point))
+            return target == m_dropRoll;
+    }
+    return host == this ? m_sources->mediaDropTarget(point) == SourcesPanel::DropTarget::Roll
+                        : m_project->playingSequence();
+}
+
+void MainWindow::showMediaTargets(QWidget* host, const QPoint& point)
+{
+    // Children are transparent to the drag. The same hit test drives the
+    // highlight and the drop even with the playlist dock closed.
+    if (!m_dropClips || m_dropClips->isHidden()) {
+        const auto create = [host](QPointer<QLabel>& label, const QString& name, const QString& text) {
+            // Each top-level window owns its overlay. Moving a painted widget
+            // between windows can leave its backing store tied to the old one.
+            label = host->findChild<QLabel*>(name, Qt::FindDirectChildrenOnly);
+            if (!label) label = new QLabel(host);
+            label->setObjectName(name);
+            label->setText(text);
+            label->setAttribute(Qt::WA_TransparentForMouseEvents);
+            label->setAlignment(Qt::AlignCenter);
+            label->setWordWrap(true);
+        };
+        create(m_dropClips, QStringLiteral("DropAddClips"), tr("Add to playlist"));
+        create(m_dropRoll, QStringLiteral("DropUpdateTakes"), tr("Update sequence takes"));
+        QWidget* surface = host == this ? m_playerPage : host;
+        const int width = std::min(244, std::max(1, (surface->width() - 24) / 2));
+        const int height = std::max(54, 2 * m_dropClips->fontMetrics().height() + 12);
+        const QPoint centre = surface->mapTo(host, QPoint(surface->width() / 2, 12));
+        m_dropClips->setGeometry(QRect(centre - QPoint(width + 4, 0), QSize(width, height)));
+        m_dropRoll->setGeometry(QRect(centre + QPoint(4, 0), QSize(width, height)));
+        for (auto* label : {m_dropClips.data(), m_dropRoll.data()}) {
+            label->show();
+            label->raise();
+        }
+    }
+    const bool roll = targetsSequence(host, point);
+    if (host == this && m_sources->isVisible())
+        m_sources->showDropTarget(roll ? SourcesPanel::DropTarget::Roll : SourcesPanel::DropTarget::Clips);
+    for (auto* label : {m_dropClips.data(), m_dropRoll.data()}) {
+        const bool active = roll == (label == m_dropRoll);
+        if (!label->styleSheet().isEmpty() && label->property("target").toBool() == active) continue;
+        label->setProperty("target", active);
+        label->setStyleSheet(QStringLiteral("background:%1; color:%2; border:2px solid %3; border-radius:6px;")
+            .arg((active ? theme::accentMuted() : theme::controlHover()).name(), theme::textPrimary().name(),
+                 (active ? theme::accent() : theme::controlHover()).name()));
+    }
+}
+
+void MainWindow::clearMediaTargets()
+{
+    if (m_dropClips) m_dropClips->hide();
+    if (m_dropRoll) m_dropRoll->hide();
+    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+}
+
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
     handleFileDrag(this, event);
@@ -4414,7 +4680,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 
 void MainWindow::handleFileDrag(QWidget* host, QDragEnterEvent* event)
 {
-    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+    clearMediaTargets();
     if (!(event->possibleActions() & Qt::CopyAction)) { event->ignore(); return; }
     const auto* mime = event->mimeData();
     if (!droppedSingleFile(mime, project::ProjectSerializer::fileExtension()).isEmpty()) {
@@ -4423,8 +4689,8 @@ void MainWindow::handleFileDrag(QWidget* host, QDragEnterEvent* event)
         bool hasFolder = false;
         const auto paths = droppedMediaPaths(mime, &hasFolder);
         if (paths.isEmpty()) { event->ignore(); return; }
-        if (host == this && m_sources->isVisible() && m_project->sequence() && canImportRoll(paths, hasFolder))
-            m_sources->showDropTarget(m_sources->mediaDropTarget(event->position().toPoint()));
+        if (!isShowingReviewLibrary() && m_project->sequence() && canImportRoll(paths, hasFolder))
+            showMediaTargets(host, event->position().toPoint());
     }
     event->setDropAction(Qt::CopyAction);
     event->accept();
@@ -4432,7 +4698,7 @@ void MainWindow::handleFileDrag(QWidget* host, QDragEnterEvent* event)
 
 void MainWindow::dragLeaveEvent(QDragLeaveEvent* event)
 {
-    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+    clearMediaTargets();
     QMainWindow::dragLeaveEvent(event);
 }
 
@@ -4442,8 +4708,8 @@ void MainWindow::dragMoveEvent(QDragMoveEvent* event)
     // copy cursor even when Shift changes in flight, without probing paths
     // on every mouse move. Internal playlist moves stay in the list view.
     if (event->mimeData()->hasUrls() && (event->possibleActions() & Qt::CopyAction)) {
-        if (m_sources->showingDropTarget())
-            m_sources->showDropTarget(m_sources->mediaDropTarget(event->position().toPoint()));
+        if (m_dropClips && !m_dropClips->isHidden())
+            showMediaTargets(m_dropClips->parentWidget(), event->position().toPoint());
         event->setDropAction(Qt::CopyAction);
         event->accept();
     } else {
@@ -4458,7 +4724,8 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
 {
-    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+    const bool roll = targetsSequence(host, event->position().toPoint());
+    clearMediaTargets();
     // Reading local files must never signal a move to Explorer, even with Shift.
     if (!(event->possibleActions() & Qt::CopyAction)) { event->ignore(); return; }
     event->setDropAction(Qt::CopyAction);
@@ -4512,10 +4779,6 @@ void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
     bool hasFolder = false;
     const QStringList paths = droppedMediaPaths(event->mimeData(), &hasFolder);
     if (paths.isEmpty()) { event->ignore(); return; }
-    const bool roll = host == this
-        ? !isShowingReviewLibrary()
-            && m_sources->mediaDropTarget(event->position().toPoint()) == SourcesPanel::DropTarget::Roll
-        : m_project->playingSequence();
     if (hasFolder || (roll && canImportRoll(paths, hasFolder))) {
         event->accept();
         const bool recursive = hasFolder && event->modifiers().testFlag(Qt::ShiftModifier);
@@ -4555,6 +4818,7 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
         switch (event->type()) {
         case QEvent::DragEnter: handleFileDrag(m_videoFullscreenWindow, static_cast<QDragEnterEvent*>(event)); return true;
         case QEvent::DragMove: dragMoveEvent(static_cast<QDragMoveEvent*>(event)); return true;
+        case QEvent::DragLeave: clearMediaTargets(); return true;
         case QEvent::Drop: handleFileDrop(m_videoFullscreenWindow, static_cast<QDropEvent*>(event)); return true;
         default: break;
         }
@@ -4762,7 +5026,12 @@ void MainWindow::enterComparison(QUuid preferred)
     if (isVideoFullScreen()) exitVideoFullScreen();
     const int a = m_project->activeIndex();
     int b = preferred.isNull() ? defaultComparisonBIndex(a) : m_project->indexForId(preferred);
-    if (preferred.isNull() && m_editReview->enabled() && sourceUsableForComparison(a) && b >= 0) {
+    const auto previous = m_comparisonChoices.value(m_project->currentSourceId());
+    const int remembered = m_project->indexForId(previous.b);
+    const bool resume = preferred.isNull() && remembered != a && sourceUsableForComparison(remembered);
+    if (resume) {
+        b = remembered;
+    } else if (preferred.isNull() && sourceUsableForComparison(a) && b >= 0) {
         const auto& entries = m_project->entries();
         const auto& current = entries.at(a).source->filePath();
         for (int i = 1; i < entries.size(); ++i) {
@@ -4783,8 +5052,15 @@ void MainWindow::enterComparison(QUuid preferred)
 
     m_compare->setActive(true);
     m_compareComposite->setFrameA(m_playback->currentVideoFrame());
-    m_compare->setAudioMode(m_editReview->enabled() ? playback::CompareAudioMode::EditMix
-                                                    : playback::CompareAudioMode::SourceA);
+    m_compare->setSourceBOffsetUs(resume ? previous.offsetUs : 0);
+    const bool external = resume && !previous.external.isEmpty() && QFileInfo::exists(previous.external);
+    m_compare->setExternalAudioPath(external ? previous.external : QString());
+    m_compare->setExternalAudioOffsetUs(external ? previous.externalOffsetUs : 0);
+    auto audio = m_editReview->enabled() ? playback::CompareAudioMode::EditMix : playback::CompareAudioMode::SourceA;
+    if (resume && previous.audio != playback::CompareAudioMode::EditMix
+        && (previous.audio != playback::CompareAudioMode::External || external))
+        audio = previous.audio;
+    m_compare->setAudioMode(audio);
     m_compare->setActivePane(playback::ComparePane::A);
     m_centralLayout->removeWidget(m_viewer);
     m_compareSplitter->insertWidget(0, m_viewer);
@@ -4817,20 +5093,35 @@ void MainWindow::enterComparison(QUuid preferred)
     connect(m_compareLane.get(), &playback::CompareVideoLane::errorOccurred, this,
             [this](const QString& message) { m_viewerB->setError(message); });
     openComparisonSourceB();
+    if (resume && audio != playback::CompareAudioMode::EditMix) applyComparisonAudioMode(audio);
     refreshComparisonUi();
     setComparisonLayout(m_compare->layout());
     if (toggle) { QSignalBlocker blocker(toggle); toggle->setChecked(true); }
     updateTransportEnabled();
 }
 
+void MainWindow::rememberComparison()
+{
+    if (!isComparisonActive()) return;
+    if (sourceUsableForComparison(m_project->indexForId(m_compare->sourceAId()))
+        && sourceUsableForComparison(m_project->indexForId(m_compare->sourceBId()))) {
+        m_comparisonChoices.insert(m_compare->sourceAId(), ComparisonChoice{
+            m_compare->sourceBId(), m_compare->sourceBOffsetUs(), m_compare->audioMode(),
+            m_compare->externalAudioPath(), m_compare->externalAudioOffsetUs()});
+    }
+}
+
 void MainWindow::exitComparison()
 {
     if (!isComparisonActive()) return;
+    rememberComparison();
     if (isVideoFullScreen()) exitVideoFullScreen();
     m_playback->clearComparisonAudioSource();
     if (!m_playback->hasEditReview())
         m_playback->clearComparisonWaveformSource(m_compare->generation());
     m_compareLane.reset();
+    m_timelineWidget->setComparisonOverlap({-1, -1});
+    m_compareBar->setCoverage(0, {-1, -1});
     m_compareHost->hide();
     m_centralLayout->removeWidget(m_compareHost);
     m_viewer->setParent(m_playerPage);
@@ -4886,6 +5177,7 @@ bool MainWindow::selectComparisonSourceA(const QUuid& id)
         return false;
     }
     const int index = m_project->indexForId(id);
+    rememberComparison();
     if (!sourceUsableForComparison(index)
         || !m_compare->setSources(id, m_compare->sourceBId())) {
         refreshComparisonUi();
@@ -4919,6 +5211,8 @@ bool MainWindow::selectComparisonSourceB(const QUuid& id)
 void MainWindow::openComparisonSourceB()
 {
     if (!isComparisonActive() || !m_compareLane) return;
+    m_timelineWidget->setComparisonOverlap({-1, -1});
+    m_compareBar->setCoverage(0, {-1, -1});
     syncDisplayInputs();
     m_compareComposite->setFrameB({});
     const int index = m_project->indexForId(m_compare->sourceBId());
@@ -4943,20 +5237,31 @@ void MainWindow::matchComparisonEdit()
 
 void MainWindow::synchronizeComparison(const media::VideoFrame& sourceAFrame)
 {
-    if (!isComparisonActive() || !m_compareLane || !sourceAFrame.isValid()) return;
+    if (!isComparisonActive() || !m_compareLane || !m_compareLane->isReady()
+        || m_compareLane->sourceId() != m_compare->sourceBId() || !sourceAFrame.isValid()) return;
     const int bIndex = m_project->indexForId(m_compare->sourceBId());
     if (!sourceUsableForComparison(bIndex)) return;
-    if (m_compare->audioMode() == playback::CompareAudioMode::EditMix && m_playback->hasEditReview()
+    const bool edit = m_compare->audioMode() == playback::CompareAudioMode::EditMix && m_playback->hasEditReview()
         && m_compareLane->synchronizeToEdit(m_editReview->companionPath(), m_playback->editPosition(),
-                                           framesForOffsetUs(m_compare->sourceBOffsetUs()))) return;
-    m_compareLane->synchronizeToSourceFrame(
-        sourceAFrame, m_playback->metadata(), m_timeline->effectiveStartFrame(),
-        m_compare->sourceBOffsetUs());
+                                           framesForOffsetUs(m_compare->sourceBOffsetUs()));
+    QPair<qint64, qint64> common{-1, -1};
+    if (!edit) {
+        const auto& meta = m_playback->metadata();
+        const auto first = m_timeline->effectiveStartFrame();
+        const auto offset = m_compare->sourceBOffsetUs();
+        m_compareLane->synchronizeToSourceFrame(sourceAFrame, meta, first, offset);
+        // Variable timestamps and nonlinear edit paths have no single CFR interval.
+        if (!meta.variableTimingHint && meta.frameRate.isValid())
+            common = m_compareLane->overlap(meta.frameRate, first, m_timeline->effectiveEndFrame(), offset);
+    }
+    m_compareBar->setCoverage(m_compareLane->heldEdge(), common);
+    m_timelineWidget->setComparisonOverlap(common);
 }
 
 void MainWindow::refreshComparisonUi()
 {
     if (!isComparisonActive()) return;
+    refreshSequenceAudio();
     m_compareBar->refresh(m_compare->sourceAId(), m_compare->sourceBId());
     const int a = m_project->indexForId(m_compare->sourceAId());
     if (a >= 0) m_viewer->setCornerLabel(tr("A\n%1").arg(m_project->entries().at(a).displayName));
@@ -5646,8 +5951,9 @@ void MainWindow::bindAnnotationsToActiveSource()
     m_annotationSourceId = id;
     m_annotations->setClipId(id);
     using Mode = annotation::AnnotationStore::BindMode;
-    m_annotations->setAnnotations(sourceData, m_applyingReviewMerge ? Mode::RefreshProjectEdit
-        : m_project->entries().isEmpty() ? Mode::Load : Mode::SwitchClip);
+    // Removing the last playlist item is still an edit in this project.
+    // beginProjectChange() explicitly drops the previous project's history.
+    m_annotations->setAnnotations(sourceData, m_applyingReviewMerge ? Mode::RefreshProjectEdit : Mode::SwitchClip);
     if (!valid && m_viewer->annotateMode()) setAnnotateMode(false);
     updateAnnotationActions();
 }

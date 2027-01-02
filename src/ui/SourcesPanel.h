@@ -57,6 +57,7 @@ public:
     /// Only for single-clip commands. The current item may be deselected.
     int selectedIndex() const;
     QSet<QUuid> selectedSourceIds() const;
+    void restoreSelection(const QSet<QUuid>& ids, const QUuid& current);
     void moveSelected(int direction);
 
     /// Shows the picture for a clip; a null image clears it.

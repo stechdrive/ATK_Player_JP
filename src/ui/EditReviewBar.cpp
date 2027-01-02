@@ -412,6 +412,8 @@ void EditReviewBar::refreshStatus()
     refreshPosition();
     const auto* shot = m_match.occurrence();
     const auto& audio = m_player->editAudio();
+    if (m_setup == Setup::Standalone)
+        m_audio->setSourceState(m_player->editAudioPending(), m_player->hasEditReview() && audio.error.isEmpty());
     QString title;
     QString details;
     auto color = theme::textSecondary();

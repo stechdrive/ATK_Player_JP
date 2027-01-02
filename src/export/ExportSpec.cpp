@@ -94,7 +94,7 @@ QString ExportSpec::validate() const
         && (jpegQuality < 1 || jpegQuality > 100))
         return QCoreApplication::translate("ExportSpec", "JPG quality must be between 1 and 100.");
     if (media::isSourceFile(sourceA.path, sourceA.still, outputPath)
-        || (comparison && media::isSourceFile(sourceB.path, sourceB.still, outputPath)))
+        || (!sourceB.path.isEmpty() && media::isSourceFile(sourceB.path, sourceB.still, outputPath)))
         return QCoreApplication::translate("ExportSpec", "The export cannot overwrite source media.");
     if (frameCount() <= 0 || renderSize().isEmpty()) return QCoreApplication::translate("ExportSpec", "The active review range is invalid.");
     const qint64 sourceLast = sourceA.metadata.effectiveFrameCount() - 1;

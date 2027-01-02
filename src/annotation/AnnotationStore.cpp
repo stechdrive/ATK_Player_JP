@@ -64,8 +64,12 @@ void AnnotationStore::setAnnotations(SourceAnnotations annotations, BindMode mod
         m_groupDepth = 0;
         m_group.clear();
         m_nextId = m_annotations.maxItemId() + 1;
-        if (mode == BindMode::SwitchClip) retainProjectEdits();
-        else m_history.clear();
+        if (mode == BindMode::SwitchClip) {
+            // A playlist edit can replace the active source synchronously.
+            // Never rebuild the stack from inside the command being run.
+            if (m_inHistoryStep) m_filterHistory = true;
+            else retainProjectEdits();
+        } else m_history.clear();
     }
     emit annotationsReset();
 }
@@ -475,7 +479,16 @@ void AnnotationStore::apply(const Edit& edit, bool forward)
 void AnnotationStore::pushReviewCommand(std::unique_ptr<QUndoCommand> command)
 {
     while (inEditGroup()) endEditGroup();
-    if (command) m_history.push(command.release());
+    if (!command || m_inHistoryStep) return;
+    m_inHistoryStep = true;
+    m_history.push(command.release());
+    finishHistoryStep();
+}
+
+void AnnotationStore::finishHistoryStep()
+{
+    m_inHistoryStep = false;
+    if (std::exchange(m_filterHistory, false)) retainProjectEdits();
 }
 
 void AnnotationStore::pushProjectEdit(const QString& label, std::function<bool(bool)> apply)
@@ -486,15 +499,19 @@ void AnnotationStore::pushProjectEdit(const QString& label, std::function<bool(b
 bool AnnotationStore::undo()
 {
     while (inEditGroup()) endEditGroup(); // never undo half a swipe
-    if (!canUndo()) return false;
+    if (!canUndo() || m_inHistoryStep) return false;
+    m_inHistoryStep = true;
     m_history.undo();
+    finishHistoryStep();
     return true;
 }
 
 bool AnnotationStore::redo()
 {
-    if (!canRedo()) return false;
+    if (!canRedo() || m_inHistoryStep) return false;
+    m_inHistoryStep = true;
     m_history.redo();
+    finishHistoryStep();
     return true;
 }
 

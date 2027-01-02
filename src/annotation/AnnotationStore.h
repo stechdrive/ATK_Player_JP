@@ -165,6 +165,7 @@ private:
 
     void commit(Edit edit);
     void retainProjectEdits();
+    void finishHistoryStep();
     void apply(const Edit& edit, bool forward);
     quint64 allocateId();
     /// Whether `target` (a frame's current content) can take `itemCount`
@@ -179,6 +180,8 @@ private:
     std::optional<QString> m_author;
     class AnnotationCommand;
     QUndoStack m_history;
+    bool m_inHistoryStep = false;
+    bool m_filterHistory = false;
     quint64 m_nextId = 1;
     int m_groupDepth = 0;
     Edit m_group; // changes merged by frame while a group is open

@@ -94,6 +94,13 @@ class UserGuideTests(unittest.TestCase):
         for translation in catalog.iter("translation"):
             label = re.sub(r"\(&[A-Z]\)", "", "".join(translation.itertext()))
             labels.add(label.strip("[] "))
+        # The Edit menu combines the current history entry with Undo / Redo.
+        main = next(c for c in catalog.iter("context") if c.findtext("name") == "atk::ui::MainWindow")
+        history = {m.findtext("source"): m.findtext("translation") for m in main.findall("message")}
+        for entry in ("Playlist removal", "Roll assignments"):
+            for command in ("Undo %1", "Redo %1"):
+                labels.add(history[command].replace("%1", history[entry]))
+            self.assertIn("［編集］→［" + history["Undo %1"].replace("%1", history[entry]) + "］", self.article)
         # Qt supplies both standard dialog labels (OK and Show Details)
         # from qtbase_ja.qm. The other exceptions are the icon and language switch.
         labels.update(("＋", "OK", "詳細を表示", "General", "日本語"))

@@ -131,8 +131,7 @@ bool MainWindow::mergeReviewFiles(const QStringList& paths)
         return true;
     });
     if (!*applied) return false;
-    m_notesDock->show();
-    m_notesDock->raise();
+    showReviewDock(m_notesDock);
     m_notesPanel->focusList();
     statusBar()->showMessage(tr("Merged %1 clips. Added %2. Offline %3. Duplicates skipped %4.")
         .arg(dialog.plan().merged).arg(change->additions.size()).arg(dialog.plan().offline)

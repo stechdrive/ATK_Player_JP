@@ -309,14 +309,26 @@ void Project::removeSourceAt(int index)
     if (isValidIndex(index)) removeSources({m_entries.at(index).id});
 }
 
-void Project::removeSources(const QSet<QUuid>& ids)
+Project::RemovedSources Project::removeSources(const QSet<QUuid>& ids)
 {
-    if (ids.isEmpty()) return;
+    RemovedSources removed;
+    if (ids.isEmpty()) return removed;
+    for (int i = 0; i < m_entries.size(); ++i)
+        if (ids.contains(m_entries.at(i).id)) removed.rows.emplaceBack(i, m_entries.at(i));
+    if (removed.rows.isEmpty()) return removed;
     const QUuid active = currentSourceId();
     const QUuid a = isValidIndex(m_compareA) ? m_entries.at(m_compareA).id : QUuid{};
     const QUuid b = isValidIndex(m_compareB) ? m_entries.at(m_compareB).id : QUuid{};
-    if (!m_entries.removeIf([&ids](const SourceEntry& entry) { return ids.contains(entry.id); })) return;
-    if (m_sequence) m_sequence->forget(ids);
+    m_entries.removeIf([&ids](const SourceEntry& entry) { return ids.contains(entry.id); });
+    if (m_sequence) {
+        removed.edit = m_sequence->editId;
+        for (const auto& id : ids)
+            if (m_sequence->takes.contains(id)) removed.takes.insert(id, m_sequence->takes.value(id));
+        auto before = m_sequence->cuts;
+        m_sequence->forget(ids);
+        removed.changes = m_sequence->takeChanges(before);
+        if (!removed.takes.isEmpty()) m_sequenceModified = true;
+    }
     m_activeIndex = indexForId(active);
     m_compareA = indexForId(a);
     m_compareB = indexForId(b);
@@ -325,6 +337,49 @@ void Project::removeSources(const QSet<QUuid>& ids)
     emit activeIndexChanged(m_activeIndex);
     emit compareAssignmentChanged();
     setModified(true);
+    return removed;
+}
+
+bool Project::restoreSources(const RemovedSources& removed)
+{
+    if (removed.rows.isEmpty()) return false;
+    const auto active = currentSourceId();
+    const auto a = isValidIndex(m_compareA) ? m_entries.at(m_compareA).id : QUuid{};
+    const auto b = isValidIndex(m_compareB) ? m_entries.at(m_compareB).id : QUuid{};
+    QSet<QUuid> known;
+    for (const auto& entry : std::as_const(m_entries)) known.insert(entry.id);
+    for (const auto& row : removed.rows) {
+        if (known.contains(row.second.id)) return false;
+        known.insert(row.second.id);
+    }
+    QVector<SourceEntry> restored;
+    restored.reserve(m_entries.size() + removed.rows.size());
+    int next = 0;
+    for (const auto& [at, entry] : removed.rows) {
+        while (next < m_entries.size() && restored.size() < at)
+            restored.append(std::move(m_entries[next++]));
+        restored.append(entry);
+        // Its old request may already have finished while the row was away.
+        if (restored.last().availability == SourceAvailability::Probing) {
+            restored.last().availability = SourceAvailability::Unknown;
+            restored.last().probeToken = 0;
+        }
+    }
+    while (next < m_entries.size()) restored.append(std::move(m_entries[next++]));
+    m_entries = std::move(restored);
+    m_activeIndex = indexForId(active);
+    m_compareA = indexForId(a);
+    m_compareB = indexForId(b);
+    if (m_sequence && m_sequence->editId == removed.edit && !removed.takes.isEmpty()) {
+        m_sequence->takes.insert(removed.takes);
+        m_sequence->replayTakes(removed.changes, false);
+        m_sequenceModified = true;
+    }
+    emit entriesChanged();
+    emit activeIndexChanged(m_activeIndex);
+    emit compareAssignmentChanged();
+    setModified(true);
+    return true;
 }
 
 void Project::moveSource(int fromIndex, int toIndex)

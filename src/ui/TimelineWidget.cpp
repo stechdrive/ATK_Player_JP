@@ -452,6 +452,13 @@ void TimelineWidget::setSequenceCuts(QVector<qint64> heads, QVector<qint64> chan
     update();
 }
 
+void TimelineWidget::setComparisonOverlap(QPair<qint64, qint64> range)
+{
+    if (m_comparisonOverlap == range) return;
+    m_comparisonOverlap = range;
+    update();
+}
+
 void TimelineWidget::paintEvent(QPaintEvent* event)
 {
     QPainter painter(this);
@@ -461,6 +468,18 @@ void TimelineWidget::paintEvent(QPaintEvent* event)
     paintFootageMarkers(painter);
     paintWaveform(painter);
     paintTrack(painter);
+    if (m_model && m_comparisonOverlap.first >= 0) {
+        const auto track = trackRect();
+        const auto& view = m_model->viewport();
+        const auto first = std::max<int64_t>(view.startFrame(), m_comparisonOverlap.first);
+        const auto last = std::min<int64_t>(view.endFrame(), m_comparisonOverlap.second);
+        // Thin non-interactive stripe, separate from the editable in/out marks.
+        painter.fillRect(track.left(), track.top() + 1, track.width(), 3, QColor(236, 161, 73));
+        if (first <= last) {
+            const int x = xForFrame(first);
+            painter.fillRect(x, track.top() + 1, xForFrame(last) - x + 1, 3, theme::accent());
+        }
+    }
     if (m_model && !m_sequenceHeads.isEmpty()) {
         const auto track = trackRect();
         const auto& view = m_model->viewport();

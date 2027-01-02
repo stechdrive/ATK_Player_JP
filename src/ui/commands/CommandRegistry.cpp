@@ -3,6 +3,7 @@
 #include "core/Logging.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QAbstractSpinBox>
 #include <QAbstractItemView>
 #include <QAbstractSlider>
@@ -55,8 +56,58 @@ CommandRegistry::CommandRegistry(QObject* parent)
     qCDebug(log::ui) << "Command registry built with" << m_actions.size() << "commands";
 }
 
+bool CommandRegistry::availableInLibrary(commands::CommandId id)
+{
+    using commands::CommandId;
+    switch (id) {
+    case CommandId::ShowReviewLibrary:
+    case CommandId::NewReview:
+    case CommandId::NewProject:
+    case CommandId::OpenProject:
+    case CommandId::OpenMedia:
+    case CommandId::SaveProject:
+    case CommandId::SaveProjectAs:
+    case CommandId::ConfigureReviewSequence:
+    case CommandId::ConfigureEditReview:
+    case CommandId::Preferences:
+    case CommandId::Quit:
+    case CommandId::ShowWelcome:
+    case CommandId::About:
+    case CommandId::UserGuide:
+    case CommandId::CheckForUpdates:
+    case CommandId::OpenReleases:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void CommandRegistry::setLibraryActive(bool active)
+{
+    if (m_libraryActive == active) return;
+    m_libraryActive = active;
+    // Qt remembers each action's explicitly disabled state while its group
+    // is disabled. Keep existing exclusive groups (loop and hold modes).
+    if (m_playerGroups.isEmpty()) {
+        auto* player = new QActionGroup(this);
+        player->setExclusive(false);
+        m_playerGroups.push_back(player);
+        for (const auto id : m_order) {
+            if (availableInLibrary(id)) continue;
+            QAction* a = action(id);
+            if (auto* group = a->actionGroup()) {
+                if (!m_playerGroups.contains(group)) m_playerGroups.push_back(group);
+            } else {
+                player->addAction(a);
+            }
+        }
+    }
+    for (auto* group : std::as_const(m_playerGroups)) group->setEnabled(!active);
+}
+
 bool CommandRegistry::eventFilter(QObject* watched, QEvent* event)
 {
+    if (m_libraryActive) return false;
     // WidgetShortcut normally keeps the inactive binding out of the lookup.
     // A main window can itself have focus, though, and owns these actions.
     // Ignore that final shortcut event without blocking menu or API triggers.

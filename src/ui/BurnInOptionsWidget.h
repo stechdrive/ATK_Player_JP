@@ -18,6 +18,7 @@ public:
     explicit BurnInOptionsWidget(QWidget* parent = nullptr);
     exporter::ExportBurnIns options() const;
     void setOptions(const exporter::ExportBurnIns& options);
+    void setComparison();
     /// Hides the play-through / hold / freeze row (still image exports).
     void setVideoOptionsVisible(bool visible);
 private:
@@ -32,6 +33,7 @@ private:
     QComboBox* m_afterNote = nullptr;
     QSpinBox* m_holdFrames = nullptr;
     QComboBox* m_tracingPaper = nullptr;
+    bool m_comparison = false;
 };
 
 } // namespace atk::ui

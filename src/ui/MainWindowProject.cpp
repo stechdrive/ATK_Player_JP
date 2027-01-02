@@ -96,6 +96,7 @@ bool MainWindow::openProjectImpl(const QString& path, bool* missingProjectFile)
     beginProjectChange();
     m_playback->closeMedia();
     std::move(*document).applyTo(*m_project);
+    restoreDrafts();
     const auto& entries = m_project->entries();
     int current = m_project->activeIndex();
     if (current >= 0 && entries.at(current).isMissing()) {

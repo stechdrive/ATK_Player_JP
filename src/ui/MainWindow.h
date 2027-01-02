@@ -22,6 +22,7 @@
 #include <QStringList>
 #include <QUuid>
 #include <QHash>
+#include <QMap>
 
 #include <memory>
 #include <optional>
@@ -200,7 +201,7 @@ public:
     ViewerWidget* viewerA() const { return m_viewer; }
     ViewerWidget* viewerB() const { return m_viewerB; }
     ComparisonCompositeWidget* comparisonComposite() const { return m_compareComposite; }
-    exporter::ExportSpec exportSnapshot(const QString& outputPath = {}) const;
+    exporter::ExportSpec exportSnapshot(const QString& outputPath = {}, bool sourceAOnly = false) const;
     bool exportInProgress() const;
     /// True when the project has a save location for exports and it exists.
     bool projectExportFolderAvailable() const;
@@ -237,6 +238,7 @@ public:
     api::ApiServer* apiServer() const { return m_apiServer.get(); }
 
 protected:
+    void resizeEvent(QResizeEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -263,6 +265,8 @@ private:
 
     /// Phase 0 helper: reports a command that exists but has no behaviour yet.
     void reportNotImplemented(commands::CommandId id);
+    void showReviewDock(QDockWidget* dock);
+    void fitReviewDocks(QDockWidget* front);
 
     void updateWindowTitle();
     void activateBookmark(quint64 id);
@@ -307,6 +311,11 @@ private:
     bool saveProjectAs();
     bool saveProjectTo(const QString& path, bool saveAs = false, bool showError = true);
     bool confirmDiscardChanges();
+    bool finishNoteEdit();
+    bool saveDrafts(const QString& projectPath);
+    void restoreDrafts();
+    void populateDraftMenu(QMenu* menu);
+    QString draftFile(const QString& projectPath) const;
     void activatePlaylistIndex(int index, bool continuePlayback = false);
     void openPlaylistSelection(int index, bool play);
     /// The next playable clip after the current one, or -1. With `wrap`
@@ -323,6 +332,7 @@ private:
     void cancelSequenceImport();
     void openSequence(bool play = false);
     void refreshSequenceUi();
+    void refreshSequenceAudio();
     void showSequenceFrame();
     void restoreSequence();
     void selectSequenceTake();
@@ -347,6 +357,7 @@ private:
     void startProbe(const QUuid& id, const QString& path);
     void enterComparison(QUuid preferred = {});
     void exitComparison();
+    void rememberComparison();
     void setComparisonLayout(playback::CompareLayout layout);
     void setSourceBOffsetFrames(int frames);
     void setExternalAudioOffsetFrames(int frames);
@@ -442,6 +453,9 @@ private:
     void chooseReferenceImage();
     void handleFileDrag(QWidget* host, QDragEnterEvent* event);
     void handleFileDrop(QWidget* host, QDropEvent* event);
+    void showMediaTargets(QWidget* host, const QPoint& point);
+    bool targetsSequence(QWidget* host, const QPoint& point) const;
+    void clearMediaTargets();
     enum class ImageInput { Clipboard, File };
     void startImageInsert(ImageInput source, QString path = {}, std::optional<QPointF> dropCenter = {});
     void placeReferenceImage(annotation::AnnotationImage image, const QPointF& center, const ViewerTransform& view);
@@ -464,6 +478,14 @@ private:
     std::unique_ptr<playback::PlaybackController> m_playback;
     std::unique_ptr<project::Project> m_project;
     std::unique_ptr<playback::CompareSession> m_compare;
+    struct ComparisonChoice {
+        QUuid b;
+        qint64 offsetUs = 0;
+        playback::CompareAudioMode audio{};
+        QString external;
+        qint64 externalOffsetUs = 0;
+    };
+    QHash<QUuid, ComparisonChoice> m_comparisonChoices;
     std::unique_ptr<playback::CompareVideoLane> m_compareLane;
     std::unique_ptr<api::ApiServer> m_apiServer;
     std::unique_ptr<exporter::ExportJob> m_exportJob;
@@ -510,9 +532,12 @@ private:
     std::unique_ptr<review::ReviewLibrary> m_reviewLibrary;
     QStackedWidget* m_pages = nullptr;
     QWidget* m_playerPage = nullptr;
+    QPointer<QLabel> m_dropClips;
+    QPointer<QLabel> m_dropRoll;
     ReviewLibraryPage* m_libraryPage = nullptr; // built the first time it is shown
     /// Docks shown before the library hid them, restored by showPlayer().
     QList<QWidget*> m_hiddenForLibrary;
+    QList<QMenu*> m_playerViewMenus;
     QHash<QUuid, QString> m_previewThumbnailRequests;
     void newReviewDialog();
     void renameClipsFromRoster();
@@ -547,6 +572,9 @@ private:
     QVector<QPair<QUuid, QString>> m_offlineClips;
     bool m_applyingReviewMerge = false;
     NotesPanel* m_notesPanel = nullptr;
+    QMap<QPair<QUuid, qint64>, QString> m_savedDrafts;
+    bool m_draftNoticePending = false;
+    QPair<QUuid, qint64> m_restoreClipFrame;
     QDockWidget* m_notesDock = nullptr;
 
     ViewerWidget* m_viewer = nullptr;
