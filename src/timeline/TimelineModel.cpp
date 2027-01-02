@@ -228,8 +228,8 @@ quint64 TimelineModel::addBookmark(const Bookmark& bookmark)
     if (stored.id == 0) stored.id = m_nextBookmarkId++;
     else m_nextBookmarkId = std::max(m_nextBookmarkId, stored.id + 1);
     if (stored.name.isEmpty()) stored.name = stored.isRange()
-        ? QStringLiteral("Range %1").arg(stored.id)
-        : QStringLiteral("Bookmark %1").arg(stored.id);
+        ? tr("Range %1").arg(stored.id)
+        : tr("Bookmark %1").arg(stored.id);
     m_bookmarks.push_back(stored);
     sortBookmarks();
     qCInfo(log::timeline) << "Bookmark added at frame" << bookmark.frame;

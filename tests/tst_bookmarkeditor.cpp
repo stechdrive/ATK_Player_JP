@@ -1,8 +1,10 @@
+#include "StillFixture.h"
 #include "timeline/Bookmark.h"
 #include "timeline/TimelineModel.h"
 #include "playback/PlaybackController.h"
 #include "ui/BookmarkPanel.h"
 #include "ui/IconProvider.h"
+#include "ui/Language.h"
 #include "ui/MainWindow.h"
 #include "ui/Resources.h"
 #include "ui/TimelineWidget.h"
@@ -35,6 +37,7 @@ class TestBookmarkEditor : public QObject {
     Q_OBJECT
 private slots:
     void iconResourceLoadsAndWindowUsesIt();
+    void bookmarkNamesFollowCreationLanguage();
     void pointAndRangeCommandsUseActiveFrames();
     void explicitRangeCreationValidatesAndCopiesReviewRange();
     void bookmarkNavigationClearsStaleScrubPlayhead();
@@ -59,11 +62,41 @@ void TestBookmarkEditor::iconResourceLoadsAndWindowUsesIt()
     QVERIFY(!window.windowIcon().isNull());
 }
 
+void TestBookmarkEditor::bookmarkNamesFollowCreationLanguage()
+{
+    atk::ui::Language language;
+    TimelineModel model;
+    model.setFrameCount(30);
+    Bookmark point;
+    point.frame = 1;
+    Bookmark span;
+    span.type = BookmarkType::Range;
+    span.frame = 3;
+    span.endFrame = 7;
+    QVERIFY(language.install(QStringLiteral("ja")));
+    const auto a = model.addBookmark(point);
+    const auto b = model.addBookmark(span);
+    QCOMPARE(model.bookmark(a)->name, QStringLiteral("ブックマーク %1").arg(a));
+    QCOMPARE(model.bookmark(b)->name, QStringLiteral("範囲 %1").arg(b));
+    QVERIFY(language.install(QStringLiteral("en")));
+    point.frame = 10;
+    span.frame = 12;
+    span.endFrame = 15;
+    const auto c = model.addBookmark(point);
+    const auto d = model.addBookmark(span);
+    QCOMPARE(model.bookmark(c)->name, QStringLiteral("Bookmark %1").arg(c));
+    QCOMPARE(model.bookmark(d)->name, QStringLiteral("Range %1").arg(d));
+    QCOMPARE(model.bookmark(a)->name, QStringLiteral("ブックマーク %1").arg(a));
+    QCOMPARE(model.bookmark(b)->name, QStringLiteral("範囲 %1").arg(b));
+}
+
 void TestBookmarkEditor::pointAndRangeCommandsUseActiveFrames()
 {
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    atk::test::StillFixture clip;
+    QVERIFY(clip.prepare(100));
+    MainWindow window(clip.settings);
+    window.openMediaFile(clip.path);
+    QTRY_VERIFY(window.playbackController()->currentVideoFrame().isValid());
     auto* timelineWidget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     auto* pointAction = window.findChild<QAction*>(QStringLiteral("playback.addBookmark"));
@@ -103,14 +136,16 @@ void TestBookmarkEditor::pointAndRangeCommandsUseActiveFrames()
 
 void TestBookmarkEditor::explicitRangeCreationValidatesAndCopiesReviewRange()
 {
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    atk::test::StillFixture clip;
+    QVERIFY(clip.prepare(400));
+    MainWindow window(clip.settings);
+    window.openMediaFile(clip.path);
+    QTRY_VERIFY(window.playbackController()->currentVideoFrame().isValid());
     auto* timelineWidget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     QVERIFY(timelineWidget && panel);
     TimelineModel* model = timelineWidget->model();
-    model->setFrameCount(400);
+    QCOMPARE(model->frameCount(), qint64(400));
     auto* createStart = panel->findChild<QSpinBox*>(QStringLiteral("RangeCreationStart"));
     auto* createEnd = panel->findChild<QSpinBox*>(QStringLiteral("RangeCreationEnd"));
     auto* useRange = panel->findChild<QPushButton*>(QStringLiteral("UseCurrentReviewRange"));
@@ -154,9 +189,11 @@ void TestBookmarkEditor::explicitRangeCreationValidatesAndCopiesReviewRange()
 
 void TestBookmarkEditor::bookmarkNavigationClearsStaleScrubPlayhead()
 {
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    atk::test::StillFixture clip;
+    QVERIFY(clip.prepare(260));
+    MainWindow window(clip.settings);
+    window.openMediaFile(clip.path);
+    QTRY_VERIFY(window.playbackController()->currentVideoFrame().isValid());
     auto* widget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     auto* playback = window.playbackController();
@@ -164,7 +201,7 @@ void TestBookmarkEditor::bookmarkNavigationClearsStaleScrubPlayhead()
     auto* previous = window.findChild<QAction*>(QStringLiteral("playback.prevBookmark"));
     QVERIFY(widget && panel && playback && next && previous);
     TimelineModel* model = widget->model();
-    model->setFrameCount(260);
+    QCOMPARE(model->frameCount(), qint64(260));
     widget->resize(1000, 130);
     for (const auto [start, end] : {std::pair<qint64, qint64>{49, 49}, {99, 119},
                                     {159, 159}, {199, 219}}) {
@@ -175,9 +212,8 @@ void TestBookmarkEditor::bookmarkNavigationClearsStaleScrubPlayhead()
         model->addBookmark(bookmark);
     }
 
-    // Reproduce the human failure: release a scrub whose synchronous
-    // placeholder presentation occurs while m_scrubbing is still true. That
-    // leaves the pointer overlay armed until bookmark activation cancels it.
+    // A scrub preview must yield to the next bookmark, even when the
+    // pointer was released before the seek finished.
     model->fitViewport();
     QTest::mousePress(widget, Qt::LeftButton, {}, QPoint(widget->positionForFrame(10), 100));
     QTest::mouseRelease(widget, Qt::LeftButton, {}, QPoint(widget->positionForFrame(10), 100));
@@ -191,7 +227,7 @@ void TestBookmarkEditor::bookmarkNavigationClearsStaleScrubPlayhead()
         next->trigger();
         const Bookmark* selected = model->bookmark(panel->selectedBookmarkId());
         QVERIFY(selected);
-        QCOMPARE(playback->currentFrame(), selected->frame);
+        QTRY_COMPARE(playback->currentFrame(), selected->frame);
         QCOMPARE(model->currentFrame(), selected->frame);
         QCOMPARE(widget->displayedFrame(), selected->frame);
     }

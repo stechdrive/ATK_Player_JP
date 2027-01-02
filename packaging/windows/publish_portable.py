@@ -162,7 +162,7 @@ ZIP を右クリックして **［すべて展開］** を選び、展開先の 
 
 ### ライセンス
 
-[原作](https://github.com/dshepstone/ATK_Player) David Shepstone、JP 版の改修 stechdrive（[MIT]({URL}/blob/{tag}/LICENSE)）。Qt（LGPL v3）と FFmpeg（LGPL v2.1 以降）を動的に使用しています。各ライセンスと対応するソースは ZIP の `licenses` フォルダーに同梱しています。"""
+ATK Player JP は stechdrive が開発・配布しています。David Shepstone 氏の [ATK Player](https://github.com/dshepstone/ATK_Player) をもとに開発し、どちらも [MIT ライセンス]({URL}/blob/{tag}/LICENSE) で提供しています。Qt（LGPL v3）と FFmpeg（LGPL v2.1 以降）を動的に使用しています。各ライセンスと対応するソースは ZIP の `licenses` フォルダーに同梱しています。"""
 
 
 def run(*args, body=None):

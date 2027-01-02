@@ -55,7 +55,7 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
     header->addWidget(versionLabel, 0, Qt::AlignTop);
     layout->addLayout(header);
 
-    auto* message = new QLabel(tr("Click Get Started, then drag and drop a video onto the player window."), this);
+    auto* message = new QLabel(tr("Click Get Started, then drag and drop a video into this window."), this);
     message->setObjectName(QStringLiteral("WelcomeMessage"));
     message->setTextFormat(Qt::PlainText);
     message->setMinimumWidth(430);
@@ -117,8 +117,8 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
         layout->addLayout(choice);
     }
 
-    auto* credits = new QLabel(tr("Original ATK Player © 2026 David Shepstone  ·  MIT\n"
-                                  "JP modifications © 2026 stechdrive  ·  MIT"), this);
+    auto* credits = new QLabel(tr("ATK Player JP modifications © 2026 stechdrive  ·  MIT\n"
+                                  "ATK Player © 2026 David Shepstone  ·  MIT"), this);
     credits->setObjectName(QStringLiteral("WelcomeCredits"));
     credits->setTextInteractionFlags(Qt::TextSelectableByMouse);
     credits->setStyleSheet(QStringLiteral("color: %1;").arg(theme::textSecondary().name()));
@@ -177,7 +177,9 @@ AboutDialog::AboutDialog(QWidget* parent)
     title->setObjectName(QStringLiteral("AboutVersion"));
     title->setStyleSheet(QStringLiteral("font-size: 15pt; font-weight: 600;"));
     layout->addWidget(title);
-    auto* info = new QLabel(tr("Unofficial Japanese edition by stechdrive, based on ATK Player by David Shepstone.\n"
+    auto* info = new QLabel(tr("A video player for reviewing animation in production.\n\n"
+                               "Developed and distributed by stechdrive\n"
+                               "Based on ATK Player by David Shepstone.\n\n"
                                "Uses Qt %1 (LGPL v3) and FFmpeg %2 (LGPL v2.1 or later).")
                                 .arg(QString::fromLatin1(qVersion()), media::ffmpegVersion()), this);
     info->setObjectName(QStringLiteral("AboutCredits"));

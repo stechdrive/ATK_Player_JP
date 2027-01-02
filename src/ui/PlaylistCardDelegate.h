@@ -9,6 +9,7 @@ namespace atk::ui {
 namespace playlistrole {
 enum : int {
     Order = Qt::UserRole + 1, ///< 1-based position, as shown
+    ShotLabel,               ///< Cut and take, for a name too long to fit
     Subtitle,                 ///< resolution, rate and length, or the clip's state
     Thumbnail,                ///< QImage; empty until the thumbnail arrives
     Active,                   ///< bool: the clip loaded in the viewer

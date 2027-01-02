@@ -10,6 +10,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QScrollArea;
 class QVBoxLayout;
 
 namespace atk::ui {
@@ -33,6 +34,7 @@ public:
 
     /// Rebuilds the list from the library.
     void refresh();
+    void setPlaybackContext(const QString& description);
     void setSection(Section section);
     Section section() const { return m_section; }
     void setOrder(Order order);
@@ -50,6 +52,7 @@ signals:
     void openProjectRequested();
     void addExistingRequested();
     void openMediaRequested();
+    void returnToPlayerRequested();
     void showFolderRequested(const QString& folder);
     /// The library changed (star, archive, remove); the owner saves it.
     void libraryChanged();
@@ -70,6 +73,9 @@ private:
     QComboBox* m_sort = nullptr;
     QVBoxLayout* m_rows = nullptr;
     QLabel* m_empty = nullptr;
+    QScrollArea* m_scroll = nullptr;
+    QLabel* m_current = nullptr;
+    QWidget* m_resume = nullptr;
     QVector<QUuid> m_listed;
     QHash<QString, QImage> m_thumbnails;
     QHash<QString, QList<QLabel*>> m_thumbnailLabels;

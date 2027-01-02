@@ -16,8 +16,9 @@
 namespace atk::ui {
 
 ReviewNotesDialog::ReviewNotesDialog(const annotation::SourceAnnotations& annotations,
-                                     const QString& suggestedPath, int tracingPaperPercent, QWidget* parent)
-    : QDialog(parent), m_annotations(annotations)
+                                     const QString& suggestedPath, int tracingPaperPercent, QWidget* parent,
+                                     bool hasPlaybackRange)
+    : QDialog(parent), m_annotations(annotations), m_hasPlaybackRange(hasPlaybackRange)
 {
     setObjectName(QStringLiteral("ReviewNotesDialog"));
     setWindowTitle(tr("Export Notes PDF"));
@@ -106,6 +107,9 @@ void ReviewNotesDialog::refreshSummary()
                                                    : tr("No frames have drawings yet."))
                                        : tr("%n frame(s) will be listed.", nullptr, int(frames)));
     }
+    if (m_hasPlaybackRange)
+        m_summary->setText(tr("The PDF covers the full clip, including frames outside In/Out.")
+                           + QLatin1Char('\n') + m_summary->text());
     m_export->setEnabled(frames > 0 && !destination().isEmpty());
 }
 

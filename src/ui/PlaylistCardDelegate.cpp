@@ -205,6 +205,24 @@ void PlaylistCardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
         painter->setPen(QColor(255, 255, 255, 220));
         painter->drawText(chip, Qt::AlignCenter, text);
     }
+    if (active) {
+        QFont font = option.font;
+        font.setPixelSize(11);
+        font.setBold(true);
+        const QFontMetrics metrics(font);
+        const auto label = tr("In viewer");
+        const int width = metrics.horizontalAdvance(label) + 20;
+        const QRectF badge(thumb.left(), thumb.top(), std::min<qreal>(width, thumb.width()), metrics.height() + 5);
+        painter->fillRect(badge, QColor(0, 0, 0, 200));
+        painter->setFont(font);
+        painter->setPen(Qt::white);
+        const auto center = badge.center().y();
+        const auto left = badge.left() + 5;
+        painter->setBrush(Qt::white);
+        painter->drawPolygon(QPolygonF{{left, center - 3}, {left + 5, center}, {left, center + 3}});
+        if (width <= thumb.width())
+            painter->drawText(badge.adjusted(14, 0, -4, 0), Qt::AlignCenter, label);
+    }
     painter->restore();
 
     // Name, details and badges.
@@ -214,7 +232,10 @@ void PlaylistCardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
     const QFontMetrics titleMetrics(titleFont);
     painter->setFont(titleFont);
     painter->setPen(unavailable ? theme::textDisabled() : theme::textPrimary());
-    const QString title = titleMetrics.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, int(text.width()));
+    const QString name = index.data(Qt::DisplayRole).toString();
+    const QString shot = index.data(playlistrole::ShotLabel).toString();
+    const bool abbreviated = !shot.isEmpty() && titleMetrics.horizontalAdvance(name) > text.width();
+    const auto title = titleMetrics.elidedText(abbreviated ? shot : name, Qt::ElideMiddle, int(text.width()));
     painter->drawText(QRectF(text.left(), text.top(), text.width(), titleMetrics.height()), Qt::AlignLeft | Qt::AlignVCenter,
                       title);
 

@@ -21,7 +21,7 @@ class ReviewNotesDialog final : public QDialog {
 
 public:
     ReviewNotesDialog(const annotation::SourceAnnotations& annotations, const QString& suggestedPath,
-                      int tracingPaperPercent = 0, QWidget* parent = nullptr);
+                      int tracingPaperPercent = 0, QWidget* parent = nullptr, bool hasPlaybackRange = false);
 
     exporter::ReviewNotesOptions options() const;
     QString destination() const;
@@ -37,6 +37,7 @@ private:
     void refreshSummary();
 
     annotation::SourceAnnotations m_annotations;
+    bool m_hasPlaybackRange;
     QLineEdit* m_destination = nullptr;
     NotesPdfContent* m_content = nullptr;
     QCheckBox* m_openWhenDone = nullptr;

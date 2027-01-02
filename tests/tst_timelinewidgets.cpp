@@ -1,3 +1,4 @@
+#include "StillFixture.h"
 #include "timeline/TimelineModel.h"
 #include "timeline/Timecode.h"
 #include "ui/TimelineWidget.h"
@@ -315,9 +316,11 @@ void TestTimelineWidgets::rationalRatesKeepIntegerFrameDisplay()
 
 void TestTimelineWidgets::scrollBarDoubleClickFitsWithoutMovingPlayhead()
 {
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    atk::test::StillFixture clip;
+    QVERIFY(clip.prepare(100));
+    MainWindow window(clip.settings);
+    window.openMediaFile(clip.path);
+    QTRY_VERIFY(window.playbackController()->currentVideoFrame().isValid());
     auto* ruler = window.findChild<TimelineWidget*>();
     QVERIFY(ruler);
     auto* bar = ruler->findChild<QScrollBar*>();
@@ -326,7 +329,7 @@ void TestTimelineWidgets::scrollBarDoubleClickFitsWithoutMovingPlayhead()
     QVERIFY(!window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame")));
     QVERIFY(!window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame")));
     auto* model = ruler->model();
-    model->setFrameCount(100);
+    QCOMPARE(model->frameCount(), qint64(100));
     model->setCurrentFrame(88);
     model->setPlaybackRange({10, 16, true});
     model->setViewportRange(20, 40);
@@ -418,14 +421,16 @@ void TestTimelineWidgets::transientStatusMessagesKeepOneLineOfSpace()
 
 void TestTimelineWidgets::releasedScrubFollowsSubsequentAuthoritativeNavigation()
 {
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    atk::test::StillFixture clip;
+    QVERIFY(clip.prepare(264));
+    MainWindow window(clip.settings);
+    window.openMediaFile(clip.path);
+    QTRY_VERIFY(window.playbackController()->currentVideoFrame().isValid());
     auto* widget = window.findChild<TimelineWidget*>(QStringLiteral("TimelineWidget"));
     auto* status = window.findChild<QLabel*>(QStringLiteral("StatusFrameValue"));
     QVERIFY(widget && status);
     TimelineModel* model = widget->model();
-    model->setFrameCount(264);
+    QCOMPARE(model->frameCount(), qint64(264));
     model->fitViewport();
     widget->resize(1000, 130);
 
@@ -438,13 +443,13 @@ void TestTimelineWidgets::releasedScrubFollowsSubsequentAuthoritativeNavigation(
         {QStringLiteral("command"), QStringLiteral("seek_frame")},
         {QStringLiteral("params"), QJsonObject{{QStringLiteral("frame"), 50}}}});
     QVERIFY(response.ok);
-    QCOMPARE(model->currentFrame(), qint64(50));
+    QTRY_COMPARE(model->currentFrame(), qint64(50));
     QCOMPARE(widget->displayedFrame(), qint64(50));
     QCOMPARE(status->text(), QStringLiteral("51 / 264"));
     QCOMPARE(widget->positionForFrame(widget->displayedFrame()), widget->positionForFrame(50));
 
     window.playbackController()->stepForward();
-    QCOMPARE(model->currentFrame(), qint64(51));
+    QTRY_COMPARE(model->currentFrame(), qint64(51));
     QCOMPARE(widget->displayedFrame(), qint64(51));
 }
 

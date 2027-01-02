@@ -383,7 +383,11 @@ ReviewSequence::Result ReviewSequence::addRoll(const QVector<SequenceTake>& inco
         const auto& cut = cuts.at(i);
         const auto found = candidates.constFind(cut.key);
         if (found == candidates.cend()) continue;
-        if (cut.locked) { result.retained.append(i); continue; }
+        if (cut.locked) {
+            result.reasons.insert(i, tr("Locked take"));
+            result.retained.append(i);
+            continue;
+        }
         const bool vacant = cut.source.isNull();
         const auto current = revision(takes.value(cut.source).name);
         QUuid best;
@@ -402,8 +406,14 @@ ReviewSequence::Result ReviewSequence::addRoll(const QVector<SequenceTake>& inco
                 tie = false;
             } else if (next.number == top.number) tie = true;
         }
-        if (!vacant && !ambiguous && top.number < current.number) { result.retained.append(i); continue; }
+        if (!vacant && !ambiguous && top.number < current.number) {
+            result.reasons.insert(i, tr("Older take"));
+            result.retained.append(i);
+            continue;
+        }
         if (ambiguous || tie || (!vacant && top.number == current.number)) {
+            result.reasons.insert(i, ambiguous ? tr("Take numbers cannot be compared")
+                : tr("Same take number. Compare the files before adopting."));
             result.check.append(i);
             continue;
         }
@@ -414,13 +424,18 @@ ReviewSequence::Result ReviewSequence::addRoll(const QVector<SequenceTake>& inco
         if (!m.error.isEmpty() || m.choices.isEmpty() || !m.occurrence()
             || m.occurrence()->retimed || m.occurrence()->mixed
             || !assign(i, best, preserve ? cut.path : m.choices.first().path, false)) {
+            result.reasons.insert(i, !m.error.isEmpty() ? m.error
+                : m.notes.isEmpty() ? tr("Check the source range") : m.notes.join(QStringLiteral(" · ")));
             result.check.append(i);
             continue;
         }
         result.applied.append(i);
         if (vacant) ++result.added;
         else ++result.changed;
-        if (m.needsReview) result.check.append(i);
+        if (m.needsReview) {
+            result.reasons.insert(i, m.notes.join(QStringLiteral(" · ")));
+            result.check.append(i);
+        }
     }
     result.kept = int(result.retained.size());
     for (const int i : std::as_const(result.check)) cuts[i].check = true;

@@ -18,6 +18,7 @@
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QKeySequenceEdit>
+#include <QLineEdit>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPainter>
@@ -252,6 +253,12 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
 
     auto* shortcuts = new QWidget(tabs);
     auto* shortcutLayout = new QVBoxLayout(shortcuts);
+    m_shortcutSearch = new QLineEdit(shortcuts);
+    m_shortcutSearch->setObjectName(QStringLiteral("ShortcutSearch"));
+    m_shortcutSearch->setClearButtonEnabled(true);
+    m_shortcutSearch->setPlaceholderText(tr("Find a command, current shortcut or default"));
+    m_shortcutSearch->setAccessibleName(m_shortcutSearch->placeholderText());
+    shortcutLayout->addWidget(m_shortcutSearch);
     m_shortcutTable = new QTableWidget(0, 3, shortcuts);
     m_shortcutTable->setObjectName(QStringLiteral("ShortcutTable"));
     m_shortcutTable->setHorizontalHeaderLabels({tr("Command"), tr("Current Shortcut"), tr("Default")});
@@ -286,6 +293,7 @@ PreferencesDialog::PreferencesDialog(const ApplicationSettings& settings,
     root->addWidget(buttons);
 
     populateShortcutTable();
+    connect(m_shortcutSearch, &QLineEdit::textChanged, this, &PreferencesDialog::filterShortcuts);
     connect(m_shortcutTable, &QTableWidget::currentCellChanged,
             this, [this] { loadSelectedShortcut(); });
     connect(m_shortcutEdit, &QKeySequenceEdit::keySequenceChanged,
@@ -411,6 +419,26 @@ void PreferencesDialog::updateShortcutRow(const QString& commandKey)
     }
 }
 
+void PreferencesDialog::filterShortcuts()
+{
+    const QString query = m_shortcutSearch->text().trimmed().normalized(QString::NormalizationForm_KC);
+    m_shortcutTable->verticalHeader()->setVisible(query.isEmpty());
+    int first = -1;
+    const int selected = m_shortcutTable->currentRow();
+    for (int row = 0; row < m_shortcutTable->rowCount(); ++row) {
+        bool match = query.isEmpty();
+        for (int col = 0; !match && col < m_shortcutTable->columnCount(); ++col)
+            match = m_shortcutTable->item(row, col)->text().normalized(QString::NormalizationForm_KC)
+                        .contains(query, Qt::CaseInsensitive);
+        m_shortcutTable->setRowHidden(row, !match);
+        if (match && first < 0) first = row;
+    }
+    const int next = selected >= 0 && !m_shortcutTable->isRowHidden(selected) ? selected : first;
+    m_shortcutTable->setCurrentCell(next, next < 0 ? -1 : 0);
+    loadSelectedShortcut();
+    if (next >= 0) m_shortcutTable->scrollToItem(m_shortcutTable->item(next, 0));
+}
+
 void PreferencesDialog::loadSelectedShortcut()
 {
     const int row = m_shortcutTable->currentRow();
@@ -418,8 +446,12 @@ void PreferencesDialog::loadSelectedShortcut()
     m_shortcutEdit->setEnabled(enabled);
     m_clearShortcut->setEnabled(enabled);
     m_resetSelected->setEnabled(enabled);
-    if (!enabled) return;
     m_loadingShortcut = true;
+    if (!enabled) {
+        m_shortcutEdit->clear();
+        m_loadingShortcut = false;
+        return;
+    }
     const QString key = m_shortcutTable->item(row, 0)->data(Qt::UserRole).toString();
     m_shortcutEdit->setKeySequence(QKeySequence::fromString(m_shortcuts.value(key), QKeySequence::PortableText));
     m_loadingShortcut = false;
@@ -469,7 +501,7 @@ void PreferencesDialog::resetAllShortcuts()
         m_shortcuts[key] = definition.defaultShortcut ? QString::fromLatin1(definition.defaultShortcut) : QString();
         updateShortcutRow(key);
     }
-    loadSelectedShortcut();
+    filterShortcuts();
 }
 
 void PreferencesDialog::resetPreferencesDraft()

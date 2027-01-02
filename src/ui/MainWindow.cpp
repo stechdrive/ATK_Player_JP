@@ -224,7 +224,28 @@ QString droppedSingleFile(const QMimeData* mime, const QString& extension)
 struct DroppedEdit {
     QStringList edls;
     QStringList sources;
+
+    enum Target { None, Sequence, EditAudio, Markers };
+    Target target(bool inSequence, bool hasMedia) const
+    {
+        if (edls.isEmpty()) return None;
+        if (inSequence || (sources.isEmpty() && !hasMedia)) return Sequence;
+        return sources.isEmpty() ? Markers : EditAudio;
+    }
 };
+
+QLabel* dropLabel(QWidget* host, const QString& name, const QString& text)
+{
+    // Keep painted overlays with their original window, including full screen.
+    auto* label = host->findChild<QLabel*>(name, Qt::FindDirectChildrenOnly);
+    if (!label) label = new QLabel(host);
+    label->setObjectName(name);
+    label->setText(text);
+    label->setAttribute(Qt::WA_TransparentForMouseEvents);
+    label->setAlignment(Qt::AlignCenter);
+    label->setWordWrap(true);
+    return label;
+}
 
 DroppedEdit droppedEdit(const QMimeData* mime)
 {
@@ -339,6 +360,7 @@ MainWindow::MainWindow(const QString& settingsIniPath, QWidget* parent)
     buildAudioControls();
     m_updates = std::make_unique<UpdateNotifier>(*m_settings, *menuBar());
     connectSignals();
+    updateTransportEnabled();
 
     if (m_settings->apiEnabled()) m_apiServer->start(static_cast<quint16>(m_settings->apiPort()));
 
@@ -895,7 +917,7 @@ void MainWindow::connectSignals()
     connect(m_playback.get(), &playback::PlaybackController::playbackSpeedChanged, this, [this](double speed) {
         refreshPlaybackSpeed();
         statusBar()->showMessage(speed == 1.0 ? tr("Normal speed")
-                                              : tr("Playing at %1 (%2x), without sound")
+                                              : tr("Playback speed %2x (%1), without sound")
                                                     .arg(TransportControls::speedLabel(speed, m_timeline->frameRate()),
                                                          QLocale::c().toString(speed, 'g', 3)),
                                  2500);
@@ -1169,7 +1191,7 @@ void MainWindow::connectSignals()
             });
     // Appending clips, probe results and relinks need not change playback
     // state. Keep the menu in sync even before comparison has been entered.
-    connect(m_project.get(), &project::Project::entriesChanged, this, &MainWindow::updateComparisonToggle);
+    connect(m_project.get(), &project::Project::entriesChanged, this, &MainWindow::updateTransportEnabled);
     connect(m_project.get(), &project::Project::activeIndexChanged, this, &MainWindow::updateComparisonToggle);
     connect(m_project.get(), &project::Project::entriesChanged, this, [this] {
         m_comparisonChoices.removeIf([this](auto it) {
@@ -2250,25 +2272,55 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
     }
 }
 
+bool MainWindow::transportReady() const
+{
+    using playback::PlayerState;
+    const auto state = m_playback->state();
+    return m_playback->hasMedia() && state != PlayerState::Loading && state != PlayerState::Error
+        && state != PlayerState::Empty && m_timeline->frameCount() > 0;
+}
+
+void MainWindow::updateExternalAudioActions()
+{
+    const bool loaded = isComparisonActive() && !m_compare->externalAudioPath().isEmpty();
+    for (auto id : {CommandId::ExternalAudioOffsetBackOneFrame, CommandId::ExternalAudioOffsetForwardOneFrame,
+                    CommandId::ResetExternalAudioOffset, CommandId::ClearExternalAudio})
+        m_commands->action(id)->setEnabled(loaded);
+}
+
 void MainWindow::updateTransportEnabled()
 {
-    // Transport is meaningful whenever there is an extent to move along --
-    // real media, or the labelled placeholder before anything is opened.
-    const bool hasExtent = m_timeline->frameCount() > 0;
-    const bool notErrored = m_playback->state() != playback::PlayerState::Error;
-    const bool enabled = hasExtent && notErrored;
+    // A placeholder has a frame count but cannot be played, marked or exported.
+    // Keep the live media inspector and persistent mute/volume settings available between clips.
+    const bool enabled = transportReady();
     const bool source = !m_project->playingSequence();
-    m_frameNumberInput->setMediaAvailable(m_playback->hasMedia() && notErrored);
+    const bool hasClips = !m_project->entries().isEmpty();
+    m_commands->action(CommandId::CloseSource)->setEnabled(!source || m_project->activeIndex() >= 0
+        || m_playback->hasMedia() || m_playback->state() == playback::PlayerState::Loading);
+    for (auto id : {CommandId::RenameFromRoster, CommandId::RemovePlaylistItem, CommandId::RelinkMedia})
+        m_commands->action(id)->setEnabled(hasClips);
+    for (auto id : {CommandId::MovePlaylistItemUp, CommandId::MovePlaylistItemDown})
+        m_commands->action(id)->setEnabled(m_project->entries().size() > 1);
+    // In a sequence the drawing command explains how to review the adopted take.
+    m_commands->action(CommandId::ToggleAnnotateMode)->setEnabled(enabled);
+    for (auto id : {CommandId::ClearFrameAnnotations, CommandId::CopyAnnotations, CommandId::CutAnnotations,
+                    CommandId::PreviousAnnotatedFrame, CommandId::NextAnnotatedFrame})
+        m_commands->action(id)->setEnabled(enabled && source);
+    m_frameNumberInput->setMediaAvailable(enabled);
+    m_timelineWidget->setEnabled(enabled);
+    m_bookmarks->setEnabled(enabled);
+    m_transport->setPlaybackAvailable(enabled);
+    syncInOutButtons();
     for (auto id : {CommandId::ToggleReviewCurve, CommandId::ResetReviewCurve})
-        m_commands->action(id)->setEnabled(m_displayColor && m_playback->hasMedia() && notErrored);
-    m_commands->action(CommandId::ImportEdl)->setEnabled(source && enabled && m_playback->hasMedia()
+        m_commands->action(id)->setEnabled(m_displayColor && enabled);
+    m_commands->action(CommandId::ImportEdl)->setEnabled(source && enabled
         && m_playback->metadata().hasVideo && !m_playback->metadata().isStillImage);
     for (auto id : {CommandId::ConfigureEditReview, CommandId::ToggleEditReview})
         m_commands->action(id)->setEnabled(source);
     for (auto id : {CommandId::PreviousEditChoice, CommandId::NextEditChoice})
         m_commands->action(id)->setEnabled(m_editReview->canCycle());
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset})
-        m_commands->action(id)->setEnabled(source && m_playback->hasMedia() && notErrored);
+        m_commands->action(id)->setEnabled(source && enabled);
     updateBoundaryActions();
 
     m_commands->action(CommandId::ExportReview)->setText(isComparisonActive()
@@ -2277,54 +2329,38 @@ void MainWindow::updateTransportEnabled()
         ? tr("Export Source A with Notes (MP4)…") : commands::find(CommandId::ExportNotesVideo)->title());
     m_notesPanel->setComparison(isComparisonActive());
     if (QAction* action = m_commands->action(CommandId::ExportReview))
-        action->setEnabled(source && m_playback->hasMedia() && !exportInProgress());
+        action->setEnabled(source && enabled && !exportInProgress());
     for (CommandId id : {CommandId::ExportCurrentFrame, CommandId::ExportImageSequence, CommandId::ExportNotesVideo})
         if (QAction* action = m_commands->action(id))
-            action->setEnabled(source && m_playback->hasMedia() && !exportInProgress());
+            action->setEnabled(source && enabled && !exportInProgress());
     if (QAction* action = m_commands->action(CommandId::ExportReviewNotes))
-        action->setEnabled(source && m_playback->hasMedia() && !notesPdfInProgress());
+        action->setEnabled(source && enabled && !notesPdfInProgress());
     if (QAction* action = m_commands->action(CommandId::ExportReviewNotesBatch))
         action->setEnabled(!m_project->entries().isEmpty() && !notesPdfInProgress());
 
     if (QAction* action = m_commands->action(CommandId::ToggleVideoFullScreen)) {
-        action->setEnabled(m_playback->hasMedia());
+        action->setEnabled(enabled);
     }
     updateComparisonToggle();
     m_commands->action(CommandId::CompareSideBySide)->setEnabled(isComparisonActive());
     m_commands->action(CommandId::CompareStacked)->setEnabled(isComparisonActive());
     for (CommandId id : {CommandId::CompareWipe, CommandId::CompareBlend,
                          CommandId::CompareDifference, CommandId::CompareBOffsetBackOneFrame,
-                         CommandId::CompareBOffsetForwardOneFrame, CommandId::ResetCompareBOffset,
-                         CommandId::ExternalAudioOffsetBackOneFrame,
-                         CommandId::ExternalAudioOffsetForwardOneFrame,
-                         CommandId::ResetExternalAudioOffset})
+                         CommandId::CompareBOffsetForwardOneFrame, CommandId::ResetCompareBOffset})
         m_commands->action(id)->setEnabled(isComparisonActive());
     m_commands->action(CommandId::LoadExternalAudio)->setEnabled(isComparisonActive());
-    m_commands->action(CommandId::ClearExternalAudio)->setEnabled(
-        isComparisonActive() && !m_compare->externalAudioPath().isEmpty());
+    updateExternalAudioActions();
 
-    for (const commands::CommandId id : { commands::CommandId::PlayPause,
-                                          commands::CommandId::Stop,
-                                          commands::CommandId::PreviousFrame,
-                                          commands::CommandId::NextFrame,
-                                          commands::CommandId::StepBackFiveFrames,
-                                          commands::CommandId::StepForwardFiveFrames,
-                                          commands::CommandId::FirstFrame,
-                                          commands::CommandId::LastFrame,
-                                          commands::CommandId::ToggleLoop }) {
-        if (QAction* action = m_commands->action(id)) {
-            action->setEnabled(enabled);
-        }
-    }
-
-    const bool audio = m_playback->hasAudioOutput();
-    for (const commands::CommandId id : { commands::CommandId::ToggleMute,
-                                          commands::CommandId::VolumeUp,
-                                          commands::CommandId::VolumeDown }) {
-        if (QAction* action = m_commands->action(id)) {
-            action->setEnabled(audio);
-        }
-    }
+    for (auto id : {CommandId::PlayPause, CommandId::Stop, CommandId::PreviousFrame, CommandId::NextFrame,
+                    CommandId::StepBackFiveFrames, CommandId::StepForwardFiveFrames, CommandId::FirstFrame,
+                    CommandId::LastFrame, CommandId::SkipBack10Seconds,
+                    CommandId::SkipForward10Seconds, CommandId::DecreasePlaybackSpeed,
+                    CommandId::IncreasePlaybackSpeed, CommandId::ResetPlaybackSpeed,
+                    CommandId::SetRangeIn, CommandId::SetRangeOut, CommandId::AddBookmark,
+                    CommandId::AddRangeBookmark, CommandId::PreviousBookmark, CommandId::NextBookmark,
+                    CommandId::DeleteBookmark, CommandId::TimelineZoomIn, CommandId::TimelineZoomOut,
+                    CommandId::TimelineZoomFit})
+        m_commands->action(id)->setEnabled(enabled);
 }
 
 void MainWindow::installPlaceholderTimeline()
@@ -2442,8 +2478,8 @@ void MainWindow::beginProjectChange()
 void MainWindow::openMediaFile(const QString& filePath)
 {
     if (!cancelExportForProjectChange()) return;
-    exitComparison();
     if (!confirmDiscardChanges()) return;
+    exitComparison();
     beginProjectChange();
     m_restoringSourceState = true;
     m_project->clear();
@@ -2799,6 +2835,8 @@ void MainWindow::startProbe(const QUuid& id, const QString& path)
 void MainWindow::refreshReviewHeader()
 {
     if (!m_reviewHeader) return;
+    const bool sequence = m_project->playingSequence();
+    m_notesPanel->setSequenceHint(sequence ? m_sequenceBar->reviewHint() : QString());
     QString projectName = m_project->name().trimmed();
     if (projectName == QLatin1StringView("Untitled")) projectName.clear();
     if (projectName.isEmpty() && !m_project->filePath().isEmpty())
@@ -2806,7 +2844,10 @@ void MainWindow::refreshReviewHeader()
     if (projectName.isEmpty()) projectName = tr("Untitled project");
     const int index = m_project->activeIndex();
     if (index < 0 || index >= m_project->entries().size() || !m_project->entries().at(index).source) {
-        m_reviewHeader->setLocation(projectName, QString(), false);
+        auto title = sequence ? tr("Sequence review") : QString();
+        if (sequence && !m_sequenceBar->picture().isEmpty())
+            title += QStringLiteral(" · ") + m_sequenceBar->picture();
+        m_reviewHeader->setLocation(projectName, title, false);
         m_reviewHeader->setStatus(project::ClipStatus::NotReviewed);
         return;
     }
@@ -2854,6 +2895,10 @@ void MainWindow::showReviewLibrary()
     if (!m_libraryPage) {
         m_libraryPage = new ReviewLibraryPage(m_reviewLibrary.get(), m_pages);
         m_pages->addWidget(m_libraryPage);
+        connect(m_libraryPage, &ReviewLibraryPage::returnToPlayerRequested, this, [this] {
+            showPlayer();
+            m_viewer->setFocus();
+        });
         connect(m_libraryPage, &ReviewLibraryPage::newReviewRequested, this, &MainWindow::newReviewDialog);
         connect(m_libraryPage, &ReviewLibraryPage::openReviewRequested, this, [this](const QUuid& id) { openReview(id); });
         connect(m_libraryPage, &ReviewLibraryPage::openProjectRequested, this, &MainWindow::openProjectDialog);
@@ -2891,6 +2936,7 @@ void MainWindow::showReviewLibrary()
     m_libraryPage->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     m_pages->setCurrentWidget(m_libraryPage);
     m_commands->setLibraryActive(true);
+    updateWindowTitle();
     for (auto* menu : std::as_const(m_playerViewMenus)) menu->setEnabled(false);
     m_libraryPage->refresh();
 }
@@ -3150,8 +3196,8 @@ bool MainWindow::createReview(const QString& name, const QString& folder, bool i
 {
     if (clips.isEmpty() || projectPath.isEmpty()) return false;
     if (!cancelExportForProjectChange()) return false;
-    exitComparison();
     if (interactive && !confirmDiscardChanges()) return false;
+    exitComparison();
     beginProjectChange();
     m_playback->closeMedia();
     m_project->replace(name, QString(), {}, QUuid{});
@@ -3295,16 +3341,17 @@ void MainWindow::syncInOutButtons()
         button->style()->unpolish(button);
         button->style()->polish(button);
     }
-    if (QAction* clear = m_commands->action(CommandId::ClearRange)) clear->setEnabled(marked || kept);
+    const bool canToggle = transportReady() && (marked || kept);
+    if (QAction* clear = m_commands->action(CommandId::ClearRange)) clear->setEnabled(canToggle);
 
     m_inOutToggle->setChecked(marked);
-    m_inOutToggle->setText(marked ? tr("Range") : tr("Full"));
+    m_inOutToggle->setText(marked ? tr("Range") : kept ? tr("Full (marks kept)") : tr("Full"));
     if (QAction* toggle = m_commands->action(CommandId::ToggleInOut)) {
         const QSignalBlocker blocker(toggle);
         toggle->setChecked(marked);
-        toggle->setEnabled(marked || kept);
+        toggle->setEnabled(canToggle);
     }
-    m_inOutToggle->setEnabled(marked || kept);
+    m_inOutToggle->setEnabled(canToggle);
     updateInOutToolTips();
 }
 
@@ -3580,16 +3627,15 @@ bool MainWindow::confirmDiscardChanges()
         changedDrafts ? tr("Save changes to the project and keep unposted drafts on this device?")
                       : tr("Save changes to the current project?"),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
-    if (choice == QMessageBox::Cancel) return false;
     if (choice == QMessageBox::Save) return saveProject();
-    return true;
+    return choice == QMessageBox::Discard;
 }
 
 void MainWindow::newProject()
 {
     if (!cancelExportForProjectChange()) return;
-    exitComparison();
     if (!confirmDiscardChanges()) return;
+    exitComparison();
     beginProjectChange();
     m_playback->closeMedia();
     m_project->replace(QStringLiteral("Untitled"), QString(), {}, QUuid{});
@@ -3951,7 +3997,17 @@ void MainWindow::exportReview(bool withNotes)
         spec.outputPath = QDir(out.absolutePath()).filePath(out.completeBaseName().replace(
             QStringLiteral("_review"), QStringLiteral("_notes")) + QStringLiteral(".mp4"));
     }
-    ExportDialog dialog(spec, this, onlyA);
+    QStringList notice;
+    const auto& path = m_playback->editPath();
+    if (m_playback->editOnly() && (path.spans.size() != 1 || path.spans.first().source != spec.exportStartFrame()
+                                   || path.length() != spec.frameCount()))
+        notice << tr("The source range above is exported without the edit trims.");
+    const bool editMix = isComparisonActive() ? m_compare->audioMode() == playback::CompareAudioMode::EditMix
+        : m_playback->hasEditReview() && !m_playback->editAudio().request.path.isEmpty();
+    if (editMix) notice << tr("Edit audio is excluded. Export audio: %1.").arg(spec.audioSummary());
+    else if (!isComparisonActive() && m_playback->hasEditReview() && spec.sourceA.metadata.hasAudio)
+        notice << tr("This silent review will be exported with the clip's own audio.");
+    ExportDialog dialog(spec, this, onlyA, notice.join(QLatin1Char(' ')));
     dialog.setVisibleReviewers(visibleReviewers());
     dialog.setOpenWhenDone(m_settings->openExportsWhenDone());
     dialog.setProjectFolder(m_project->exportFolder(), !m_project->filePath().isEmpty());
@@ -4167,7 +4223,7 @@ void MainWindow::exportReviewNotes()
     spec.sourceA.rangeEndFrame = std::max<qint64>(0, spec.sourceA.metadata.effectiveFrameCount() - 1);
     const QString suggested = QDir(QFileInfo(spec.outputPath).absolutePath())
         .filePath(exportBaseName(spec.sourceA) + QStringLiteral("_review_notes.pdf"));
-    ReviewNotesDialog dialog(spec.annotations, suggested, m_tracingPaper, this);
+    ReviewNotesDialog dialog(spec.annotations, suggested, m_tracingPaper, this, m_timeline->hasPlaybackMarks());
     dialog.setVisibleReviewers(visibleReviewers());
     dialog.setOpenWhenDone(m_settings->openExportsWhenDone());
     dialog.setDefaults(*m_settings);
@@ -4629,19 +4685,8 @@ void MainWindow::showMediaTargets(QWidget* host, const QPoint& point)
     // Children are transparent to the drag. The same hit test drives the
     // highlight and the drop even with the playlist dock closed.
     if (!m_dropClips || m_dropClips->isHidden()) {
-        const auto create = [host](QPointer<QLabel>& label, const QString& name, const QString& text) {
-            // Each top-level window owns its overlay. Moving a painted widget
-            // between windows can leave its backing store tied to the old one.
-            label = host->findChild<QLabel*>(name, Qt::FindDirectChildrenOnly);
-            if (!label) label = new QLabel(host);
-            label->setObjectName(name);
-            label->setText(text);
-            label->setAttribute(Qt::WA_TransparentForMouseEvents);
-            label->setAlignment(Qt::AlignCenter);
-            label->setWordWrap(true);
-        };
-        create(m_dropClips, QStringLiteral("DropAddClips"), tr("Add to playlist"));
-        create(m_dropRoll, QStringLiteral("DropUpdateTakes"), tr("Update sequence takes"));
+        m_dropClips = dropLabel(host, QStringLiteral("DropAddClips"), tr("Add to playlist"));
+        m_dropRoll = dropLabel(host, QStringLiteral("DropUpdateTakes"), tr("Update sequence takes"));
         QWidget* surface = host == this ? m_playerPage : host;
         const int width = std::min(244, std::max(1, (surface->width() - 24) / 2));
         const int height = std::max(54, 2 * m_dropClips->fontMetrics().height() + 12);
@@ -4668,6 +4713,7 @@ void MainWindow::showMediaTargets(QWidget* host, const QPoint& point)
 
 void MainWindow::clearMediaTargets()
 {
+    if (m_dropEdit) m_dropEdit->hide();
     if (m_dropClips) m_dropClips->hide();
     if (m_dropRoll) m_dropRoll->hide();
     m_sources->showDropTarget(SourcesPanel::DropTarget::None);
@@ -4685,7 +4731,26 @@ void MainWindow::handleFileDrag(QWidget* host, QDragEnterEvent* event)
     const auto* mime = event->mimeData();
     if (!droppedSingleFile(mime, project::ProjectSerializer::fileExtension()).isEmpty()) {
         if (m_openingProject || m_viewer->isDrawing()) { event->ignore(); return; }
-    } else if (droppedSingleFile(mime, QStringLiteral("atkmix")).isEmpty() && droppedEdit(mime).edls.isEmpty()) {
+    } else if (const auto target = droppedEdit(mime).target(m_project->playingSequence(), m_playback->hasMedia());
+               target != DroppedEdit::None) {
+        if (target == DroppedEdit::Markers && !m_commands->action(CommandId::ImportEdl)->isEnabled()) {
+            event->ignore();
+            return;
+        }
+        const auto text = target == DroppedEdit::Sequence ? tr("Drop to set up sequence review")
+            : target == DroppedEdit::EditAudio ? tr("Drop to set up edit audio for individual shots")
+            : tr("Drop to create footage markers from the EDL");
+        m_dropEdit = dropLabel(host, QStringLiteral("DropEditTarget"), text);
+        m_dropEdit->setStyleSheet(QStringLiteral("background:%1; color:%2; border:2px solid %3; border-radius:6px;")
+            .arg(theme::accentMuted().name(), theme::textPrimary().name(), theme::accent().name()));
+        auto* surface = host == this && !isShowingReviewLibrary() ? m_playerPage : host;
+        const int width = std::clamp(m_dropEdit->fontMetrics().horizontalAdvance(text) + 36, 1,
+                                     std::max(1, surface->width() - 24));
+        m_dropEdit->resize(width, std::max(48, m_dropEdit->heightForWidth(width) + 16));
+        m_dropEdit->move(surface->mapTo(host, QPoint((surface->width() - width) / 2, 12)));
+        m_dropEdit->show();
+        m_dropEdit->raise();
+    } else if (droppedSingleFile(mime, QStringLiteral("atkmix")).isEmpty()) {
         bool hasFolder = false;
         const auto paths = droppedMediaPaths(mime, &hasFolder);
         if (paths.isEmpty()) { event->ignore(); return; }
@@ -4754,8 +4819,8 @@ void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
         return;
     }
     const auto edit = droppedEdit(event->mimeData());
-    if (!edit.edls.isEmpty()
-        && (m_project->playingSequence() || (edit.sources.isEmpty() && !m_playback->hasMedia()))) {
+    const auto target = edit.target(m_project->playingSequence(), m_playback->hasMedia());
+    if (target == DroppedEdit::Sequence) {
         event->accept();
         auto profile = m_editReview->profile();
         if (profile.edls != edit.edls) profile.otherAudio.clear();
@@ -4766,12 +4831,13 @@ void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
         configureSequence(profile, edit.sources);
         return;
     }
-    if (!edit.sources.isEmpty()) {
+    if (target == DroppedEdit::EditAudio) {
         event->accept();
         m_editReview->selectEdit(edit.edls, edit.sources);
         return;
     }
-    if (!edit.edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
+    if (target == DroppedEdit::Markers) {
+        if (!m_commands->action(CommandId::ImportEdl)->isEnabled()) { event->ignore(); return; }
         event->accept();
         importEdl(edit.edls);
         return;
@@ -5277,8 +5343,7 @@ void MainWindow::refreshComparisonUi()
         framesForOffsetUs(m_compare->externalAudioOffsetUs()),
         m_compare->wipePosition(), m_compare->blendAmount(),
         !m_compare->externalAudioPath().isEmpty());
-    if (QAction* clear = m_commands->action(CommandId::ClearExternalAudio))
-        clear->setEnabled(!m_compare->externalAudioPath().isEmpty());
+    updateExternalAudioActions();
 }
 
 qint64 MainWindow::offsetUsForFrames(int frames) const
@@ -5308,7 +5373,7 @@ void MainWindow::setSourceBOffsetFrames(int frames)
 
 void MainWindow::setExternalAudioOffsetFrames(int frames)
 {
-    if (!isComparisonActive()) return;
+    if (!isComparisonActive() || m_compare->externalAudioPath().isEmpty()) return;
     m_compare->setExternalAudioOffsetUs(offsetUsForFrames(frames));
     reanchorComparisonFollowers(true);
     refreshComparisonUi();
@@ -5899,6 +5964,23 @@ void MainWindow::updateWindowTitle()
              projectName, QString::fromLatin1(version::kDisplayName));
 
     setWindowTitle(title);
+    if (m_libraryPage && isShowingReviewLibrary()) {
+        QString current;
+        const int index = m_project->activeIndex();
+        if (m_project->playingSequence()) current = tr("Sequence review");
+        else if (index >= 0 && index < m_project->entries().size()) {
+            const auto& entry = m_project->entries().at(index);
+            current = entry.displayName.isEmpty() && entry.source ? entry.source->displayName() : entry.displayName;
+        }
+        else if (!m_project->entries().isEmpty() || !m_project->filePath().isEmpty() || m_project->sequence())
+            current = projectName;
+        if (!current.isEmpty()) {
+            if (m_playback->hasMedia())
+                current = tr("%1 · frame %2").arg(current).arg(m_playback->currentFrame() + 1);
+            if (m_project->isModified() || m_savedDrafts != m_notesPanel->drafts()) current.prepend(QLatin1Char('*'));
+        }
+        m_libraryPage->setPlaybackContext(current);
+    }
 }
 
 // --- Drawing on frames -------------------------------------------------------
@@ -5913,7 +5995,8 @@ void MainWindow::setAnnotateMode(bool enabled)
     }
     if (enabled && m_project->activeIndex() < 0) {
         if (toggle) { QSignalBlocker blocker(toggle); toggle->setChecked(false); }
-        statusBar()->showMessage(tr("Open a clip to draw on its frames."), 4000);
+        const auto hint = m_project->playingSequence() ? m_sequenceBar->reviewHint() : QString();
+        statusBar()->showMessage(hint.isEmpty() ? tr("Open a clip to draw on its frames.") : hint, 5000);
         return;
     }
     if (toggle && toggle->isChecked() != enabled) {
@@ -5927,6 +6010,7 @@ void MainWindow::setAnnotateMode(bool enabled)
         if (m_playback->isPlaying()) m_playback->pause();
     }
     m_viewer->setAnnotateMode(enabled);
+    refreshDrawingTarget();
     ++m_imagePasteContext;
     refreshImageClipboard();
     m_commands->setDrawing(enabled);
@@ -5986,9 +6070,19 @@ void MainWindow::refreshViewerAnnotations()
         ? m_annotationView.at(m_displayedFrameIndex, m_holdMode != annotation::HoldMode::Off)
         : annotation::DisplayAnnotations{};
     m_viewer->setAnnotationFrame(m_shown.frame);
+    refreshDrawingTarget();
     m_viewer->setGhostFrames(m_displayedFrameIndex,
                              annotation::ghostFramesFor(m_annotationView.visible(), m_displayedFrameIndex,
                                                         m_ghostSettings));
+}
+
+void MainWindow::refreshDrawingTarget()
+{
+    if (isComparisonActive()) return; // A/B labels use the same corner.
+    const auto target = newDrawingFrame(m_displayedFrameIndex);
+    const bool held = m_viewer->annotateMode() && target >= 0 && target != m_displayedFrameIndex
+        && m_layers.editable(m_notesPanel->reviewerName());
+    m_viewer->setCornerLabel(held ? tr("Adding to drawing on frame %1").arg(target + 1) : QString());
 }
 
 qint64 MainWindow::newDrawingFrame(qint64 frameIndex) const

@@ -137,6 +137,7 @@ private slots:
     void groupedRollsAndReturn();
     void playlistUsesSequenceMix();
     void audioNamesStayDistinct();
+    void editDropPreview();
     void cutNavigation();
     void playerRoundTrip_data();
     void playerRoundTrip();
@@ -162,6 +163,7 @@ void TestReviewSequence::rollPolicy()
     result = s.addRoll({higher, lower});
     QCOMPARE(result.changed, 1);
     QCOMPARE(result.kept, 1);
+    QCOMPARE(result.reasons.value(2), u"Locked take"_s);
     QCOMPARE(s.cuts[0].previous, a.id);
     QCOMPARE(s.cuts[0].source, higher.id);
     QCOMPARE(s.cuts[2].source, a.id);
@@ -172,8 +174,9 @@ void TestReviewSequence::rollPolicy()
     QCOMPARE(s.addRoll({take(u"AB-02_007_T9.mov"_s)}).changed, 0);
     QCOMPARE(s.addRoll({take(u"AB-02_007_T11_F012.mov"_s, 12)}).check, QVector<int>{0});
     QCOMPARE(s.addRoll({take(u"AB-02_007_S12_F048.mov"_s)}).check, QVector<int>{0});
-    QCOMPARE(s.addRoll({take(u"AB-02_007_T12_F048.mov"_s), take(u"AB-02_007_T12_F048.mp4"_s)}).check,
-             QVector<int>{0});
+    result = s.addRoll({take(u"AB-02_007_T12_F048.mov"_s), take(u"AB-02_007_T12_F048.mp4"_s)});
+    QCOMPARE(result.check, QVector<int>{0});
+    QVERIFY(result.reasons.value(0).contains(u"Same take number"_s));
     QCOMPARE(s.cuts[0].source, higher.id);
     QVERIFY(s.cuts[0].check);
     QVERIFY(!s.assign(0, b.id, s.cuts[0].path, false));
@@ -1224,6 +1227,55 @@ void TestReviewSequence::playlistDestinations()
     QCOMPARE(p->sequence()->batch, 2);
 }
 
+void TestReviewSequence::editDropPreview()
+{
+    QTemporaryDir dir;
+    auto s = sequence(dir);
+    s.reference = movie;
+    s.referenceStart = s.first;
+    project::Project initial;
+    initial.setSequence(s);
+    const auto projectPath = dir.filePath(u"sequence.atkproj"_s);
+    QVERIFY(project::ProjectSerializer::save(initial, projectPath).ok);
+    ui::MainWindow window(dir.filePath(u"settings.ini"_s));
+    window.show();
+    auto* pc = window.playbackController();
+    const auto preview = [&](const QStringList& files, const QString& expected) {
+        QMimeData mime;
+        QList<QUrl> urls;
+        for (const auto& file : files) urls.append(QUrl::fromLocalFile(file));
+        mime.setUrls(urls);
+        const DragPoint pos = window.rect().center();
+        QDragEnterEvent enter(pos, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&window, &enter);
+        QVERIFY(enter.isAccepted());
+        auto* label = window.findChild<QLabel*>(u"DropEditTarget"_s);
+        QVERIFY(label && label->isVisible());
+        QVERIFY2(label->text().contains(expected), qPrintable(label->text()));
+        QDragLeaveEvent leave;
+        QApplication::sendEvent(&window, &leave);
+        QVERIFY(!label->isVisible());
+    };
+    window.showReviewLibrary();
+    preview(s.edls, u"sequence review"_s);
+    preview({s.edls.first(), guide}, u"edit audio"_s);
+    QVERIFY(!pc->hasMedia());
+    window.openMediaFile(movie);
+    QTRY_VERIFY(pc->currentVideoFrame().isValid());
+    preview(s.edls, u"footage markers"_s);
+    preview({s.edls.first(), guide}, u"edit audio"_s);
+    QVERIFY(!pc->hasEditReview());
+    QVERIFY(window.openProjectFile(projectPath));
+    QTRY_COMPARE(pc->currentVideoFrame().sequenceDisplay, media::SequenceDisplay::Reference);
+    auto* header = window.findChild<QLabel*>(u"ReviewHeaderClip"_s);
+    QVERIFY(header && header->text().contains(u"Reference"_s));
+    auto* hint = window.findChild<QLabel*>(u"NotesEmptyHint"_s);
+    QVERIFY(hint && hint->text().contains(u"roll folder"_s));
+    preview(s.edls, u"sequence review"_s);
+    preview({s.edls.first(), guide}, u"sequence review"_s);
+    QVERIFY(window.project()->playingSequence());
+}
+
 void TestReviewSequence::cutNavigation()
 {
     QTemporaryDir dir;
@@ -1264,6 +1316,17 @@ void TestReviewSequence::cutNavigation()
     auto* model = ruler->model();
     QVERIFY(model->footageMarkers().isEmpty());
     QVERIFY(up->isEnabled() && down->isEnabled());
+    auto* playlistUp = w.findChild<QAction*>(u"playlist.previous"_s);
+    auto* playlistDown = w.findChild<QAction*>(u"playlist.next"_s);
+    auto* header = w.findChild<QLabel*>(u"ReviewHeaderClip"_s);
+    auto* hint = w.findChild<QLabel*>(u"NotesEmptyHint"_s);
+    auto* info = w.findChild<QLabel*>(u"SequenceInfo"_s);
+    QVERIFY(header && hint && info && playlistUp && playlistDown);
+    QVERIFY(header->text().contains(u"通しチェック"_s) && header->text().contains(u"C007"_s));
+    QVERIFY(header->text().contains(u"採用テイク T1"_s));
+    QVERIFY(hint->text().contains(u"バラチェック"_s));
+    QCOMPARE(playlistUp->text(), up->text());
+    QCOMPARE(playlistDown->toolTip(), down->text());
     QCOMPARE(up->text(), u"前のカットへ"_s);
     QCOMPARE(down->text(), u"次のカットへ"_s);
     QCOMPARE(previous->accessibleName(), up->text());
@@ -1285,12 +1348,21 @@ void TestReviewSequence::cutNavigation()
     key(Qt::Key_Up);
     QTRY_COMPARE(pc->currentFrame(), 16);
     QCOMPARE(pc->currentVideoFrame().sequenceDisplay, media::SequenceDisplay::Offline);
+    QVERIFY(header->text().contains(u"C008"_s) && header->text().contains(u"未採用"_s));
+    QVERIFY(hint->text().contains(u"採用設定"_s));
     key(Qt::Key_Up);
     QTRY_COMPARE(pc->currentFrame(), 0);
     QVERIFY(!pc->isPlaying());
 
     QVERIFY(latest->isEnabled());
     latest->click();
+    QVERIFY(info->toolTip().contains(u"今回変更"_s));
+    pc->seekFrame(17);
+    QTRY_COMPARE(pc->currentFrame(), 17);
+    QVERIFY(info->toolTip().contains(u"変更なし"_s));
+    QVERIFY(header->text().contains(u"C008"_s));
+    pc->seekFrame(0);
+    QTRY_COMPARE(pc->currentFrame(), 0);
     key(Qt::Key_Down);
     QTRY_COMPARE(pc->currentFrame(), 32);
     previous->click();
@@ -1306,6 +1378,9 @@ void TestReviewSequence::cutNavigation()
     // source commands and its own markers, then come back to the saved head.
     shot->click();
     QTRY_VERIFY(!w.project()->playingSequence() && pc->hasEditReview() && pc->currentFrame() == 8);
+    QCOMPARE(playlistUp->text(), u"前のクリップへ"_s);
+    QCOMPARE(playlistDown->toolTip(), u"次のクリップへ"_s);
+    QVERIFY(!header->text().contains(u"通しチェック"_s));
     QCOMPARE(up->text(), u"前の尺マーカーへ"_s);
     QCOMPARE(down->text(), u"次の尺マーカーへ"_s);
     QCOMPARE(model->footageMarkers(), markers);

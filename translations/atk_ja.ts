@@ -403,10 +403,6 @@
             <translation>ブックマークを追加</translation>
         </message>
         <message>
-            <source>Add Range Bookmark</source>
-            <translation>範囲ブックマークを追加</translation>
-        </message>
-        <message>
             <source>Next Bookmark</source>
             <translation>次のブックマークへ</translation>
         </message>
@@ -661,6 +657,10 @@
         <message>
             <source>Set Up Sequence Review...</source>
             <translation>通しチェックの設定…</translation>
+        </message>
+        <message>
+            <source>Create Range Bookmark...</source>
+            <translation>範囲ブックマークを作成…</translation>
         </message>
     </context>
     <context>
@@ -1412,12 +1412,6 @@ Extract the entire folder to a writable location and start the player again.</so
             <translation>%1 について</translation>
         </message>
         <message>
-            <source>Unofficial Japanese edition by stechdrive, based on ATK Player by David Shepstone.
-Uses Qt %1 (LGPL v3) and FFmpeg %2 (LGPL v2.1 or later).</source>
-            <translation>David Shepstone の ATK Player を stechdrive が改修した非公式の日本語版です。
-Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。</translation>
-        </message>
-        <message>
             <source>Licenses</source>
             <translation>ライセンス</translation>
         </message>
@@ -1432,6 +1426,20 @@ Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。
         <message>
             <source>Could not load the license text.</source>
             <translation>ライセンス本文を読み込めませんでした。</translation>
+        </message>
+        <message>
+            <source>A video player for reviewing animation in production.
+
+Developed and distributed by stechdrive
+Based on ATK Player by David Shepstone.
+
+Uses Qt %1 (LGPL v3) and FFmpeg %2 (LGPL v2.1 or later).</source>
+            <translation>アニメーション制作のための映像チェックプレイヤーです。
+
+開発・配布　stechdrive
+David Shepstone 氏の ATK Player をもとに開発しています。
+
+Qt %1（LGPL v3）と FFmpeg %2（LGPL v2.1 以降）を使用しています。</translation>
         </message>
     </context>
     <context>
@@ -2267,10 +2275,6 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
             <translation>現在の再生範囲を使う</translation>
         </message>
         <message>
-            <source>Add Range Bookmark</source>
-            <translation>範囲ブックマークを追加</translation>
-        </message>
-        <message>
             <source>Selected Bookmark</source>
             <translation>選択中のブックマーク</translation>
         </message>
@@ -2341,6 +2345,10 @@ Bキーで現在のコマを登録するか、下で範囲を指定してくだ�
         <message>
             <source>Start must be before End (at least two frames).</source>
             <translation>終了コマは開始コマより後にしてください（2コマ以上）。</translation>
+        </message>
+        <message>
+            <source>Add</source>
+            <translation>追加</translation>
         </message>
     </context>
     <context>
@@ -3301,10 +3309,6 @@ Kept once the project is saved.</source>
         <message>
             <source>Normal speed</source>
             <translation>等速再生</translation>
-        </message>
-        <message>
-            <source>Playing at %1 (%2x), without sound</source>
-            <translation>%1（%2倍速）で再生中・音声なし</translation>
         </message>
         <message>
             <source>This drawing could not be added (frame limit reached).</source>
@@ -4295,10 +4299,6 @@ Remove the review from the library?</source>
             <translation>このカットをバラチェック</translation>
         </message>
         <message>
-            <source>Roll  ·  %1 added  ·  %2 replaced  ·  %3 retained  ·  %4 to check</source>
-            <translation>ロール取り込み  ·  新規 %1  差し替え %2  維持 %3  要確認 %4</translation>
-        </message>
-        <message>
             <source>Sequence Review</source>
             <translation>通しチェック</translation>
         </message>
@@ -4319,10 +4319,6 @@ Remove the review from the library?</source>
             <translation>元のテイクはオフラインです。新しいファイルを確認するには、ロールをもう一度ドロップしてください。</translation>
         </message>
         <message>
-            <source>To check in Choose take</source>
-            <translation>［採用設定］で要確認</translation>
-        </message>
-        <message>
             <source>New and replaced shots</source>
             <translation>新規・差し替え</translation>
         </message>
@@ -4337,10 +4333,6 @@ Remove the review from the library?</source>
         <message>
             <source>No match in this edit</source>
             <translation>この編集に該当するカットなし</translation>
-        </message>
-        <message>
-            <source>Already imported</source>
-            <translation>取り込み済み</translation>
         </message>
         <message>
             <source>End of folder</source>
@@ -4435,6 +4427,74 @@ The media files stay on disk. Use Undo to restore the clips.</source>
         <message>
             <source>Clip audio</source>
             <translation>クリップの音声</translation>
+        </message>
+        <message>
+            <source>Playback speed %2x (%1), without sound</source>
+            <translation>再生速度　%2倍（%1）・音声なし</translation>
+        </message>
+        <message>
+            <source>Sequence review</source>
+            <translation>通しチェック</translation>
+        </message>
+        <message>
+            <source>Full (marks kept)</source>
+            <translation>全尺・区間保持</translation>
+        </message>
+        <message>
+            <source>The source range above is exported without the edit trims.</source>
+            <translation>素材のコマ順で書き出します（中抜きなし）。</translation>
+        </message>
+        <message>
+            <source>Edit audio is excluded. Export audio: %1.</source>
+            <translation>編集音声は含まれません（出力音声　%1）。</translation>
+        </message>
+        <message>
+            <source>This silent review will be exported with the clip's own audio.</source>
+            <translation>確認中は無音ですが、書き出す動画には素材の音声が入ります。</translation>
+        </message>
+        <message>
+            <source>Drop to set up sequence review</source>
+            <translation>ドロップで通しチェックを設定</translation>
+        </message>
+        <message>
+            <source>Drop to set up edit audio for individual shots</source>
+            <translation>ドロップでバラチェック用の編集音声を設定</translation>
+        </message>
+        <message>
+            <source>Drop to create footage markers from the EDL</source>
+            <translation>ドロップでEDLから尺マーカーを作成</translation>
+        </message>
+        <message>
+            <source>%1 · frame %2</source>
+            <translation>%1 ・ %2コマ目</translation>
+        </message>
+        <message>
+            <source>Adding to drawing on frame %1</source>
+            <translation>%1コマ目の絵に追記</translation>
+        </message>
+        <message>
+            <source>Review merge</source>
+            <translation>レビュー情報の統合</translation>
+        </message>
+        <message>
+            <source>Roll  ·  %1 added  ·  %2 replaced  ·  %3 retained  ·  %4 to check this time  ·  %5 pending in total</source>
+            <translation>ロール取り込み　新規 %1　差し替え %2　維持 %3　今回の要確認 %4 カット（未解決 計 %5 カット）</translation>
+        </message>
+        <message>
+            <source>No adopted take</source>
+            <translation>未採用</translation>
+        </message>
+        <message>
+            <source>Check this import in Choose take</source>
+            <translation>今回の要確認（［採用設定…］で確認）</translation>
+        </message>
+        <message>
+            <source>Covered by other shots (not in Choose take)</source>
+            <translation>他のカットと全区間が重なるため［採用設定…］の対象外</translation>
+        </message>
+        <message>
+            <source>Already imported (skipped)</source>
+            <translation>取り込み済みのためスキップ</translation>
         </message>
     </context>
     <context>
@@ -4973,6 +5033,10 @@ Write one below…</source>
             <source>Draft · %1</source>
             <translation>下書き ・ %1</translation>
         </message>
+        <message>
+            <source>Notes are saved on individual clips</source>
+            <translation>メモはクリップごとに記録します</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::PreferencesDialog</name>
@@ -5211,6 +5275,10 @@ Last check attempted: %2</source>
             <source>Never</source>
             <translation>未確認</translation>
         </message>
+        <message>
+            <source>Find a command, current shortcut or default</source>
+            <translation>操作名・現在のキー・標準のキーで検索</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::ReviewHeaderBar</name>
@@ -5338,14 +5406,6 @@ Last check attempted: %2</source>
             <translation>名前順</translation>
         </message>
         <message>
-            <source>No reviews yet.
-Click New Review and choose a folder of clips: each clip becomes an item in the review, in the order you choose.
-Already have review projects? Click Add Existing to list them.</source>
-            <translation>レビューはまだありません。
-［新規レビュー］からクリップのフォルダーを選ぶと、指定した順にクリップを登録できます。
-既存のプロジェクトは［既存のレビューを追加］から一覧に追加できます。</translation>
-        </message>
-        <message>
             <source>No reviews match "%1".</source>
             <translation>「%1」に一致するレビューはありません。</translation>
         </message>
@@ -5411,6 +5471,16 @@ The clips and the review's project file stay where they are; you can open the pr
 
 クリップとプロジェクトファイルは元の場所に残ります。後から再びプロジェクトを開けます。</translation>
         </message>
+        <message>
+            <source>Return to Player</source>
+            <translation>再生画面に戻る</translation>
+        </message>
+        <message>
+            <source>Drop videos or folders here to play them.
+To save a review, choose New Review.</source>
+            <translation>動画やフォルダーをここにドロップして再生できます。
+レビューを作成するには［新規レビュー］を押します。</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::ReviewNotesDialog</name>
@@ -5475,6 +5545,10 @@ The clips and the review's project file stay where they are; you can open the pr
         <message>
             <source>%1 images in one PDF, grouped by frame and reviewer.</source>
             <translation>1つのPDFにコマ・記入者ごとに画像を %1 枚掲載します。</translation>
+        </message>
+        <message>
+            <source>The PDF covers the full clip, including frames outside In/Out.</source>
+            <translation>PDFの対象はクリップの全尺です。イン・アウト点の外側も含みます。</translation>
         </message>
     </context>
     <context>
@@ -5707,6 +5781,10 @@ Shift でサブフォルダも追加</translation>
         <message>
             <source>Folder %1, %2 clips</source>
             <translation>フォルダー %1、%2 本</translation>
+        </message>
+        <message>
+            <source>In viewer</source>
+            <translation>表示中</translation>
         </message>
     </context>
     <context>
@@ -6087,10 +6165,6 @@ Shift+drag across the timeline to select several markers and move them together.
             <translation>%1 へようこそ</translation>
         </message>
         <message>
-            <source>Click Get Started, then drag and drop a video onto the player window.</source>
-            <translation>［使い始める］を押してから、プレイヤーの画面に動画をドラッグ＆ドロップします。</translation>
-        </message>
-        <message>
             <source>Click the wheel</source>
             <translation>ホイールを押す</translation>
         </message>
@@ -6147,12 +6221,6 @@ Shift+drag across the timeline to select several markers and move them together.
             <translation>%1（%2）</translation>
         </message>
         <message>
-            <source>Original ATK Player © 2026 David Shepstone  ·  MIT
-JP modifications © 2026 stechdrive  ·  MIT</source>
-            <translation>原作　ATK Player © 2026 David Shepstone  ·  MIT
-改修　ATK Player JP © 2026 stechdrive  ·  MIT</translation>
-        </message>
-        <message>
             <source>Licenses</source>
             <translation>ライセンス</translation>
         </message>
@@ -6163,6 +6231,16 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>A notice appears in the menu bar when a new version is available. Downloads are manual.</source>
             <translation>メニューバーにお知らせが表示されます。ダウンロードは手動です。</translation>
+        </message>
+        <message>
+            <source>ATK Player JP modifications © 2026 stechdrive  ·  MIT
+ATK Player © 2026 David Shepstone  ·  MIT</source>
+            <translation>ATK Player JP 改修部分 © 2026 stechdrive  ·  MIT
+ATK Player © 2026 David Shepstone  ·  MIT</translation>
+        </message>
+        <message>
+            <source>Click Get Started, then drag and drop a video into this window.</source>
+            <translation>［使い始める］を押してから、このウィンドウに動画をドラッグ＆ドロップします。</translation>
         </message>
     </context>
     <context>
@@ -7683,10 +7761,6 @@ Latest release: %2</source>
             <translation>通しチェックに戻る</translation>
         </message>
         <message>
-            <source>Choose take (%1)…</source>
-            <translation>採用設定（要確認 %1）…</translation>
-        </message>
-        <message>
             <source>Choose take…</source>
             <translation>採用設定…</translation>
         </message>
@@ -7709,10 +7783,6 @@ Latest release: %2</source>
         <message>
             <source>Jump to a cut in edit order</source>
             <translation>編集順の一覧からカットに移動します</translation>
-        </message>
-        <message>
-            <source>Latest changes</source>
-            <translation>今回の変更だけ</translation>
         </message>
         <message>
             <source>Limit cut navigation to shots changed by the last roll. Playback still follows the edit.</source>
@@ -7769,6 +7839,46 @@ Latest release: %2</source>
         <message>
             <source>Last import</source>
             <translation>取り込み結果</translation>
+        </message>
+        <message>
+            <source>Choose take (%1 pending)…</source>
+            <translation>採用設定（未解決 %1）…</translation>
+        </message>
+        <message>
+            <source>Changed</source>
+            <translation>今回変更</translation>
+        </message>
+        <message>
+            <source>Unchanged</source>
+            <translation>変更なし</translation>
+        </message>
+        <message>
+            <source>Adopted take</source>
+            <translation>採用テイク</translation>
+        </message>
+        <message>
+            <source>Choose Review shot to draw or add notes to the adopted take.</source>
+            <translation>［バラチェック］を押すと、採用テイクに絵やメモを付けられます。</translation>
+        </message>
+        <message>
+            <source>Move to a cut to review a shot.</source>
+            <translation>絵やメモを付けたいカットに移動します。</translation>
+        </message>
+        <message>
+            <source>The adopted take is offline. Relink it or use Choose take to select another.</source>
+            <translation>採用テイクが見つかりません。再リンクするか［採用設定…］で別のテイクを選びます。</translation>
+        </message>
+        <message>
+            <source>Drop a roll folder to review individual shots.</source>
+            <translation>ロールのフォルダーをドロップすると、カットごとに絵やメモを付けられます。</translation>
+        </message>
+        <message>
+            <source>Use Choose take to adopt a shot before reviewing it.</source>
+            <translation>［採用設定…］でテイクを選ぶと、バラチェックで絵やメモを付けられます。</translation>
+        </message>
+        <message>
+            <source>Navigate changed cuts only</source>
+            <translation>変更カットだけに移動</translation>
         </message>
     </context>
     <context>
@@ -7896,6 +8006,47 @@ Latest release: %2</source>
         <message>
             <source>Filter cuts</source>
             <translation>カットを絞り込む</translation>
+        </message>
+    </context>
+    <context>
+        <name>ReviewSequence</name>
+        <message>
+            <source>Locked take</source>
+            <translation>固定中のため維持</translation>
+        </message>
+        <message>
+            <source>Older take</source>
+            <translation>採用中のテイクより古いため維持</translation>
+        </message>
+        <message>
+            <source>Take numbers cannot be compared</source>
+            <translation>テイク番号を比較できないため保留</translation>
+        </message>
+        <message>
+            <source>Same take number. Compare the files before adopting.</source>
+            <translation>同じテイク番号のため保留。採用前に素材を比較してください。</translation>
+        </message>
+        <message>
+            <source>Check the source range</source>
+            <translation>素材の使用区間を確認してください。</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::timeline::TimelineModel</name>
+        <message>
+            <source>Range %1</source>
+            <translation>範囲 %1</translation>
+        </message>
+        <message>
+            <source>Bookmark %1</source>
+            <translation>ブックマーク %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::PlaylistCardDelegate</name>
+        <message>
+            <source>In viewer</source>
+            <translation>表示中</translation>
         </message>
     </context>
 </TS>

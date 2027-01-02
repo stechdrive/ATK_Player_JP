@@ -33,7 +33,10 @@
 #include <QFileInfo>
 #include <QImageReader>
 #include <QLabel>
+#include <QKeySequenceEdit>
 #include <QLineEdit>
+#include <QMessageBox>
+#include <QStatusBar>
 #include <QListWidget>
 #include <QMenuBar>
 #include <QPointer>
@@ -108,6 +111,7 @@ void capture(QWidget& widget, const QString& name)
 class TestReviewUi : public QObject {
     Q_OBJECT
 private slots:
+    void transportRequiresMedia();
     void libraryKeepsPlayerPaused();
     void compactReviewPanels_data();
     void compactReviewPanels();
@@ -134,6 +138,41 @@ private slots:
     void counterFollowsDisplayedFrame_data();
     void counterFollowsDisplayedFrame();
 };
+
+void TestReviewUi::transportRequiresMedia()
+{
+    QTemporaryDir dir;
+    ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    auto* player = window.playbackController();
+    const auto check = [&](bool enabled) {
+        for (const auto* key : {"playback.playPause", "playback.nextFrame", "playback.skipForward10",
+                                "playback.speedUp", "playback.setRangeIn", "playback.setRangeOut",
+                                "playback.addBookmark", "draw.annotateMode", "draw.clearFrame",
+                                "view.timelineZoomIn", "file.exportReview", "file.exportCurrentFrame",
+                                "file.exportImageSequence", "file.exportReviewNotes", "file.exportNotesVideo"}) {
+            const auto* action = window.findChild<QAction*>(QString::fromLatin1(key));
+            QVERIFY2(action && action->isEnabled() == enabled, key);
+        }
+        for (const auto* key : {"file.openMedia", "edit.configureReviewSequence", "edit.preferences", "help.userGuide",
+                                "view.mediaInformation", "audio.toggleMute", "audio.volumeUp", "audio.volumeDown"}) {
+            const auto* action = window.findChild<QAction*>(QString::fromLatin1(key));
+            QVERIFY2(action && action->isEnabled(), key);
+        }
+        QCOMPARE(window.findChild<ui::TimelineWidget*>()->isEnabled(), enabled);
+        QCOMPARE(window.findChild<QToolButton*>(QStringLiteral("TransportSpeedButton"))->isEnabled(), enabled);
+    };
+    check(false);
+    window.findChild<QAction*>(QStringLiteral("playback.setRangeIn"))->trigger();
+    QVERIFY(!window.findChild<ui::TimelineWidget*>()->model()->hasPlaybackMarks());
+    window.openMediaFile(QStringLiteral(ATK_TEST_MEDIA_DIR "/atk_export_120f.mkv"));
+    if (player->state() == playback::PlayerState::Loading) check(false);
+    QTRY_VERIFY(player->currentVideoFrame().isValid());
+    check(true);
+    window.findChild<QAction*>(QStringLiteral("file.closeSource"))->trigger();
+    QTRY_VERIFY(!player->hasMedia());
+    check(false);
+}
 
 void TestReviewUi::libraryKeepsPlayerPaused()
 {
@@ -176,7 +215,12 @@ void TestReviewUi::libraryKeepsPlayerPaused()
     QCOMPARE(pc->currentFrame(), 19);
     QVERIFY(!model->playbackRange().enabled && model->bookmarks().isEmpty());
     QVERIFY(w.project()->entries().first().annotations.isEmpty());
-    w.showPlayer();
+    auto* resume = w.findChild<QPushButton*>(QStringLiteral("ReviewLibraryBack"));
+    QVERIFY(resume && resume->isVisible());
+    resume->click();
+    QVERIFY(!w.isShowingReviewLibrary());
+    QCOMPARE(pc->currentFrame(), 19);
+    QVERIFY(!pc->isPlaying());
     QVERIFY(conversion->isEnabled());
     QVERIFY(play->isEnabled() && mark->isEnabled() && !undo->isEnabled());
     mark->trigger();
@@ -253,6 +297,9 @@ void TestReviewUi::startupUsesJapanese()
     window.show();
     window.showStartScreen();
     QTRY_VERIFY(window.isShowingReviewLibrary());
+    auto* dropHint = window.findChild<QLabel*>(QStringLiteral("ReviewLibraryEmpty"));
+    QVERIFY(dropHint && dropHint->isVisible() && dropHint->text().contains(QStringLiteral("ドロップ")));
+    QVERIFY(!window.findChild<QPushButton*>(QStringLiteral("ReviewLibraryBack"))->isVisible());
     capture(window, QStringLiteral("library"));
     // "Open" is an action in the library, but a status in the notes filter.
     review::ReviewInfo entry;
@@ -275,7 +322,7 @@ void TestReviewUi::startupUsesJapanese()
     QCOMPARE(welcome->windowTitle(), QStringLiteral("ATK Player JP へようこそ"));
     const auto* message = welcome->findChild<QLabel*>(QStringLiteral("WelcomeMessage"));
     QVERIFY(message && message->isVisible());
-    QCOMPARE(message->text(), QStringLiteral("［使い始める］を押してから、プレイヤーの画面に動画をドラッグ＆ドロップします。"));
+    QCOMPARE(message->text(), QStringLiteral("［使い始める］を押してから、このウィンドウに動画をドラッグ＆ドロップします。"));
     QStringList hints;
     for (const auto* label : welcome->findChildren<QLabel*>()) {
         QVERIFY(!label->text().contains(QStringLiteral("非公式")));
@@ -296,7 +343,10 @@ void TestReviewUi::startupUsesJapanese()
     QVERIFY(about && about->isVisible());
     QCOMPARE(about->windowTitle(), QStringLiteral("ATK Player JP について"));
     const auto* info = about->findChild<QLabel*>(QStringLiteral("AboutCredits"));
-    QVERIFY(info && info->text().contains(QStringLiteral("非公式")));
+    QVERIFY(info && !info->text().contains(QStringLiteral("非公式")));
+    QVERIFY(info->text().startsWith(QStringLiteral("アニメーション制作のための映像チェックプレイヤーです。")));
+    QVERIFY(info->text().contains(QStringLiteral("開発・配布　stechdrive")));
+    QVERIFY(info->text().indexOf(QStringLiteral("David Shepstone")) > info->text().indexOf(QStringLiteral("stechdrive")));
     QVERIFY(info->text().contains(QString::fromLatin1(qVersion())));
     QVERIFY(info->text().contains(QStringLiteral("FFmpeg ")));
     auto* selector = about->findChild<QComboBox*>(QStringLiteral("LicenseSelector"));
@@ -427,7 +477,7 @@ void TestReviewUi::guideSearchAndNavigation()
     QVERIFY(text.contains(QStringLiteral("手持ちの動画")));
     QVERIFY(text.contains(QStringLiteral("［イン］（I）")));
     QVERIFY(text.contains(QStringLiteral("［アウト］（O）")));
-    QVERIFY(text.contains(QStringLiteral("［区間］をクリックして［全尺］")));
+    QVERIFY(text.contains(QStringLiteral("［区間］をクリックして［全尺・区間保持］")));
     QVERIFY(text.contains(QStringLiteral("スクロールバーをドラッグ")));
     QVERIFY(!text.contains(QStringLiteral("ATK_24fps_116F.mov")));
     auto link = reader->document()->find(QStringLiteral("尺の読み方"));
@@ -1044,6 +1094,32 @@ void TestReviewUi::translatedUiAndPreferences()
                 QCoreApplication::processEvents();
                 capture(*dialog, QStringLiteral("preferences-%1").arg(i));
             }
+            auto* query = dialog->findChild<QLineEdit*>(QStringLiteral("ShortcutSearch"));
+            auto* table = dialog->findChild<QTableWidget*>(QStringLiteral("ShortcutTable"));
+            auto* editor = dialog->findChild<QKeySequenceEdit*>(QStringLiteral("ShortcutEditor"));
+            auto* reset = dialog->findChild<QPushButton*>(QStringLiteral("ResetSelectedShortcut"));
+            QVERIFY(query && table && editor && reset);
+            query->setText(QStringLiteral("再生／一時停止"));
+            const int row = table->currentRow();
+            QVERIFY(row >= 0 && !table->isRowHidden(row));
+            QCOMPARE(table->item(row, 0)->data(Qt::UserRole).toString(), QStringLiteral("playback.playPause"));
+            editor->setKeySequence(QKeySequence(Qt::Key_F12));
+            query->setText(QStringLiteral("Ｆ１２"));
+            QCOMPARE(table->currentRow(), row);
+            query->setText(QStringLiteral("no matches here"));
+            QVERIFY(!editor->isEnabled() && !reset->isEnabled());
+            query->setText(QStringLiteral("space"));
+            QCOMPARE(table->currentRow(), row);
+            QCOMPARE(editor->keySequence(), QKeySequence(Qt::Key_F12));
+            QTimer::singleShot(0, dialog, [] {
+                if (auto* conflict = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+                    conflict->done(QMessageBox::Cancel);
+            });
+            editor->setKeySequence(QKeySequence(Qt::Key_F7));
+            QCOMPARE(editor->keySequence(), QKeySequence(Qt::Key_F12));
+            reset->click();
+            QCOMPARE(editor->keySequence(), QKeySequence(Qt::Key_Space));
+            query->clear();
             base->setCurrentIndex(1);
             offset->setValue(-35);
             reverse->setChecked(true);
@@ -1651,10 +1727,20 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     QCOMPARE(rangeToggle->text(), QStringLiteral("区間"));
     QVERIFY(rangeToggle->isChecked());
     rangeToggle->click();
-    QCOMPARE(rangeToggle->text(), QStringLiteral("全尺"));
+    QCOMPARE(rangeToggle->text(), QStringLiteral("全尺・区間保持"));
+    rangeToggle->click();
+    QCOMPARE(rangeToggle->text(), QStringLiteral("区間"));
+    rangeToggle->click();
     QVERIFY(rangeToggle->isEnabled());
     playback->clearPlaybackRange();
+    QCOMPARE(rangeToggle->text(), QStringLiteral("全尺"));
     QVERIFY(!rangeToggle->isEnabled());
+    QVERIFY(!playback->isPlaying());
+    playback->setPlaybackSpeed(0.5);
+    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("0.5倍")));
+    QVERIFY(window.statusBar()->currentMessage().contains(QStringLiteral("音声なし")));
+    QVERIFY(!window.statusBar()->currentMessage().contains(QStringLiteral("再生中")));
+    playback->setPlaybackSpeed(1.0);
     // Check the real frame-number field against the 24 fps counter example.
     auto* number = window.findChild<QSpinBox*>(QStringLiteral("CurrentFrameNumber"));
     QVERIFY(number && number->isEnabled());

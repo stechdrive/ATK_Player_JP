@@ -257,7 +257,9 @@ private:
     void disconnectMovie(const QUuid& id, bool replaced);
     void closeCurrentMedia();
     void onMediaError(const QString& message);
+    bool transportReady() const;
     void updateTransportEnabled();
+    void updateExternalAudioActions();
     void updateComparisonToggle();
     void buildAudioControls();
     void setVolumePercent(int percent, ViewerVolume* feedback = nullptr);
@@ -434,6 +436,7 @@ private:
     void refreshHoldSpans();
     /// In Add to Current mode only the posting author's own hold is extended.
     qint64 newDrawingFrame(qint64 frameIndex) const;
+    void refreshDrawingTarget();
     /// The speed button's label follows the speed and the media's rate.
     void refreshPlaybackSpeed();
     void zoomViewerToPercent(qreal percent);
@@ -532,6 +535,7 @@ private:
     std::unique_ptr<review::ReviewLibrary> m_reviewLibrary;
     QStackedWidget* m_pages = nullptr;
     QWidget* m_playerPage = nullptr;
+    QPointer<QLabel> m_dropEdit;
     QPointer<QLabel> m_dropClips;
     QPointer<QLabel> m_dropRoll;
     ReviewLibraryPage* m_libraryPage = nullptr; // built the first time it is shown

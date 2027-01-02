@@ -56,6 +56,7 @@ public:
     void keepDraft() { m_submissionFailed = true; }
     void setDrafts(Drafts drafts);
     void setComparison(bool comparing);
+    void setSequenceHint(const QString& hint);
     bool hasUnfinishedEdit() const;
 
     /// The frame new notes go to. `available` is false with no clip open.
@@ -162,6 +163,7 @@ private:
     qint64 m_currentFrame = -1;
     QString m_currentTimecode;
     void refreshSortButton();
+    QString m_sequenceHint;
     bool m_available = false;
     qint64 m_editFrame = -1;
     quint64 m_editNoteId = 0;

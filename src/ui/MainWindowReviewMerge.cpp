@@ -94,7 +94,7 @@ bool MainWindow::mergeReviewFiles(const QStringList& paths)
 
     const auto change = std::make_shared<const project::ReviewMergeChange>(dialog.plan().change);
     const auto applied = std::make_shared<bool>(false);
-    m_annotations->pushProjectEdit(tr("Merge Reviews"), [this, change, generation, applied](bool forward) {
+    m_annotations->pushProjectEdit(tr("Review merge"), [this, change, generation, applied](bool forward) {
         if (generation != m_projectGeneration) return false;
         // Binding to a newly added or removed clip must not change the undo
         // stack from inside the command that is applying this project edit.

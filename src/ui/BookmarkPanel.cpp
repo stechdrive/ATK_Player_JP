@@ -55,7 +55,7 @@ BookmarkPanel::BookmarkPanel(QWidget* parent) : QWidget(parent)
     m_useReviewRange = new QPushButton(tr("Use Current Review Range"), creationGroup);
     m_useReviewRange->setObjectName(QStringLiteral("UseCurrentReviewRange"));
     creationLayout->addRow(m_useReviewRange);
-    m_addRange = new QPushButton(tr("Add Range Bookmark"), creationGroup);
+    m_addRange = new QPushButton(tr("Add"), creationGroup);
     m_addRange->setObjectName(QStringLiteral("AddRangeBookmark"));
     creationLayout->addRow(m_addRange);
     m_createError = new QLabel(creationGroup);

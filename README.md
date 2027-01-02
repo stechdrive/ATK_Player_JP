@@ -1,8 +1,9 @@
 # ATK Player JP
 
-ATK Player JPは、アニメーション制作における映像チェックのための動画プレイヤーです。
+ATK Player JP は、アニメーション制作のための映像チェックプレイヤーです。
 
-原作　[ATK Player](https://github.com/dshepstone/ATK_Player)（David Shepstone）　｜　JP 版の開発・配布　**stechdrive**
+**開発・配布　stechdrive**<br>
+David Shepstone 氏の [ATK Player](https://github.com/dshepstone/ATK_Player) をもとに開発しています。
 
 **[Windows 11 版をダウンロード（64 ビット・ポータブル ZIP）](https://github.com/stechdrive/ATK_Player_JP/releases/latest/download/ATK-Player-JP-Windows-x64.zip)**　｜　[起動方法](#起動方法)　｜　[リリースノート](https://github.com/stechdrive/ATK_Player_JP/releases/latest)
 
@@ -21,9 +22,15 @@ ATK Player JPは、アニメーション制作における映像チェックの�
 3. ［編集fps］と［音声の開始TC］を確認し、［スレート（コマ）］に本編より前のコマ数を入れます。最初から本編なら 0 です。［編集尺だけを再生する］をオンにして **［チェック開始］** を押します。
 4. **［ファイル］→［プレイリストにメディアを追加…］** でカットの動画を追加します。見たいカットを選んで `Enter` で開き、カット番号と緑の使用範囲を確認して `Space` で再生します。
 
-映像 EDL と音源を一緒にドロップしても設定画面を開けます。動画を開いた状態で EDL だけをドロップすると、尺マーカーの作成に進みます。元の音に戻すには［編集］→［編集音声チェック］をオフにします。
+クリップを開いた状態で映像 EDL と音源を一緒にドロップしても設定画面が開きます。EDL だけなら尺マーカーの作成に進みます。手を離す前にウィンドウ上部で行き先を確認できます。元の音に戻すには［編集］→［編集音声チェック］をオフにします。
 
 修正前後の口パクを比べるときは、両テイクを追加して **［表示］→［A/B比較］** を選びます。「A/B同期」が出たら、同じ音で両方の絵を見比べられます。詳しい手順は **F1 →「音付きでバラチェックする」** をご覧ください。
+
+### 通しチェックとロールの差し替え
+
+**［編集］→［通しチェックの設定…］** で映像 EDL を開くと、カットを編集順に確認できます。未着のカットには、指定した通し映像の該当場面が映ります。通し映像がなくても、カット番号と尺でつながりを確認できます。
+
+新しいロールのフォルダーを **［通しのテイクを更新］** にドロップすると、ファイル名からカットとテイクを照合します。上下キーでカットを移動し、気になる箇所は **［バラチェック］** で描き込みやメモを付け、**［通しチェックに戻る］** で元の位置から続けられます。採用したテイクはプロジェクト（`.atkproj`）に保存できます。
 
 ### 素材本来のピクセルを確認できる拡大表示
 
@@ -43,7 +50,7 @@ ATK Player JPは、アニメーション制作における映像チェックの�
 
 ### 修正指示の PDF 出力
 
-1カットなら［ファイル］→［メモをPDFに書き出す…］、複数なら［ファイル］→［メモをPDFに一括書き出し…］を選びます。［出力形式］で［一覧PDF（プレイリスト順に詰めて配置）］を選ぶと、複数カットの指示を1つの PDF にまとめられます。
+1カットなら［ファイル］→［メモをPDFに書き出す…］、複数なら［ファイル］→［メモをPDFに一括書き出し…］を選びます。メモの PDF はイン点・アウト点の外も含めた全尺が対象です。［出力形式］で［一覧PDF（プレイリスト順に詰めて配置）］を選ぶと、複数カットの指示を1つの PDF にまとめられます。
 
 画像は元の解像度を保ちます。容量を抑えて送るときは標準の JPEG、描き込みの細い線や色をそのまま渡すときは可逆圧縮を選べます。
 
@@ -99,13 +106,11 @@ JP 版にはデジタル署名がないため、初回起動時に [Microsoft De
 - **通知を止める**　［編集］→［環境設定…］→［一般］で［起動時にGitHubで新しい版を確認する（7日ごと）］のチェックを外し、［OK］を押します。
 - **今すぐ確認する**　［ヘルプ］→［GitHubでアップデートを確認…］を選びます。
 
-## 原作とライセンス
+## ライセンス
 
-ATK Player JP は、David Shepstone 氏の [ATK Player 0.6.1](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) から派生した日本語版です。stechdrive が原版とは独立して開発・配布しています。
+ATK Player JP と、開発のもとになった [ATK Player 0.6.1](https://github.com/dshepstone/ATK_Player/commit/3e99f1072cdc6fad69e95a229f3fb3d9f01f89af) はともに [MIT ライセンス](LICENSE) です。アイコンや依存ライブラリには[それぞれのライセンス](docs/THIRD_PARTY_LICENSES.md)が適用されます。
 
-原作と改修分はともに [MIT ライセンス](LICENSE) です。アイコンや依存ライブラリには[それぞれのライセンス](docs/THIRD_PARTY_LICENSES.md)が適用されます。
-
-ATK Player JP is a Japanese-language fork of [David Shepstone’s ATK Player](https://github.com/dshepstone/ATK_Player), independently maintained and distributed by stechdrive for animation review.
+ATK Player JP is a video player for animation review, developed and distributed by stechdrive. It is based on [ATK Player by David Shepstone](https://github.com/dshepstone/ATK_Player).
 
 <details>
 <summary>原版の説明を読む（英語） / Original project overview</summary>

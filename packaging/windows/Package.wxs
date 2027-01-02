@@ -69,7 +69,7 @@
     <WixVariable Id="WixUILicenseRtf" Value="$(var.SourceDir)\packaging\windows\assets\License.rtf" />
     <WixVariable Id="WixUIBannerBmp" Value="$(var.SourceDir)\packaging\windows\assets\WixUIBanner.bmp" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-              Value="ATK Player JP is installed. This is an unofficial Japanese edition by stechdrive, based on ATK Player by David Shepstone. Both are licensed under MIT. See Help for license details." />
+              Value="ATK Player JP is installed. stechdrive develops and distributes ATK Player JP, based on ATK Player by David Shepstone. Both are licensed under MIT. See Help for license details." />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch ATK Player JP" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
     <Property Id="WixShellExecTarget" Value="[INSTALLFOLDER]ATKPlayer.exe" />

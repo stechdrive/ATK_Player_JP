@@ -153,7 +153,8 @@ bool ExportDialog::chooseImageOptions(QWidget* parent, const QString& title, exp
     return true;
 }
 
-ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent, bool sourceAOnly)
+ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent, bool sourceAOnly,
+                           const QString& playbackNotice)
     : QDialog(parent), m_spec(std::move(spec))
 {
     setObjectName(QStringLiteral("ExportReviewDialog"));
@@ -168,10 +169,12 @@ ExportDialog::ExportDialog(exporter::ExportSpec spec, QWidget* parent, bool sour
     const auto title = m_spec.comparison ? tr("Export Comparison Video")
         : sourceAOnly ? tr("Export Source A with Notes") : tr("Export Review Video");
     if (m_spec.comparison || sourceAOnly) setWindowTitle(title);
-    exportui::addHeader(root, this, QStringLiteral("MP4"), title,
+    auto* summary = exportui::addHeader(root, this, QStringLiteral("MP4"), title,
         tr("Frames %1–%2 (%3 frames)  ·  %4 × %5  ·  %6")
             .arg(m_spec.sourceA.rangeStartFrame + 1).arg(m_spec.sourceA.rangeEndFrame + 1).arg(m_spec.frameCount())
             .arg(m_spec.outputSize().width()).arg(m_spec.outputSize().height()).arg(mode));
+    summary->setObjectName(QStringLiteral("ExportReviewSummary"));
+    if (!playbackNotice.isEmpty()) summary->setText(summary->text() + QLatin1Char('\n') + playbackNotice);
     auto* body = exportui::addBody(root);
 
     auto* output = exportui::addCard(body, this, tr("Output"));

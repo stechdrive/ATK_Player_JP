@@ -548,6 +548,14 @@ void NotesPanel::setDrafts(Drafts drafts)
     refreshDrafts();
 }
 
+void NotesPanel::setSequenceHint(const QString& hint)
+{
+    if (m_sequenceHint == hint) return;
+    m_sequenceHint = hint;
+    refreshComposer();
+    rebuildList();
+}
+
 void NotesPanel::setComparison(bool comparing)
 {
     m_exportVideo->setText(comparing ? tr("Video of A…") : tr("Export Video…"));
@@ -669,6 +677,7 @@ void NotesPanel::refreshComposer()
     const bool canPost = m_available && m_layers.editable(reviewerName());
     m_composer->setEnabled(canPost || editing);
     m_composer->setPlaceholderText(m_offline ? tr("Offline reviews are read-only")
+        : !m_available && !m_sequenceHint.isEmpty() ? tr("Notes are saved on individual clips")
         : !m_available ? tr("Open a clip to add notes")
         : canPost ? tr("Add a note for this frame…") : tr("Show and unlock your layer to post"));
     if (editing)
@@ -802,7 +811,8 @@ void NotesPanel::rebuildList()
         return;
     }
     QString hint;
-    if (!m_available && m_rows.isEmpty()) hint = tr("Open a clip to start reviewing.");
+    if (!m_available && m_rows.isEmpty())
+        hint = !m_offline && !m_sequenceHint.isEmpty() ? m_sequenceHint : tr("Open a clip to start reviewing.");
     else if (m_rows.isEmpty()) hint = tr("No notes yet!\nLeave the first one below…");
     else if (!search.isEmpty()) hint = tr("No notes match \"%1\".").arg(search);
     else if (mode == Filter::ThisFrame) hint = tr("No notes on %1 yet.\nWrite one below…").arg(frameLabel(m_currentFrame));

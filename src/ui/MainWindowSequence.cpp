@@ -55,6 +55,7 @@ void MainWindow::connectSequenceControls()
         }
     });
     connect(m_sequenceBar, &SequenceBar::returnToSequence, this, [this] { openSequence(); });
+    connect(m_sequenceBar, &SequenceBar::pictureChanged, this, &MainWindow::refreshReviewHeader);
     connect(m_sequenceBar, &SequenceBar::filterChanged, this, &MainWindow::refreshSequenceUi);
     connect(m_sequenceBar, &SequenceBar::navigate, this, &MainWindow::jumpToCut);
     connect(m_sequenceBar, &SequenceBar::openShot, this, &MainWindow::reviewSequenceShot);
@@ -239,13 +240,18 @@ void MainWindow::importSequenceRoll(const QStringList& paths, bool recursive)
                     });
             }
             const bool reload = replacedCurrent || (through && (result.changed || result.added || !roll.overwritten.isEmpty()));
-            QString message = tr("Roll  ·  %1 added  ·  %2 replaced  ·  %3 retained  ·  %4 to check")
-                .arg(result.added).arg(result.changed).arg(result.kept).arg(result.check.size());
+            const auto& s = *m_project->sequence();
+            QVector<int> pending, covered;
+            for (int i : result.check)
+                (s.cuts.at(i).firstVisible < 0 ? covered : pending).append(i);
+            const auto unresolved = std::count_if(s.visibleCuts.cbegin(), s.visibleCuts.cend(),
+                                                   [&s](int i) { return s.cuts.at(i).check; });
+            QString message = tr("Roll  ·  %1 added  ·  %2 replaced  ·  %3 retained  ·  %4 to check this time  ·  %5 pending in total")
+                .arg(result.added).arg(result.changed).arg(result.kept).arg(pending.size()).arg(unresolved);
             if (!roll.duplicates.isEmpty() || !roll.unreadable.isEmpty() || !roll.unmatched.isEmpty())
                 message += tr("  ·  %1 duplicates, %2 unreadable, %3 unmatched")
                     .arg(roll.duplicates.size()).arg(roll.unreadable.size()).arg(roll.unmatched.size());
             if (!roll.overwritten.isEmpty()) message += tr("  ·  Previous files overwritten on disk are offline.");
-            const auto& s = *m_project->sequence();
             QStringList details;
             const auto section = [&](const QString& title, const QStringList& rows) {
                 if (rows.isEmpty()) return;
@@ -261,17 +267,22 @@ void MainWindow::importSequenceRoll(const QStringList& paths, bool recursive)
                         + cut.label() + QStringLiteral("   ");
                     if (before && !cut.previous.isNull())
                         text += s.takes.value(cut.previous).name + QStringLiteral("  →  ");
-                    text += s.takes.value(cut.source).name;
+                    const auto take = s.takes.value(cut.source);
+                    text += cut.source.isNull() ? tr("No adopted take") : take.name;
+                    if (!take.roll.isEmpty()) text += QStringLiteral("  (") + take.roll + QLatin1Char(')');
+                    if (const auto reason = result.reasons.value(i); !reason.isEmpty())
+                        text += QStringLiteral("  ·  ") + reason;
                     rows.append(text);
                 }
                 return rows;
             };
-            section(tr("To check in Choose take"), describe(result.check, false));
+            section(tr("Check this import in Choose take"), describe(pending, false));
+            section(tr("Covered by other shots (not in Choose take)"), describe(covered, false));
             section(tr("New and replaced shots"), describe(result.applied, true));
             section(tr("Retained shots"), describe(result.retained, false));
             section(tr("Could not read"), roll.unreadable);
             section(tr("No match in this edit"), roll.unmatched);
-            section(tr("Already imported"), roll.duplicates);
+            section(tr("Already imported (skipped)"), roll.duplicates);
             m_sequenceBar->setRollReport(message, details);
             if (reload) {
                 m_rollNotice = message;
@@ -350,6 +361,8 @@ void MainWindow::refreshSequenceUi()
     const auto* edit = m_project->sequence();
     m_sources->refreshSequence();
     m_sequenceBar->setSequence(edit);
+    refreshReviewHeader();
+    updateBoundaryActions();
     refreshSequenceAudio();
     m_sequenceBar->setVisible(edit && !m_cinemaMode);
     QVector<qint64> heads, changed;

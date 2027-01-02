@@ -62,7 +62,7 @@ Install
 3. Follow the setup wizard.
 
 Launch ATK Player JP from the Start Menu or at the end of setup.
-The unofficial JP edition installs separately from ATK Player. Both editions
+ATK Player JP installs separately from ATK Player. Both editions
 use the same player preferences. Choose Open With to select a project handler.
 
 Windows warning

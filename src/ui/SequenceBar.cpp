@@ -51,7 +51,7 @@ SequenceBar::SequenceBar(QAction* previousCut, QAction* nextCut, QWidget* parent
     m_cuts->setAccessibleName(m_cuts->toolTip());
     row->addWidget(m_cuts);
     m_next = button("SequenceNext", QStringLiteral("▶"), nextCut->text());
-    m_latest = new QCheckBox(tr("Latest changes"), this);
+    m_latest = new QCheckBox(tr("Navigate changed cuts only"), this);
     m_latest->setToolTip(tr("Limit cut navigation to shots changed by the last roll. Playback still follows the edit."));
     m_latest->setObjectName(QStringLiteral("SequenceLatest"));
     m_latest->setFocusPolicy(Qt::NoFocus);
@@ -179,6 +179,8 @@ void SequenceBar::setAudioState(bool loading, bool available, const QString& oth
 void SequenceBar::setSequence(const timeline::ReviewSequence* edit)
 {
     const QSignalBlocker blocker(m_latest);
+    m_picture.clear();
+    m_reviewHint.clear();
     if (!edit) {
         setRollReport({}, {});
         m_latest->setChecked(false);
@@ -213,7 +215,7 @@ void SequenceBar::setSequence(const timeline::ReviewSequence* edit)
         if (c.lastChange > 0 && c.lastChange == s.batch) any = true;
         if (c.check) ++pending;
     }
-    m_choose->setText(pending ? tr("Choose take (%1)…").arg(pending) : tr("Choose take…"));
+    m_choose->setText(pending ? tr("Choose take (%1 pending)…").arg(pending) : tr("Choose take…"));
     m_latest->setEnabled(any);
     if (!any) m_latest->setChecked(false);
     m_cuts->clear();
@@ -248,6 +250,24 @@ void SequenceBar::showFrame(const timeline::ReviewSequence& s, const media::Vide
         m_compare->setEnabled(available && previousAvailable);
         QStringList info;
         if (shot && m_cuts->currentIndex() < 0) info << shot->label();
+        if (shot && latestOnly()) info << (shot->lastChange == s.batch ? tr("Changed") : tr("Unchanged"));
+        QStringList picture;
+        if (shot) picture << shot->label();
+        if (frame.sequenceDisplay == media::SequenceDisplay::Take) {
+            picture << tr("Adopted take");
+            if (const auto tag = timeline::ReviewSequence::takeTag(take.name); !tag.isEmpty()) picture << tag;
+        } else if (frame.sequenceDisplay == media::SequenceDisplay::Reference) {
+            picture << tr("Reference");
+        } else if (frame.sequenceDisplay == media::SequenceDisplay::Offline) {
+            picture << (shot && !shot->source.isNull() ? tr("Offline") : tr("No take"));
+        }
+        m_picture = picture.join(QLatin1Char(' '));
+        m_reviewHint = available ? tr("Choose Review shot to draw or add notes to the adopted take.")
+            : !shot ? tr("Move to a cut to review a shot.")
+            : !shot->source.isNull() ? tr("The adopted take is offline. Relink it or use Choose take to select another.")
+            : s.takes.isEmpty() ? tr("Drop a roll folder to review individual shots.")
+            : tr("Use Choose take to adopt a shot before reviewing it.");
+        emit pictureChanged();
         if (frame.sequenceDisplay == media::SequenceDisplay::Reference) info << tr("Reference");
         else if (frame.sequenceDisplay == media::SequenceDisplay::Offline)
             info << (shot && shot->source.isNull() ? tr("No take") : tr("Offline"));

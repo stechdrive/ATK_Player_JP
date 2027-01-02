@@ -135,6 +135,7 @@ public:
 
     /// Label drawn in the corner, e.g. "A" or "B" during comparison.
     void setCornerLabel(const QString& label);
+    const QString& cornerLabel() const { return m_cornerLabel; }
 
     QSize sizeHint() const override;
 

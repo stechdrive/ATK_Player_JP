@@ -105,6 +105,7 @@ void MainWindow::refreshLayerAccess()
     m_annotations->setPostingAuthor(name);
     m_annotations->setLayers(m_layers);
     m_viewer->setAnnotationAccess(m_layers.locked, m_layers.editable(name));
+    refreshDrawingTarget();
     updatePasteActions();
 }
 

@@ -10,6 +10,7 @@ class QCheckBox;
 class QComboBox;
 class QKeySequence;
 class QKeySequenceEdit;
+class QLineEdit;
 class QPushButton;
 class QTableWidget;
 class QSpinBox;
@@ -64,6 +65,7 @@ signals:
 
 private:
     void populateShortcutTable();
+    void filterShortcuts();
     void loadSelectedShortcut();
     void assignSelectedShortcut(const QKeySequence& sequence);
     void resetSelectedShortcut();
@@ -96,6 +98,7 @@ private:
     QSpinBox* m_stillHoldFrames = nullptr;
     QComboBox* m_sequenceFrameRate = nullptr;
     QLabel* m_apiStatus = nullptr;
+    QLineEdit* m_shortcutSearch = nullptr;
     QTableWidget* m_shortcutTable = nullptr;
     QKeySequenceEdit* m_shortcutEdit = nullptr;
     QPushButton* m_clearShortcut = nullptr;

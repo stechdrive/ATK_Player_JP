@@ -39,6 +39,7 @@ QWidget#ReviewLibraryPage { background-color: %1; }
 QListWidget#ReviewSections { background-color: %2; border: none; border-right: 1px solid %3; padding: 12px 8px; }
 QListWidget#ReviewSections::item { padding: 8px 10px; border-radius: 4px; }
 QListWidget#ReviewSections::item:selected { background-color: %4; border-left: 0; color: %5; }
+QLabel#ReviewLibraryEmpty { color: %5; font-size: 15px; }
 QLabel#ReviewLibraryTitle { color: %6; font-size: 20px; font-weight: 600; letter-spacing: 1px; }
 QFrame#ReviewRow { background-color: %7; border: 1px solid %3; border-radius: 6px; }
 QFrame#ReviewRow:hover { background-color: %8; }
@@ -161,6 +162,19 @@ ReviewLibraryPage::ReviewLibraryPage(review::ReviewLibrary* library, QWidget* pa
     connect(openMedia, &QPushButton::clicked, this, &ReviewLibraryPage::openMediaRequested);
     connect(newReview, &QPushButton::clicked, this, &ReviewLibraryPage::newReviewRequested);
 
+    m_resume = new QWidget(main);
+    auto* resumeRow = new QHBoxLayout(m_resume);
+    resumeRow->setContentsMargins(0, 0, 0, 0);
+    auto* back = new QPushButton(icons::icon(QStringLiteral("chevron-left")), tr("Return to Player"), m_resume);
+    back->setObjectName(QStringLiteral("ReviewLibraryBack"));
+    connect(back, &QPushButton::clicked, this, &ReviewLibraryPage::returnToPlayerRequested);
+    m_current = new ElidedLabel({}, Qt::ElideMiddle, m_resume);
+    m_current->setObjectName(QStringLiteral("ReviewLibraryCurrent"));
+    resumeRow->addWidget(back);
+    resumeRow->addWidget(m_current, 1);
+    column->addWidget(m_resume);
+    m_resume->hide();
+
     auto* filterRow = new QHBoxLayout;
     m_search = new QLineEdit(main);
     m_search->setObjectName(QStringLiteral("ReviewLibrarySearch"));
@@ -179,6 +193,7 @@ ReviewLibraryPage::ReviewLibraryPage(review::ReviewLibrary* library, QWidget* pa
             [this](int index) { if (index >= 0) setOrder(Order(m_sort->itemData(index).toInt())); });
 
     auto* scroll = new QScrollArea(main);
+    m_scroll = scroll;
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     // Rows fit the width (long paths shorten), so never scroll sideways.
@@ -193,12 +208,19 @@ ReviewLibraryPage::ReviewLibraryPage(review::ReviewLibrary* library, QWidget* pa
 
     m_empty = new QLabel(main);
     m_empty->setObjectName(QStringLiteral("ReviewLibraryEmpty"));
-    m_empty->setProperty("atkRole", "placeholder");
+    m_empty->setTextFormat(Qt::PlainText);
     m_empty->setAlignment(Qt::AlignCenter);
     m_empty->setWordWrap(true);
-    column->addWidget(m_empty);
+    column->addWidget(m_empty, 1);
 
     refresh();
+}
+
+void ReviewLibraryPage::setPlaybackContext(const QString& description)
+{
+    m_current->setText(description);
+    m_current->setToolTip(description);
+    m_resume->setVisible(!description.isEmpty());
 }
 
 void ReviewLibraryPage::setSection(Section section)
@@ -253,14 +275,14 @@ void ReviewLibraryPage::refresh()
 
     QString empty;
     if (m_library->reviews().isEmpty())
-        empty = tr("No reviews yet.\nClick New Review and choose a folder of clips: each clip becomes an item in "
-                   "the review, in the order you choose.\nAlready have review projects? Click Add Existing to list them.");
+        empty = tr("Drop videos or folders here to play them.\nTo save a review, choose New Review.");
     else if (shown.isEmpty() && !search.isEmpty())
         empty = tr("No reviews match \"%1\".").arg(search);
     else if (shown.isEmpty() && m_section == Section::Starred)
         empty = tr("No starred reviews. Star a review to keep it here.");
     else if (shown.isEmpty() && m_section == Section::Archived)
         empty = tr("Nothing archived.");
+    m_scroll->setVisible(empty.isEmpty());
     m_empty->setText(empty);
     m_empty->setVisible(!empty.isEmpty());
 

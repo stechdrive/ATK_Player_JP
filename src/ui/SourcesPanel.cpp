@@ -7,6 +7,7 @@
 
 #include "media/MediaSource.h"
 #include "project/Project.h"
+#include "timeline/ReviewSequence.h"
 
 #include <QComboBox>
 #include <QApplication>
@@ -28,6 +29,24 @@
 #include <algorithm>
 
 namespace atk::ui {
+namespace {
+
+QString shortShotName(const QString& name)
+{
+    const auto shot = timeline::EditReview::shotKey(name).section(QLatin1Char('/'), -1);
+    if (shot.isEmpty()) return {};
+    const auto take = timeline::ReviewSequence::takeTag(name);
+    return take.isEmpty() ? shot : shot + QLatin1Char(' ') + take;
+}
+
+void markDisplayed(QListWidgetItem* item, bool current)
+{
+    item->setData(playlistrole::Active, current);
+    item->setData(Qt::AccessibleDescriptionRole, current ? SourcesPanel::tr("In viewer") : QString());
+}
+
+} // namespace
+
 namespace {
 QString durationText(qint64 durationUs)
 {
@@ -427,7 +446,7 @@ void SourcesPanel::setProject(project::Project* project)
         connect(m_project, &project::Project::activeIndexChanged, this, [this](int index) {
             if (m_showingSingleSource || m_reorderPending) return;
             for (int row = 0; row < m_list->count(); ++row)
-                m_list->item(row)->setData(playlistrole::Active, row == index);
+                markDisplayed(m_list->item(row), row == index);
             updateFolderPosition(index);
         });
         // Drawing and notes change only the counts: update the card in place
@@ -452,7 +471,8 @@ void SourcesPanel::setCurrentMedia(const QString& fileName, const QString& descr
 
     auto* item = new QListWidgetItem(fileName, m_list);
     item->setData(playlistrole::Order, 1);
-    item->setData(playlistrole::Active, true);
+    item->setData(playlistrole::ShotLabel, shortShotName(fileName));
+    markDisplayed(item, true);
     item->setData(playlistrole::Subtitle, description);
     item->setToolTip(description.isEmpty() ? fileName : fileName + QLatin1Char('\n') + description);
     m_list->setCurrentRow(0);
@@ -558,7 +578,8 @@ void SourcesPanel::refresh()
                 if (selected.contains(entry.id)) item->setSelected(true);
                 item->setData(playlistrole::Order, order);
                 item->setData(playlistrole::Subtitle, state);
-                item->setData(playlistrole::Active, current);
+                item->setData(playlistrole::ShotLabel, shortShotName(name));
+                markDisplayed(item, current);
                 item->setData(playlistrole::Unavailable, unavailable);
                 item->setData(playlistrole::FrameCount,
                               entry.availability == project::SourceAvailability::Ready

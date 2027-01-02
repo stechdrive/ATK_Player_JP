@@ -26,11 +26,14 @@ public:
     void showFrame(const timeline::ReviewSequence& edit, const media::VideoFrame& frame,
                    bool available, bool previousAvailable, bool audioAvailable);
     bool latestOnly() const;
+    const QString& picture() const { return m_picture; }
+    const QString& reviewHint() const { return m_reviewHint; }
     void setRollReport(const QString& summary, const QStringList& details);
 
 signals:
     void navigate(int cut);
     void filterChanged();
+    void pictureChanged();
     void returnToSequence();
     void openShot(bool compare);
     void chooseTake();
@@ -56,7 +59,7 @@ private:
     QComboBox* m_cuts;
     QCheckBox* m_latest;
     QLabel* m_info;
-    QString m_lastInfo, m_status;
+    QString m_lastInfo, m_status, m_picture, m_reviewHint;
 };
 
 } // namespace atk::ui

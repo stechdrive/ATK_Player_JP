@@ -349,6 +349,7 @@ void ViewerWidget::setPlaceholderSubtext(const QString& text)
 
 void ViewerWidget::setCornerLabel(const QString& label)
 {
+    if (m_cornerLabel == label) return;
     m_cornerLabel = label;
     update();
 }

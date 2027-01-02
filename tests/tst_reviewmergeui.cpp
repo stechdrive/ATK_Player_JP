@@ -245,13 +245,16 @@ void TestReviewMergeUi::mergeEmptyAndToggle()
     authorA->setCheckState(0, Qt::Unchecked);
     QVERIFY(!window.visibleReviewers().accepts(QStringLiteral("A")));
 #endif
+    QCOMPARE(undo->text(), QStringLiteral("レビュー情報の統合を取り消す"));
     undo->trigger();
     QVERIFY(window.visibleReviewers().all());
     QVERIFY(project->entries().isEmpty());
     QVERIFY(project->lockedAuthors().isEmpty());
     QVERIFY(!project->needsSavePrompt());
     QVERIFY(redo->isEnabled());
+    QCOMPARE(redo->text(), QStringLiteral("レビュー情報の統合をやり直す"));
     redo->trigger();
+    QCOMPARE(undo->text(), QStringLiteral("レビュー情報の統合を取り消す"));
     QCOMPARE(project->entries().size(), 3);
     QCOMPARE(project->entries()[0].annotations.frame(9).items.size(), 2);
     QVERIFY(project->lockedAuthors().contains(QStringLiteral("A")));

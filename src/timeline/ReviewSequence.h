@@ -120,6 +120,7 @@ public:
     struct Result {
         int added = 0, changed = 0, kept = 0;
         QVector<int> check, applied, retained;
+        QHash<int, QString> reasons; // Only for the import report, never saved into a project.
     };
     Result addRoll(const QVector<SequenceTake>& incoming);
 

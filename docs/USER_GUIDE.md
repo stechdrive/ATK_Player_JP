@@ -4,6 +4,7 @@ This guide walks through a typical review: turning a folder of submitted clips
 into a review, naming the clips after the people who made them, playing them
 back, and sending notes. For installation see the [README](../README.md); for
 every menu command and its shortcut see **Edit → Preferences → Shortcuts**.
+Search by command, current shortcut or default shortcut.
 
 ---
 
@@ -34,6 +35,8 @@ Player is started on its own. You can turn it off under **Edit → Preferences**
 and return to it at any time with **File → Review Library** (`Ctrl+Shift+H`).
 Opening the library pauses playback. You can search, open a review or save
 the current project while the player shortcuts and editing commands are off.
+Choose **Return to Player** above the list to resume at the same frame,
+including in an unsaved project.
 
 The library is a small list kept with your ATK Player settings
 (`reviews.json` in the application data folder). The reviews themselves are
@@ -142,8 +145,8 @@ open, nothing is renamed and you are told which file.
 
 The **playlist** on the left shows a card for each clip: its number in a
 strip down the left edge, a thumbnail, the frame count, and badges for notes,
-drawings and status. The loaded clip's number strip is filled with the accent
-colour. Click a card to select it, press `Enter` to open it or double-click to
+drawings and status. **In viewer** marks the displayed clip, even when a
+different card is selected. Click a card to select it, press `Enter` to open it or double-click to
 play it. Shift-click selects a range and Ctrl-click adds or removes individual
 cards. Drag the selection or use the arrows to move it. The minus button removes
 selected clips from the playlist and leaves the files on disk. Hidden clips
@@ -262,7 +265,8 @@ The brackets on the timeline show the section that plays, loops and exports,
 including both endpoints. You can still click or step outside the marks.
 Playing from outside the range starts at the in point.
 
-Click **Range** to use the entire clip. Click **Full** to restore the marks.
+Click **Range** to use the entire clip. Click **Full (marks kept)** to
+restore the range. **Full** on its own means there are no saved marks.
 The `\` key also switches between them. Right-click any of the three buttons
 and choose **Clear In/Out Points** to remove both marks. Each clip saves its
 own marks in the review project.
@@ -319,8 +323,11 @@ For a standalone playlist, set up the edit and audio as follows.
    Select a take, press `Enter` to open it,
    check the cut and green range, and press `Space` to play or pause.
 
-You can also drop the picture EDLs and mix together. Dropping EDLs alone
-is for importing markers. In the setup dialog, **Auto**
+You can also drop the picture EDLs and mix together. A label shows what
+will open before you release the files. EDLs alone create footage markers
+on an open clip. With no clip open, EDLs alone set up sequence review.
+During sequence playback, EDLs with or without audio open sequence setup.
+In the setup dialog, **Auto**
 checks the EDL folder, nearby audio bins and the corresponding dated media
 folder. Choose a file by name in **Audio source**. Use **Select audio…** for
 a file outside the list or a movie with sound.
@@ -400,9 +407,11 @@ audio. With **Edit audio** selected the export uses A's original audio.
    duration and displays a card when there is no reference picture.
 3. Drop each new roll in turn. A unique higher take with matching production,
    episode, shot and take series replaces the earlier picture. Choose
-   **Latest changes** to limit the cut list and arrows to the latest changes.
+   **Navigate changed cuts only** to limit the cut list and arrows to the latest changes.
    Playback still includes surrounding shots. Choose **••• > Last import…**
    below the picture to see replacements, ties and skipped movies.
+   The report separates shots flagged by this import from all pending shots.
+   **Choose take** shows how many are still pending.
    To undo the assignments, press `Ctrl+Z` after import. The new clips remain
    available and takes manually changed since the import keep their selections.
 4. Click **Choose take…** and select **Check match** to resolve ties or inspect
@@ -422,7 +431,7 @@ current cut or, at its first frame, to the preceding cut. During playback,
 press **Up** again quickly to go back another cut without pausing. You can
 also use **View > Previous Cut** and **View > Next Cut**, or the arrows on
 either side of the cut list below the picture.
-**Latest changes** limits these jumps to the last roll. When reviewing an
+**Navigate changed cuts only** limits these jumps to the last roll. When reviewing an
 individual clip the same keys follow its footage markers.
 
 #### Use a full-length reference movie
@@ -504,7 +513,8 @@ Check titles, speed changes and composites against the editorial reference.
   faint bar under the timeline shows how far each one holds. The arrow beside
   the button chooses what drawing on a held frame does: **Add to Current
   Drawing** adds the strokes to the held drawing, on the frame it was drawn
-  on; **Add New Drawing** starts a new drawing on the frame on screen, which
+  on. The top left of the viewer identifies the frame you will edit.
+  **Add New Drawing** starts a new drawing on the frame on screen, which
   then holds from there. Erasing, moving or clearing a held drawing changes it
   where it was drawn. **Don't Hold Drawings** turns it off. Holding is a view
   setting: exports keep their own "keep on screen" choice.

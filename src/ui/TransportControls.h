@@ -36,6 +36,7 @@ public:
 
     /// Updates the play/pause button to match the transport.
     void setPlaying(bool playing);
+    void setPlaybackAvailable(bool available);
     void setPlaybackFolder(const QString& folder, bool loop);
     QAction* folderPassAction() const { return m_folderPass; }
     QAction* folderLoopAction() const { return m_folderLoop; }

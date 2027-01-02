@@ -93,6 +93,7 @@ ReviewHeaderBar::ReviewHeaderBar(QWidget* parent) : QWidget(parent)
     m_clip = new QLabel(this);
     m_clip->setObjectName(QStringLiteral("ReviewHeaderClip"));
     m_clip->setStyleSheet(QStringLiteral("font-weight: 600; font-size: 13px;"));
+    m_clip->setTextFormat(Qt::PlainText);
     m_clip->setTextInteractionFlags(Qt::TextSelectableByMouse);
 
     m_status = new QComboBox(this);
@@ -150,9 +151,9 @@ void ReviewHeaderBar::setLocation(const QString& projectName, const QString& cli
 {
     m_project->setText(projectName);
     m_project->setVisible(!projectName.isEmpty());
-    m_separator->setVisible(!projectName.isEmpty() && hasClip);
-    m_clip->setText(hasClip ? clipName : tr("No clip loaded"));
-    m_clip->setEnabled(hasClip);
+    m_separator->setVisible(!projectName.isEmpty() && !clipName.isEmpty());
+    m_clip->setText(clipName.isEmpty() ? tr("No clip loaded") : clipName);
+    m_clip->setEnabled(!clipName.isEmpty());
     m_status->setEnabled(hasClip);
     m_export->setEnabled(hasClip);
     m_folder->setEnabled(hasClip);

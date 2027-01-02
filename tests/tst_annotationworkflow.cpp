@@ -860,6 +860,8 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
     QTest::keyClicks(panel->composer(), QStringLiteral("hold this pose"));
     QTest::keyClick(panel->composer(), Qt::Key_Return, Qt::ControlModifier);
 
+    // Even a range excluding the drawing must produce a full-clip PDF.
+    window.playbackController()->setPlaybackRange(40, 54);
     // Click "Export PDF…" and accept the dialog; the finished PDF opens.
     const QString pdf = directory.filePath(QStringLiteral("review_notes.pdf"));
     bool sawDialog = false;
@@ -927,7 +929,8 @@ void TestAnnotationWorkflow::notesPanelExportsAReviewNotesPdf()
                              [](const QWidget* w) { return w->isVisible(); }));
     QVERIFY(tracingOffered);
     QVERIFY(counterOffered);
-    QCOMPARE(summary, QStringLiteral("1 frame(s) will be listed."));
+    QCOMPARE(summary, QStringLiteral("The PDF covers the full clip, including frames outside In/Out.\n"
+                                     "1 frame(s) will be listed."));
     QFile file(pdf);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const auto data = file.readAll();
@@ -2459,6 +2462,8 @@ void TestAnnotationWorkflow::holdDrawingsUntilTheNextDrawing()
         QTRY_COMPARE(viewer->annotationFrame().items.size(), 1);
         QCOMPARE(timeline->holdSpans(), QVector<atk::annotation::HoldSpan>({{30, lastFrame}}));
 
+        // The target is the one-based source frame, visible before the pen goes down.
+        QCOMPARE(viewer->cornerLabel(), QStringLiteral("Adding to drawing on frame 31"));
         // Add to Current: a stroke on the held frame joins frame 30's drawing.
         drawStroke(viewer, {0.2, 0.2}, {0.4, 0.3});
         QCOMPARE(annotations().frame(30).items.size(), 2);
@@ -2470,6 +2475,7 @@ void TestAnnotationWorkflow::holdDrawingsUntilTheNextDrawing()
         // Add New: a stroke on the held frame starts a drawing on frame 40,
         // which then holds from there.
         command(window, "draw.holdAddNew")->trigger();
+        QVERIFY(viewer->cornerLabel().isEmpty());
         QVERIFY(command(window, "draw.holdDrawings")->isChecked());
         drawStroke(viewer, {0.2, 0.2}, {0.4, 0.3});
         QCOMPARE(annotations().frame(40).items.size(), 1);

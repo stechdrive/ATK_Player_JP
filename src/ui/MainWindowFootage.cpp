@@ -272,11 +272,15 @@ void MainWindow::updateBoundaryActions()
     const bool hasTargets = sequence
         ? m_playback->metadata().isReviewSequence && !m_project->sequence()->visibleCuts.isEmpty()
         : !m_timeline->footageMarkers().isEmpty();
-    const bool enabled = hasTargets && m_playback->hasMedia() && m_playback->state() != playback::PlayerState::Error;
-    for (auto id : {CommandId::PreviousFootageMarker, CommandId::NextFootageMarker}) {
+    const bool enabled = hasTargets && transportReady();
+    for (auto id : {CommandId::PreviousPlaylistItem, CommandId::NextPlaylistItem,
+                    CommandId::PreviousFootageMarker, CommandId::NextFootageMarker}) {
         auto* action = m_commands->action(id);
-        action->setText(commands::find(id)->title(sequence));
-        action->setEnabled(enabled);
+        const auto title = commands::find(id)->title(sequence);
+        action->setText(title);
+        action->setToolTip(title);
+        const bool playlist = id == CommandId::PreviousPlaylistItem || id == CommandId::NextPlaylistItem;
+        action->setEnabled(playlist && !sequence ? !m_project->entries().isEmpty() : enabled);
     }
 }
 

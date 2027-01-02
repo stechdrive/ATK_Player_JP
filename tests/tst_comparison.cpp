@@ -14,6 +14,7 @@
 #include "ui/ViewerWidget.h"
 #include "api/ApiServer.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
@@ -24,6 +25,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QJsonObject>
 #include <QMimeData>
 #include <QUrl>
@@ -114,6 +116,7 @@ private slots:
     void comparisonEndDoesNotAdvancePlaylist();
     void compareAudioModesAreTransientAndMapped();
     void externalAudioValidationAndSilentMode();
+    void cancelledNewProjectKeepsComparison();
     void selectedAudioControlsWaveformMapping();
     void firstExternalWaveformIsAuthoritative();
     void audioModeChangeCannotPinVisualPlayhead();
@@ -752,6 +755,59 @@ void TestComparison::compareAudioModesAreTransientAndMapped()
     QCOMPARE(window.project()->isModified(), modified);
 }
 
+void TestComparison::cancelledNewProjectKeepsComparison()
+{
+    QTemporaryDir dir;
+    atk::ui::MainWindow window(dir.filePath(QStringLiteral("settings.ini")));
+    window.show();
+    QVERIFY(window.openProjectFile(writeProject(dir)));
+    auto* pc = window.playbackController();
+    QTRY_COMPARE(pc->state(), PlayerState::Ready);
+    command(window, "view.toggleComparison")->trigger();
+    QTRY_VERIFY(window.compareVideoLane() && window.compareVideoLane()->isReady());
+    auto* view = window.findChild<QComboBox*>(QStringLiteral("CompareViewMode"));
+    auto* audio = window.findChild<QComboBox*>(QStringLiteral("CompareAudioMode"));
+    auto* offset = window.findChild<QSpinBox*>(QStringLiteral("CompareBOffsetFrames"));
+    QVERIFY(view && audio && offset);
+    auto* session = window.compareSession();
+    const auto wave = media("atk_external_32k.wav");
+    session->setExternalAudioPath(wave);
+    audio->setCurrentIndex(2);
+    QTRY_VERIFY(pc->comparisonAudioAvailable());
+    command(window, "audio.externalOffsetForwardFrame")->trigger();
+    offset->setValue(3);
+    pc->seekFrame(12);
+    QTRY_COMPARE(pc->currentFrame(), 12);
+    window.project()->setExportFolder(dir.path());
+    QVERIFY(window.project()->needsSavePrompt());
+    const auto a = session->sourceAId();
+    const auto b = session->sourceBId();
+    for (auto mode : {CompareLayout::Wipe, CompareLayout::SideBySide, CompareLayout::Difference}) {
+        view->setCurrentIndex(view->findData(static_cast<int>(mode)));
+        QCOMPARE(session->layout(), mode);
+        bool cancelled = false;
+        QTimer::singleShot(0, &window, [&] {
+            if (auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                cancelled = true;
+                if (mode == CompareLayout::Wipe) dialog->button(QMessageBox::Cancel)->click();
+                else if (mode == CompareLayout::SideBySide) QTest::keyClick(dialog, Qt::Key_Escape);
+                else dialog->reject();
+            }
+        });
+        command(window, "file.newProject")->trigger();
+        QVERIFY(cancelled && window.isComparisonActive());
+        QCOMPARE(session->sourceAId(), a);
+        QCOMPARE(session->sourceBId(), b);
+        QCOMPARE(session->layout(), mode);
+        QCOMPARE(session->sourceBOffsetUs(), qint64(125'000));
+        QCOMPARE(session->audioMode(), atk::playback::CompareAudioMode::External);
+        QCOMPARE(session->externalAudioPath(), wave);
+        QCOMPARE(session->externalAudioOffsetUs(), qint64(41'667));
+        QCOMPARE(pc->currentFrame(), 12);
+        QVERIFY(window.project()->needsSavePrompt());
+    }
+}
+
 void TestComparison::externalAudioValidationAndSilentMode()
 {
     QString error;
@@ -766,18 +822,36 @@ void TestComparison::externalAudioValidationAndSilentMode()
     auto* audioMode = window.findChild<QComboBox*>(QStringLiteral("CompareAudioMode"));
     auto* label = window.findChild<QLabel*>(QStringLiteral("CompareExternalAudioName"));
     QVERIFY(audioMode && label);
+    auto* offset = window.findChild<QSpinBox*>(QStringLiteral("CompareExternalOffsetFrames"));
+    auto* plus = command(window, "audio.externalOffsetForwardFrame");
+    auto* minus = command(window, "audio.externalOffsetBackFrame");
+    auto* reset = command(window, "audio.externalOffsetReset");
+    QVERIFY(offset && plus && minus && reset);
+    QVERIFY(!offset->isEnabled() && !plus->isEnabled() && !minus->isEnabled() && !reset->isEnabled());
+    plus->trigger();
+    QCOMPARE(window.compareSession()->externalAudioOffsetUs(), qint64(0));
     window.compareSession()->setExternalAudioPath(media("atk_external_32k.wav"));
     audioMode->setCurrentIndex(2);
     QTRY_COMPARE(window.compareSession()->audioMode(), atk::playback::CompareAudioMode::External);
     QVERIFY(window.playbackController()->hasComparisonAudioOverride());
     QTRY_VERIFY_WITH_TIMEOUT(window.playbackController()->comparisonAudioAvailable(), 5000);
     QVERIFY(label->text().contains(QStringLiteral("atk_external_32k")));
+    QVERIFY(offset->isEnabled() && plus->isEnabled() && minus->isEnabled() && reset->isEnabled());
+    plus->trigger();
+    QCOMPARE(offset->value(), 1);
+    QCOMPARE(window.compareSession()->externalAudioOffsetUs(), qint64(41'667));
+    offset->setValue(2);
+    minus->trigger();
+    QCOMPARE(offset->value(), 1);
+    reset->trigger();
+    QCOMPARE(offset->value(), 0);
     command(window, "file.saveProject")->trigger();
     QFile saved(window.project()->filePath()); QVERIFY(saved.open(QIODevice::ReadOnly));
     const QByteArray json = saved.readAll();
     QVERIFY(!json.contains("externalAudio"));
     QVERIFY(!json.contains("compareAudio"));
-    window.compareSession()->setExternalAudioPath(QString());
+    command(window, "audio.clearExternal")->trigger();
+    QVERIFY(!offset->isEnabled() && !plus->isEnabled() && !minus->isEnabled() && !reset->isEnabled());
     audioMode->setCurrentIndex(0);
     audioMode->setCurrentIndex(2);
     QTRY_VERIFY(label->text().contains(QStringLiteral("No External")));

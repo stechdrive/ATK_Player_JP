@@ -622,7 +622,9 @@ void TestPlaylistEnd::aboutDialogCreditsBothAuthors()
     const auto* title = dialog->findChild<QLabel*>(QStringLiteral("AboutVersion"));
     QVERIFY(title && title->text().contains(QStringLiteral(ATK_VERSION_STRING)));
     const auto* credits = dialog->findChild<QLabel*>(QStringLiteral("AboutCredits"));
-    QVERIFY(credits && credits->text().contains(QStringLiteral("Unofficial")));
+    QVERIFY(credits && credits->text().contains(QStringLiteral("Developed and distributed by stechdrive")));
+    QVERIFY(credits->text().contains(QStringLiteral("ATK Player by David Shepstone")));
+    QVERIFY(!credits->text().contains(QStringLiteral("Unofficial")));
     const auto* license = dialog->findChild<QPlainTextEdit*>(QStringLiteral("LicenseText"));
     QVERIFY(license && license->isReadOnly());
     QVERIFY(license->toPlainText().contains(QStringLiteral("Copyright (c) 2026 David Shepstone")));

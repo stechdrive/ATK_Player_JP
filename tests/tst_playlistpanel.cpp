@@ -836,6 +836,9 @@ void TestPlaylistPanel::doubleClickPlaysOnlyTheRequestedClip()
     clickClip(list, 3, Qt::ControlModifier);
     QCOMPARE(player->state(), PlayerState::Ready);
     QCOMPARE(project->activeIndex(), 0);
+    QVERIFY(list->item(0)->data(role::Active).toBool());
+    QCOMPARE(list->item(0)->data(Qt::AccessibleDescriptionRole).toString(), QStringLiteral("In viewer"));
+    QVERIFY(!list->item(1)->data(role::Active).toBool());
     clickClip(list, 1, {}, true);
     QTRY_VERIFY_WITH_TIMEOUT(player->isPlaying(), 10000);
     QCOMPARE(project->activeIndex(), 1);
@@ -860,6 +863,9 @@ void TestPlaylistPanel::doubleClickPlaysOnlyTheRequestedClip()
     player->pause();
     clickClip(list, 2, {}, true);
     QCOMPARE(project->activeIndex(), 1);
+    QVERIFY(!list->item(0)->data(role::Active).toBool());
+    QVERIFY(list->item(1)->data(role::Active).toBool());
+    QVERIFY(!list->item(2)->data(role::Active).toBool());
     QVERIFY(!player->isPlaying());
     clickClip(list, 3);
     QTest::keyClick(list, Qt::Key_Return);
@@ -941,6 +947,12 @@ void TestPlaylistPanel::cardsCarryTheClipDetails()
     QVERIFY(second->data(role::Unavailable).toBool());
     QVERIFY(!second->data(role::Active).toBool());
     QCOMPARE(second->data(role::Subtitle).toString(), QStringLiteral("Missing"));
+
+    const auto name = QStringLiteral("A_long_production_name-11_007_T23_F048.mov");
+    QVERIFY(project.setDisplayName(project.entries().first().id, name));
+    QCOMPARE(list->item(0)->text(), name);
+    QCOMPARE(list->item(0)->data(role::ShotLabel).toString(), QStringLiteral("C007 T23"));
+    QVERIFY(list->item(1)->data(role::ShotLabel).toString().isEmpty());
 
     // Cards are a fixed height and the list never scrolls sideways.
     QCOMPARE(list->sizeHintForRow(0), ui::PlaylistCardDelegate::kCardHeight);

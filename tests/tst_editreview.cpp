@@ -13,6 +13,7 @@
 #include "timeline/Timecode.h"
 #include "ui/EditReviewBar.h"
 #include "ui/EditReviewDialog.h"
+#include "ui/ExportDialog.h"
 #include "ui/Language.h"
 #include "ui/MainWindow.h"
 
@@ -30,6 +31,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QToolButton>
 #include <QTest>
 #include <QUrl>
@@ -673,6 +675,18 @@ void TestEditReview::playAndSwitch()
     QVERIFY(choice && mode && first && details);
     QVERIFY(window.inOutToggle()->toolTip().contains(QStringLiteral("［素材全尺］")));
     QVERIFY(details->text().contains(QStringLiteral("中抜き 4コマ")));
+    QString exportSummary;
+    QTimer::singleShot(0, &window, [&] {
+        if (auto* output = window.findChild<ui::ExportDialog*>()) {
+            auto* summary = output->findChild<QLabel*>(QStringLiteral("ExportReviewSummary"));
+            if (summary) exportSummary = summary->text();
+            output->reject();
+        }
+    });
+    action(window, "file.exportReview")->trigger();
+    QVERIFY(exportSummary.contains(QStringLiteral("中抜き")));
+    QVERIFY(exportSummary.contains(QStringLiteral("編集音声は含まれません")));
+    QVERIFY(exportSummary.contains(window.exportSnapshot().audioSummary()));
     QVERIFY(next->isEnabled() && prev->isEnabled());
     auto* quick = bar->findChild<QToolButton*>(QStringLiteral("EditQuickAudio"));
     QVERIFY(quick && quick->isVisible() && quick->menu()->actions().size() == 2);

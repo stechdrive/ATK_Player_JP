@@ -1,9 +1,10 @@
 ATK PLAYER JP THIRD-PARTY NOTICES
 =================================
 
-ATK Player JP is an unofficial Japanese adaptation. The MIT license covers the
-original application and the JP modifications. Each dependency retains its own
-license. See the accompanying texts and the in-app About dialog.
+ATK Player JP is developed and distributed by stechdrive, based on ATK Player
+by David Shepstone. The MIT license covers the original application and the JP
+modifications. Each dependency retains its own license. See the accompanying
+texts and the in-app About dialog.
 
 Source-bearing builds include licenses/dependencies/SOURCE_MATERIALS.md,
 SHA256SUMS.txt, component notices, build records and corresponding sources.

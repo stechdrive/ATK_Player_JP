@@ -137,7 +137,7 @@ class UserGuideTests(unittest.TestCase):
             self.assertIsNotNone(index.find(f"./tr/td/a[@href='#{anchor}']"))
         chapter = self.html.split('<h2 id="sequence">')[1].split("<h2", 1)[0]
         for label in ("［編集］→［通しチェックの設定…］", "［通しチェックを作成］",
-                      "［取り込み結果…］", "［今回の変更だけ］", "［前のテイクと比較］", "［通しチェックに戻る］",
+                      "［取り込み結果…］", "今回の要確認", "未解決 計", "［変更カットだけに移動］", "［前のテイクと比較］", "［通しチェックに戻る］",
                       "同名", "使用コマ", "通し映像", ".atkproj", "［表示］→［プレイリスト］", "F4",
                       "［バラチェック］の一覧", "［通しチェック］にドロップ", "EDLにない動画"):
             self.assertIn(label, chapter)
@@ -153,7 +153,7 @@ class UserGuideTests(unittest.TestCase):
             self.assertIn('href="#sequence-cuts"', row)
             self.assertIn(command, row)
             self.assertIn(f"［表示］→［{direction}の尺マーカーへ］", row)
-        for term in ("再生中", "一時停止中", "［今回の変更だけ］", "バラチェック"):
+        for term in ("再生中", "一時停止中", "［変更カットだけに移動］", "バラチェック"):
             self.assertIn(term, section)
 
     def test_reference_movie_and_coverage_instructions(self):

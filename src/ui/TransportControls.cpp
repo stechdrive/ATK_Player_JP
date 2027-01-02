@@ -480,6 +480,12 @@ void TransportControls::setPlaybackFolder(const QString& folder, bool loop)
     if (isVisible()) arrangeButtons();
 }
 
+void TransportControls::setPlaybackAvailable(bool available)
+{
+    m_speedButton->setEnabled(available);
+    m_speedButton->menu()->menuAction()->setEnabled(available);
+}
+
 void TransportControls::setPlaying(bool playing)
 {
     if (m_playPauseButton == nullptr) {

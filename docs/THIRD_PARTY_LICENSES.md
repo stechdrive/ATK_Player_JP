@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-**ATK Player JP** is an unofficial local adaptation of ATK Player 0.6.1.
+**ATK Player JP** is developed and distributed by stechdrive, based on ATK Player 0.6.1 by David Shepstone.
 The [MIT license](../LICENSE) covers the original work by David Shepstone and the JP changes by stechdrive.
 The Windows entry point and embedded Qt Japanese catalog use the
 [BSD-3-Clause license](../packaging/windows/licenses/Qt-BSD-3-Clause.txt).
