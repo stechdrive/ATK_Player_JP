@@ -79,7 +79,7 @@ void TestTimelineModel::inOutMarksKeepTheTimelineAndConfinePlayback()
     model.setFrameCount(100);
     QVERIFY(!model.hasPlaybackMarks());
 
-    // [ at frame 21 and ] at frame 60: marks on the timeline, which keeps
+    // I at frame 21 and O at frame 60: marks on the timeline, which keeps
     // showing the whole clip; playback runs between them.
     model.setCurrentFrame(20);
     model.setRangeInAtCurrentFrame();
@@ -92,15 +92,15 @@ void TestTimelineModel::inOutMarksKeepTheTimelineAndConfinePlayback()
     QCOMPARE(model.effectiveStartFrame(), qint64(20));
     QCOMPARE(model.effectiveEndFrame(), qint64(59));
 
-    // Zoomed in on part of the marks, playback keeps to what both allow.
+    // Neither a partial intersection nor zooming away changes what plays.
+    QSignalSpy changed(&model, &TimelineModel::playbackRangeChanged);
     model.setViewportRange(40, 80);
-    QCOMPARE(model.effectiveStartFrame(), qint64(40));
+    QCOMPARE(model.effectiveStartFrame(), qint64(20));
     QCOMPARE(model.effectiveEndFrame(), qint64(59));
-    // Zoomed away from them altogether, the visible range plays.
     model.setViewportRange(70, 90);
-    QCOMPARE(model.effectiveStartFrame(), qint64(70));
-    QCOMPARE(model.effectiveEndFrame(), qint64(90));
-    model.fitViewport();
+    QCOMPARE(model.effectiveStartFrame(), qint64(20));
+    QCOMPARE(model.effectiveEndFrame(), qint64(59));
+    QCOMPARE(changed.size(), 0);
 
     // Off: the whole clip plays and the marks are kept; on puts them back.
     model.setPlaybackMarksEnabled(false);
@@ -110,7 +110,7 @@ void TestTimelineModel::inOutMarksKeepTheTimelineAndConfinePlayback()
     QCOMPARE(model.effectiveEndFrame(), qint64(99));
     model.setPlaybackMarksEnabled(true);
     QCOMPARE(model.playbackRange(), (PlaybackRange{20, 59, true}));
-    // [ while off turns them back on with the kept out point.
+    // I while off turns them back on with the kept out point.
     model.setPlaybackMarksEnabled(false);
     model.setCurrentFrame(30);
     model.setRangeInAtCurrentFrame();
@@ -122,6 +122,8 @@ void TestTimelineModel::inOutMarksKeepTheTimelineAndConfinePlayback()
     model.clearPlaybackRange();
     QVERIFY(!model.hasPlaybackMarks());
     QVERIFY(!model.hasKeptMarks());
+    QCOMPARE(model.viewport().startFrame(), qint64(70));
+    QCOMPARE(model.viewport().endFrame(), qint64(90));
     QCOMPARE(model.effectiveStartFrame(), qint64(0));
     QCOMPARE(model.effectiveEndFrame(), qint64(99));
 }

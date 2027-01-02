@@ -109,8 +109,6 @@ PlaybackController::PlaybackController(timeline::TimelineModel* timeline, QObjec
     m_navigationTimer->setTimerType(Qt::PreciseTimer);
     connect(m_navigationTimer, &QTimer::timeout,
             this, &PlaybackController::presentNextNavigationFrame);
-    connect(m_timeline, &timeline::TimelineModel::viewportChanged,
-            this, [this] { onReviewRangeChanged(); });
     connect(m_timeline, &timeline::TimelineModel::playbackRangeChanged,
             this, [this] { onReviewRangeChanged(); });
 
@@ -1171,7 +1169,7 @@ void PlaybackController::activateReviewRange(int64_t startFrame, int64_t endFram
 {
     const bool continuePlaying = isPlaying();
     m_applyingReviewRange = true;
-    m_timeline->setViewportRange(startFrame, endFrame);
+    setPlaybackRange(startFrame, endFrame);
     m_applyingReviewRange = false;
     const int64_t start = m_timeline->effectiveStartFrame();
     if (continuePlaying) restartPlaybackAtFrame(start);
@@ -1195,7 +1193,7 @@ void PlaybackController::skipBySeconds(int seconds)
     const long double scaled = static_cast<long double>(targetUs) * rate.numerator
         / (1'000'000.0L * rate.denominator);
     const int64_t frame = static_cast<int64_t>(std::llround(scaled));
-    seekFrame(std::clamp(frame, m_timeline->viewport().startFrame(), navigableLastFrame()));
+    seekFrame(frame);
 }
 
 void PlaybackController::onAudioPrimed(int bufferedMs, qint64 mediaOriginUs,
@@ -1466,11 +1464,10 @@ int64_t PlaybackController::effectiveLastFrame() const
     return m_timeline->effectiveEndFrame();
 }
 
-int64_t PlaybackController::navigableLastFrame() const
+int64_t PlaybackController::navigationTarget(int64_t frame) const
 {
-    // Seeking, scrubbing and stepping go anywhere on the visible timeline,
-    // past the in/out marks too; only playback keeps between them.
-    return m_timeline->viewport().endFrame();
+    // A zoomed ruler and the playback marks never block manual navigation.
+    return std::clamp<int64_t>(frame, 0, std::max<int64_t>(0, m_timeline->lastFrame()));
 }
 
 int PlaybackController::displayIntervalMs() const
@@ -1751,9 +1748,7 @@ void PlaybackController::stop()
 
 void PlaybackController::seekAndShow(int64_t frame, bool keepPlaying)
 {
-    const int64_t start = editOnly() ? 0 : m_timeline->viewport().startFrame();
-    const int64_t end = editOnly() ? m_timeline->lastFrame() : navigableLastFrame();
-    const int64_t target = std::clamp(frame, start, end < 0 ? frame : end);
+    const int64_t target = navigationTarget(frame);
 
     if (inPlaceholderMode()) {
         m_timeline->setCurrentFrame(target);
@@ -1809,10 +1804,7 @@ void PlaybackController::seekFrame(int64_t frame)
     // The queue holds the future of the *old* position, so it goes. The cache
     // deliberately does not -- see below.
     m_queue.clear();
-    const int64_t end = editOnly() ? m_timeline->lastFrame() : navigableLastFrame();
-    const int64_t start = editOnly() ? 0 : m_timeline->viewport().startFrame();
-    m_navigationFrame = std::clamp(frame, start,
-                                   end < 0 ? frame : end);
+    m_navigationFrame = navigationTarget(frame);
     if (editOnly()) m_edit.navigation = m_edit.path.offsetOf(m_navigationFrame, m_edit.position);
 
     // The cache is deliberately *not* cleared here. Its frames still belong to
@@ -1849,9 +1841,7 @@ void PlaybackController::scrubToFrame(int64_t frame)
     if (!m_scrubbing) {
         beginScrub();
     }
-    const int64_t end = navigableLastFrame();
-    m_latestScrubFrame = std::clamp(frame, m_timeline->viewport().startFrame(),
-                                    end < 0 ? frame : end);
+    m_latestScrubFrame = navigationTarget(frame);
     m_navigationFrame = m_latestScrubFrame;
 
     // Audio follows the pointer, not the decoder: the grain is requested for
@@ -2104,9 +2094,8 @@ void PlaybackController::stepByFrames(int delta)
 
     // Clamp the distance before adding it. Near an edge a five-frame step
     // reaches the last available picture, and a further press stays silent.
-    const auto& viewport = m_timeline->viewport();
-    const auto distance = std::clamp<int64_t>(delta, viewport.startFrame() - m_navigationFrame,
-                                              viewport.endFrame() - m_navigationFrame);
+    const auto distance = std::clamp<int64_t>(delta, -m_navigationFrame,
+                                              m_timeline->lastFrame() - m_navigationFrame);
     if (distance == 0 || (distance > 0) != (delta > 0)) return;
 
     emit authoritativeNavigationStarted();

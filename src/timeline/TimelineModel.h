@@ -58,9 +58,8 @@ public:
     void setViewportRange(int64_t startFrame, int64_t endFrame);
     void ensureFrameVisible(int64_t frame);
 
-    /// First and last frame playback should visit: the in/out marks, within
-    /// the visible viewport. The playhead itself can go anywhere in the
-    /// viewport; playback starts again from the in mark.
+    /// Inclusive playback and export bounds, independent of timeline zoom and pan.
+    /// A stopped playhead can visit any source frame, even outside these marks.
     int64_t effectiveStartFrame() const;
     int64_t effectiveEndFrame() const;
     /// True when in/out marks narrower than the clip are set and on.
@@ -124,7 +123,6 @@ signals:
     void viewportChanged(qint64 startFrame, qint64 endFrame);
 
 private:
-    bool marksMeetViewport() const;
     /// Keeps bookmarks sorted by frame so the next/previous lookups stay simple.
     void sortBookmarks();
 

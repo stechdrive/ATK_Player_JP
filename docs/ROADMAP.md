@@ -89,21 +89,18 @@ Delivered so far:
 - **Optional frame-step audio.** A separate, default-off command gives forward
   and backward arrow stepping centred review grains without compromising the
   exact visual navigation queue.
-- **Active animation-review range.** `TimelineViewport` is both the visible
-  interval and inclusive playback boundary. Loop-off stops on the selected end;
-  Loop-on wraps end to start. F restores whole-clip playback.
-- **Animation timeline controls.** A Maya-style lower review-range slider with
-  independent handles and body pan, synchronized one-based numeric start/end
-  fields, adaptive per-frame ticks/labels, and double-click Fit Entire Clip.
+- **Active animation-review range.** In and out points control playback,
+  looping and exports. Turning them off restores the whole clip.
+- **Animation timeline controls.** The wheel zooms at the pointer. A scroll bar
+  appears below the ruler while zoomed in. Panning and fitting the timeline
+  preserve playback bounds.
 - **Session bookmarks.** Stable single-frame markers, exact click navigation,
   wrapping next/previous commands, deletion, and default-on pixel-based scrub
   snapping. The dockable editor now manages names, multiline notes, palette
   colours and exact one-based frame positions. Inclusive ranges are created
   explicitly in the panel by typing Start/End or copying the active review
   range, then render as labelled, capped bands in a compact timeline strip and
-  activate that same `TimelineViewport`. Slider changes alone never create a
-  bookmark and slider double-click remains Fit Entire Clip. Mixed navigation's
-  playhead follows the authoritative presented frame; persistence remains M3 work.
+  set the in and out points on activation.
 - **Viewer zoom and pan.** Viewer Fit, device-pixel 100%, cursor-anchored wheel
   zoom, bounded middle-mouse pan, double-click Fit, and a compact status-bar
   percentage. Navigation persists through playback and frame changes and is

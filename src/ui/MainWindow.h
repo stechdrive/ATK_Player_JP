@@ -28,7 +28,6 @@
 class QDockWidget;
 class QDialog;
 class QLabel;
-class QSpinBox;
 class QToolButton;
 class QSlider;
 class QCloseEvent;
@@ -77,7 +76,6 @@ class PreferencesDialog;
 class SourcesPanel;
 class StatusInfoBar;
 class TimelineWidget;
-class TimelineRangeSlider;
 class TransportControls;
 class ViewerVolume;
 class ViewerWidget;
@@ -206,7 +204,7 @@ public:
     /// category and the new order.
     void applyPlaylistArrangement(const QVector<ArrangePlaylistDialog::Clip>& clips,
                                   const QStringList& categories);
-    /// The In and Out buttons beside the review range (for tests).
+    /// The In and Out buttons in the transport (for tests).
     QToolButton* setInButton() const { return m_setInButton; }
     QToolButton* setOutButton() const { return m_setOutButton; }
     QToolButton* inOutToggle() const { return m_inOutToggle; }
@@ -547,15 +545,11 @@ private:
     QPointer<MediaInformationDialog> m_mediaInformationDialog;
     QPointer<FootageMarkerDialog> m_footageDialog;
     QUuid m_footagePreviewSource;
-    TimelineRangeSlider* m_timelineRangeSlider = nullptr;
     QToolButton* m_setInButton = nullptr;
     QToolButton* m_setOutButton = nullptr;
     QToolButton* m_inOutToggle = nullptr;
-    QWidget* m_reviewRangeBar = nullptr;
     bool m_cinemaMode = false;
     bool m_playlistBeforeCinema = true;
-    QSpinBox* m_reviewStartFrame = nullptr;
-    QSpinBox* m_reviewEndFrame = nullptr;
     QSlider* m_volumeSlider = nullptr;
     TransportControls* m_transport = nullptr;
     SourcesPanel* m_sources = nullptr;

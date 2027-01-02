@@ -8,7 +8,7 @@
 #include "ui/MainWindow.h"
 #include "ui/SourcesPanel.h"
 #include "ui/Theme.h"
-#include "ui/TimelineRangeSlider.h"
+#include <QScrollBar>
 #include "ui/TimelineWidget.h"
 #include "ui/ViewerWidget.h"
 
@@ -332,10 +332,9 @@ void TestFootageMarkers::wheelNavigation()
     ui::TimelineWidget ruler;
     ruler.setModel(&model);
     ruler.resize(1105, ruler.sizeHint().height());
-    ui::TimelineRangeSlider slider;
-    slider.setModel(&model);
-    slider.resize(1105, slider.sizeHint().height());
-    connect(&slider, &ui::TimelineRangeSlider::fitEntireRequested, &model, &timeline::TimelineModel::fitViewport);
+    ruler.show();
+    auto* slider = ruler.findChild<QScrollBar*>(QStringLiteral("TimelineScrollBar"));
+    QTRY_VERIFY(slider && slider->isVisible());
     const auto& viewport = model.viewport();
     const QPoint pos(ruler.positionForFrame(1250), ruler.height() / 2);
     QVERIFY(wheel(ruler, pos, {0, 120}));
@@ -351,10 +350,10 @@ void TestFootageMarkers::wheelNavigation()
     QVERIFY(wheel(ruler, pos, {0, 120}, {}, {-15, 2}));
     QVERIFY(viewport.startFrame() > start);
     QCOMPARE(viewport.visibleFrameCount(), 1000);
-    QVERIFY(wheel(slider, slider.rect().center(), {0, 120}));
+    QVERIFY(wheel(*slider, slider->rect().center(), {0, 120}));
     QCOMPARE(viewport.visibleFrameCount(), 800);
     const auto afterZoom = viewport.startFrame();
-    QVERIFY(wheel(slider, slider.rect().center(), {120, 0}));
+    QVERIFY(wheel(*slider, slider->rect().center(), {120, 0}));
     QCOMPARE(viewport.startFrame(), afterZoom - 80);
     QVERIFY(!wheel(ruler, pos, {0, 120}, Qt::AltModifier));
 
@@ -364,7 +363,7 @@ void TestFootageMarkers::wheelNavigation()
     QCOMPARE(viewport.startFrame(), 101);
     for (int i = 0; i < 4; ++i) QVERIFY(wheel(ruler, pos, {0, -30}));
     QCOMPARE(viewport.visibleFrameCount(), 13);
-    QTest::mouseDClick(&slider, Qt::LeftButton, Qt::NoModifier, slider.rect().center());
+    QTest::mouseDClick(slider, Qt::LeftButton, Qt::NoModifier, slider->rect().center());
     QCOMPARE(viewport.visibleFrameCount(), 5000);
     QCOMPARE(model.currentFrame(), 1430);
 }
@@ -555,8 +554,7 @@ void TestFootageMarkers::editsAndNavigation()
     QCOMPARE(current(), 12);
     key(Qt::Key_Down);
     QTRY_COMPARE(current(), 60);
-    // Normal seeks are clamped to the visible range. Bring the test
-    // position into view, then jump to a marker outside it with Up.
+    // Jump to a marker outside the zoomed ruler with Up.
     model->setViewportRange(70, 89);
     playback->seekFrame(78);
     QTRY_COMPARE(current(), 78);

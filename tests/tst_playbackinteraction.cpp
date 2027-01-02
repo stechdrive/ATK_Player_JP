@@ -90,7 +90,7 @@ private slots:
     void blockedDisplayResumesFromFirstUnseenPicture();
     void frameStepAudioUsesExactTargetAndDirection();
     void variableRateStepsFollowDecodedPictures();
-    void fiveFrameStepsRespectVisibleEdgesAndPause();
+    void fiveFrameStepsCrossViewportAndStopAtSourceEdges();
     void fastStepRepeatsAccumulateWithoutDecodeBacklog();
     void automaticRangeStartMatchesManualSeekEpoch();
     void stoppedRangeMutationReanchorsAtCurrentFrame();
@@ -213,8 +213,9 @@ void TestPlaybackInteraction::playingRangeBookmarkActivationRestartsExactly()
     fixture.playback.activateReviewRange(20, 30);
     QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
     QCOMPARE(qvariant_cast<atk::media::VideoFrame>(frames.first().at(0)).frameIndex, qint64(20));
-    QCOMPARE(fixture.timeline.viewport().startFrame(), qint64(20));
-    QCOMPARE(fixture.timeline.viewport().endFrame(), qint64(30));
+    QCOMPARE(fixture.timeline.effectiveStartFrame(), qint64(20));
+    QCOMPARE(fixture.timeline.effectiveEndFrame(), qint64(30));
+    QCOMPARE(fixture.timeline.viewport().visibleFrameCount(), fixture.timeline.frameCount());
     QVERIFY(fixture.playback.isLoopEnabled());
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.state(), PlayerState::Playing, 5000);
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.lastAudioEpochUs(),
@@ -323,7 +324,7 @@ void TestPlaybackInteraction::variableRateStepsFollowDecodedPictures()
     }
 }
 
-void TestPlaybackInteraction::fiveFrameStepsRespectVisibleEdgesAndPause()
+void TestPlaybackInteraction::fiveFrameStepsCrossViewportAndStopAtSourceEdges()
 {
     Fixture fixture;
     QVERIFY(fixture.open());
@@ -340,22 +341,31 @@ void TestPlaybackInteraction::fiveFrameStepsRespectVisibleEdgesAndPause()
     fixture.timeline.setViewportRange(40, 59);
     playback.seekFrame(57);
     QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 57, 5000);
+    playback.stepByFrames(5);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 62);
+
+    const auto last = fixture.timeline.lastFrame();
+    playback.seekFrame(last - 2);
+    QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, last - 2, 5000);
     playback.setMuted(false);
     playback.setFrameStepAudioEnabled(true);
     QSignalSpy requests(&playback, &PlaybackController::reviewAudioRequested);
     QSignalSpy navigation(&playback, &PlaybackController::authoritativeNavigationStarted);
     playback.stepByFrames(5);
-    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 59);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, last);
     playback.stepByFrames(5);
     playback.stepByFrames(0);
-    QCOMPARE(playback.navigationFrame(), 59);
+    QCOMPARE(playback.navigationFrame(), last);
     QCOMPARE(navigation.size(), 1);
     QCOMPARE(requests.size(), 1);
     playback.setFrameStepAudioEnabled(false);
+    playback.seekFrame(19);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 19);
+    navigation.clear();
     for (int i = 0; i < 5; ++i) playback.stepByFrames(-5);
-    QCOMPARE(playback.navigationFrame(), 40);
-    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 40);
-    QCOMPARE(navigation.size(), 5);
+    QCOMPARE(playback.navigationFrame(), 0);
+    QTRY_COMPARE(playback.currentVideoFrame().frameIndex, 0);
+    QCOMPARE(navigation.size(), 4);
     QCOMPARE(requests.size(), 1);
 }
 
@@ -400,7 +410,7 @@ void TestPlaybackInteraction::automaticRangeStartMatchesManualSeekEpoch()
     Fixture fixture;
     QVERIFY(fixture.open(rangeStartFixture()));
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(0), 5000);
-    fixture.timeline.setViewportRange(20, 30);
+    fixture.playback.setPlaybackRange(20, 30);
 
     fixture.playback.seekFrame(20);
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(20), 5000);
@@ -408,12 +418,19 @@ void TestPlaybackInteraction::automaticRangeStartMatchesManualSeekEpoch()
     QTRY_VERIFY_WITH_TIMEOUT(fixture.playback.lastAudioEpochUs() >= 0, 5000);
     const qint64 manualVideoOrigin = fixture.playback.playbackOriginUs();
     const qint64 manualAudioEpoch = fixture.playback.lastAudioEpochUs();
+    fixture.timeline.setViewportRange(90, 109);
+    fixture.timeline.panViewport(20);
+    QVERIFY(fixture.playback.isPlaying());
+    QCOMPARE(fixture.playback.lastAudioEpochUs(), manualAudioEpoch);
+    QCOMPARE(fixture.playback.playbackOriginUs(), manualVideoOrigin);
+    fixture.timeline.fitViewport();
     fixture.playback.pause();
 
-    fixture.timeline.fitViewport();
+    fixture.playback.clearPlaybackRange();
     fixture.playback.seekFrame(80);
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(80), 5000);
-    fixture.timeline.setViewportRange(20, 30); // body-pan equivalent: no seek
+    fixture.playback.setPlaybackRange(20, 30);
+    fixture.timeline.setViewportRange(70, 89); // IN is off screen.
     QSignalSpy presented(&fixture.playback, &PlaybackController::frameChanged);
     fixture.playback.play();
     QTRY_VERIFY_WITH_TIMEOUT(!presented.isEmpty(), 5000);
@@ -436,7 +453,7 @@ void TestPlaybackInteraction::shortRangeLoopsKeepSynchronizedEpoch()
     Fixture fixture;
     QVERIFY(fixture.open());
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(0), 5000);
-    fixture.timeline.setViewportRange(20, 30);
+    fixture.playback.setPlaybackRange(20, 30);
     fixture.playback.seekFrame(20);
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(20), 5000);
     fixture.playback.setLoopEnabled(true);
@@ -469,7 +486,7 @@ void TestPlaybackInteraction::stoppedRangeMutationReanchorsAtCurrentFrame()
     fixture.playback.seekFrame(40);
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(40), 5000);
 
-    fixture.timeline.setViewportRange(30, 50);
+    fixture.playback.setPlaybackRange(30, 50);
     QCOMPARE(fixture.timeline.currentFrame(), qint64(40));
     QVERIFY(fixture.playback.playbackEpochDirty());
 
@@ -484,7 +501,12 @@ void TestPlaybackInteraction::stoppedRangeMutationReanchorsAtCurrentFrame()
     fixture.playback.pause();
 
     const qint64 preserved = fixture.timeline.currentFrame();
+    QVERIFY(!fixture.playback.playbackEpochDirty());
+    fixture.timeline.setViewportRange(0, 9);
+    fixture.timeline.panViewport(60);
     fixture.timeline.fitViewport();
+    QVERIFY(!fixture.playback.playbackEpochDirty());
+    fixture.playback.clearPlaybackRange();
     QCOMPARE(fixture.timeline.currentFrame(), preserved);
     QVERIFY(fixture.playback.playbackEpochDirty());
 
@@ -963,6 +985,8 @@ void TestPlaybackInteraction::realTimePlaybackCrossesLoopBoundary()
     QVERIFY(fixture.open());
     QTRY_COMPARE_WITH_TIMEOUT(fixture.playback.currentVideoFrame().frameIndex, qint64(0), 5000);
 
+    // A zoomed-in ruler must still loop the entire source without marks.
+    fixture.timeline.setViewportRange(70, 89);
     fixture.playback.setMuted(true);
     fixture.playback.setLoopEnabled(true);
     QSignalSpy frames(&fixture.playback, &PlaybackController::frameChanged);
@@ -971,6 +995,8 @@ void TestPlaybackInteraction::realTimePlaybackCrossesLoopBoundary()
     connect(&fixture.playback, &PlaybackController::frameChanged,
             &fixture.playback, [&](const atk::media::VideoFrame& frame) {
                 if (previousFrame >= 0 && frame.frameIndex < previousFrame) {
+                    QCOMPARE(previousFrame, fixture.timeline.lastFrame());
+                    QCOMPARE(frame.frameIndex, 0);
                     ++loopCrossings;
                 }
                 previousFrame = frame.frameIndex;

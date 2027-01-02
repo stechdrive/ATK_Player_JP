@@ -174,7 +174,7 @@ public:
     /// Applies the single active review range and lands exactly on its start.
     /// If already playing, continues through the synchronized restart path.
     void activateReviewRange(int64_t startFrame, int64_t endFrame);
-    /// Timestamp-derived navigation clamped to the active review range.
+    /// Timestamp-derived navigation across the source or active edit path.
     void skipBySeconds(int seconds);
 
     // --- Audio ------------------------------------------------------------
@@ -412,7 +412,7 @@ private:
 
     media::FrameRate effectiveFrameRate() const;
     int64_t effectiveLastFrame() const;
-    int64_t navigableLastFrame() const;
+    int64_t navigationTarget(int64_t frame) const;
     bool inPlaceholderMode() const { return !m_hasMedia; }
 
     timeline::TimelineModel* m_timeline = nullptr;

@@ -138,6 +138,9 @@ QToolButton[atkRole="iconButton"]:checked {
     border-color: %ACCENT_FILL%;
 }
 QToolButton[atkRole="iconButton"][popupMode="1"] { padding-right: 12px; }
+/* Keep the transport glyphs at their full size beside the range controls. */
+QWidget#TransportControls > QToolButton[atkRole="iconButton"] { padding-left: 2px; padding-right: 2px; }
+QWidget#TransportControls > QToolButton[atkRole="iconButton"][popupMode="1"] { padding-right: 12px; }
 /* Play / pause: a raised tile, so the main control reads as one at a glance. */
 QToolButton#TransportPlayPauseButton {
     background-color: %CONTROL%;
@@ -147,15 +150,16 @@ QToolButton#TransportPlayPauseButton {
 }
 QToolButton#TransportPlayPauseButton:hover   { background-color: %CONTROL_HOVER%; }
 QToolButton#TransportPlayPauseButton:pressed { background-color: %CONTROL_PRESSED%; }
-/* Compact In and Out buttons beside the review range. */
+/* Compact In and Out buttons beside Loop. */
 QToolButton[atkRole="markButton"] {
-    border-radius: 11px;
-    padding: 2px 9px;
+    border-radius: 4px;
+    padding: 3px 2px;
     font-weight: 600;
     min-width: 0;
 }
 QToolButton[atkRole="markButton"][markSet="true"] { color: %ACCENT%; border-color: %ACCENT%; }
 QToolButton[atkRole="markButton"]:disabled { border-color: %CONTROL%; }
+QToolButton#TimelineInOutToggle:disabled { background-color: transparent; color: %TEXT_SECONDARY%; border-color: transparent; }
 QToolButton[atkRole="markButton"]:checked { background-color: %ACCENT_FILL%; color: %TEXT_ON_ACCENT%; border-color: %ACCENT_FILL%; }
 QToolButton[atkRole="iconButton"]::menu-button {
     background: transparent;
@@ -276,6 +280,10 @@ QScrollBar::handle:horizontal {
     min-width: 24px;
 }
 QScrollBar::handle:horizontal:hover { background: %CONTROL_HOVER%; }
+QScrollBar#TimelineScrollBar:horizontal { background: %BORDER%; border-radius: 5px; }
+QScrollBar#TimelineScrollBar::handle:horizontal { background: %TEXT_DISABLED%; }
+QScrollBar#TimelineScrollBar::handle:horizontal:hover,
+QScrollBar#TimelineScrollBar::handle:horizontal:pressed { background: %TEXT_SECONDARY%; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 

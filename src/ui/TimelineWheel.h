@@ -7,7 +7,7 @@ namespace atk::timeline { class TimelineModel; }
 
 namespace atk::ui {
 
-/// Wheel behaviour shared by the ruler and the overview. Sub-frame motion
+/// Wheel behaviour shared by the ruler and its horizontal scroll bar. Sub-frame motion
 /// belongs to this input device interaction, not to the saved timeline.
 class TimelineWheel {
 public:

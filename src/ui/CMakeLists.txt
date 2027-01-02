@@ -63,7 +63,6 @@ set(ATK_UI_SOURCES
     TimelineWidget.cpp
     TimelineFootage.cpp
     TimelineWheel.cpp
-    TimelineRangeSlider.cpp
     TransportControls.cpp
     ViewerImagePainter.cpp
     ViewerTransform.cpp
@@ -119,7 +118,6 @@ set(ATK_UI_HEADERS
     Theme.h
     TimelineWidget.h
     TimelineWheel.h
-    TimelineRangeSlider.h
     TransportControls.h
     ViewerImagePainter.h
     ViewerPanGesture.h

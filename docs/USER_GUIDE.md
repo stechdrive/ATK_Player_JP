@@ -227,17 +227,23 @@ frame on screen. Click it, type a frame number and press `Enter` to go there.
 The frame number also sits on top of the playhead at all times, outlined; it
 fills in yellow while you drag the playhead.
 
-**In and out points**: go to the first frame you want and press `[` (or the
-**[ In** button at the left of the range bar under the timeline), then go to
-the last frame and press `]` (or **Out ]**). Each drops a small bracket on the
-timeline, the part outside the brackets is shaded, and playback (and Loop)
-stays between them. The timeline keeps showing the whole clip, and you can
-still click or step outside the marks, for example to set a later out point;
-Play starts again from the in point. The **On/Off** button beside them (`\`)
-switches the points off, hiding them and playing the whole clip, and back on
-where they were. Right-click any of the three buttons, or use
-**Playback > Clear In/Out Points**, to remove them. Each clip keeps its own in
-and out points, on or off, in the review.
+**Set a playback range.** Go to the first frame you want and click **In** (`I`)
+beside the loop control. Go to the last frame and click **Out** (`O`).
+The brackets on the timeline show the section that plays, loops and exports,
+including both endpoints. You can still click or step outside the marks.
+Playing from outside the range starts at the in point.
+
+Click **Range** to use the entire clip. Click **Full** to restore the marks.
+The `\` key also switches between them. Right-click any of the three buttons
+and choose **Clear In/Out Points** to remove both marks. Each clip saves its
+own marks in the review project.
+
+**Zoom the timeline.** Roll the wheel over the ruler or use **View > Timeline
+Zoom In** (`=`) and **View > Timeline Zoom Out** (`-`). A horizontal scroll bar
+appears below the ruler only when zoomed in. Drag it, middle-drag the timeline
+or hold `Shift` and roll the wheel to pan. Double-click the scroll bar or
+choose **View > Fit Entire Timeline** to see the whole clip. These operations
+keep your playback and export range intact.
 
 **Open Folder**: the button beside the clip name at the top (and the folder
 icon at the top right) opens the clip's folder in Explorer (Windows) or Finder
@@ -256,10 +262,9 @@ zoom and full-screen Fit.
 
 **Cinema mode**: the wide-rectangle button at the right of the bottom bar (or
 `C`, or **View > Cinema Mode**) widens the picture without going full screen.
-The playlist steps aside and the timeline drops to the basics: the waveform
-and the in/out range bar are hidden, leaving the frame track, markers and the
-playback buttons. Press it again to put everything back. The other panels, and
-the full-screen modes, work as before.
+The playlist and waveform disappear. The frame track, markers, In/Out
+controls and playback buttons stay available. Press `C` again to restore
+the previous layout.
 
 Frame stepping (`Left` / `Right`), in and out points (`I` / `O`), bookmarks (`B`)
 and A/B comparison work as described in the README.
@@ -583,7 +588,7 @@ back to the standard choices for one export.
 | Previous / next picture match | `Alt+,` / `Alt+.` |
 | Previous / Next Frame | `Left` / `Right` |
 | Loop on/off | `L` |
-| Set in point / out point | `[` / `]` |
+| Set in point / out point | `I` / `O` |
 | In/out points on/off | `\` |
 | Draw on Frame | `D` |
 | Copy / Cut / Paste drawings and notes | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` |

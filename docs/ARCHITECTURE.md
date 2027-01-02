@@ -389,18 +389,16 @@ is restored when the viewer returns to the unchanged main-window layout.
 
 ### `src/timeline/` — where we are and what is marked
 
-`TimelineModel` holds the extent, playhead, bookmarks and the active animation
-review range in `TimelineViewport`, plus the in/out marks (`PlaybackRange`, set
-with `[` and `]`), and emits signals when they change. The viewport is the
-visible frame range; playback runs between the marks within it
-(`effectiveStartFrame`/`effectiveEndFrame`), while seeking, scrubbing and
-stepping may go anywhere in the viewport. Marking does not zoom the timeline.
-Changing either while stopped does not seek, restart waveform analysis or
-decode scrub audio. The viewport
-starts fitted to the source, clamps to its extent and preserves a ten-frame
-minimum span. The playhead lives here rather
-than in the timeline widget so that the viewer, the timeline, the status bar and
-the API all read one value and cannot disagree.
+`TimelineModel` holds the extent, playhead, bookmarks and inclusive
+`PlaybackRange`. The in/out marks (`I` and `O`) determine the playback,
+loop and export bounds (`effectiveStartFrame` and `effectiveEndFrame`).
+With the marks disabled, these bounds cover the entire source. Seeking,
+scrubbing and stepping can reach any source frame.
+
+`TimelineViewport` tracks the visible frames on the ruler. It starts fitted
+to the source and keeps at least ten frames visible when available. Zooming
+and scrolling leave the playhead, marks and playback clock alone. The viewer,
+timeline, status bar and API use the same playhead.
 
 Frame indices remain zero-based throughout the model, playback, decoder,
 project, bookmark and export layers. Animation-facing UI frame labels convert
@@ -423,31 +421,17 @@ media arrives in M1 the marking disappears on its own and cannot be left stale.
 palette *index* rather than an RGB value, so restyling the application restyles
 existing bookmarks instead of stranding them on old colours.
 
-Every timeline x mapping runs through the active review range. Ctrl+wheel anchors zoom at
-the pointer, middle-drag and Shift+wheel pan, and the command actions zoom at
-the playhead or fit the whole source. Playback never auto-pans the range: with
-Loop off it presents and stops on the inclusive selected end; with Loop on it
-wraps from that end to the selected start. Waveform painting queries only
-the visible media-time interval and selects the existing peak-pyramid level
-from visible microseconds per pixel; no analysis data is rebuilt on view changes.
+`TimelineWidget` maps frame positions and waveform samples through the
+viewport. The wheel zooms around the pointer. Middle-drag, Shift+wheel and
+the horizontal `QScrollBar` pan the view. The scroll bar appears only when
+zoomed in. Its thumb represents the visible span and a double-click fits
+the entire timeline. The ruler follows the playhead across page boundaries.
+Waveform painting selects the existing peak-pyramid level from visible
+microseconds per pixel.
 
-`TimelineRangeSlider` and its one-based start/end `QSpinBox` fields are views and
-controllers for that same range, not duplicate state. Its full groove is the
-source extent; either edge edits one bound while the other stays anchored, and
-dragging the body pans the unchanged span. The ten-frame minimum and source
-clamping remain enforced by `TimelineViewport`. Programmatic zoom, wheel
-gestures, fields and slider therefore cannot drift apart. F or a double-click
-anywhere in the slider groove calls the same Fit Entire Clip operation without
-moving the playhead. Future project persistence may serialize this range; M2
-does not.
-
-A committed handle or numeric-field resize while stopped seeks to
-`start + floor((end - start) / 2)`, the lower midpoint for an even inclusive
-span. Body panning and Fit intentionally preserve the playhead. If Play later
-finds that playhead outside the range (or on its end), it first completes an
-asynchronous exact seek to the selected start. Only the returned frame PTS may
-establish the new video/audio playback epoch; the audio sink starts after that
-seek and preroll, using the same path as manual seek-then-Play.
+Playback stops on the inclusive out point or loops to the in point. Playing
+from outside the range or at its end starts an asynchronous exact seek to
+the in point. The returned frame PTS establishes the new playback epoch.
 
 Any review-range mutation made while stopped marks the normal playback epoch
 dirty without starting decode or audio work. The next Play re-anchors at the
@@ -458,11 +442,9 @@ An explicit stopped review seek follows the same rule because displaying a
 frame does not itself preroll normal playback audio. An ordinary Pause followed
 by Play, with no intervening review mutation, keeps its normal resume behavior.
 
-At review zoom levels the ruler is frame-first: at 18 pixels per frame it labels
-every integer frame, at 6 pixels per frame it retains every tick with sparser
-labels, and below that it chooses nice major/minor frame intervals. PTS remains
-the playback authority; integer frame display is only a precise view of the
-rational mapping.
+The ruler keeps a tick for every frame at six or more pixels per frame.
+Labels become sparser as frame numbers grow wider or the user zooms out.
+Decoded timestamps determine presentation timing.
 
 Bookmarks are session markers owned by `TimelineModel`. One stable-ID model
 represents points (`frame == endFrame`) and inclusive ranges (`frame <
@@ -477,10 +459,9 @@ bookmarks may overlap or share starts. Ordering is by start frame then stable ID
 It lists compact name/range rows and clearly separates selected-bookmark editing
 from range creation. B creates one point bookmark. A new range requires an
 explicit panel action: users type one-based Start/End fields directly, or press
-Use Current Review Range to copy the current `TimelineViewport` before optional
-fine tuning. The creation UI rejects equal or reversed endpoints; manipulating
-the slider alone never creates bookmarks, and slider double-click remains Fit
-Entire Clip. The editor changes name, multiline note, colour and point/range
+Use Current Review Range to copy the inclusive playback bounds before
+fine tuning. The creation UI rejects equal or reversed endpoints.
+The editor changes name, multiline note, colour and point/range
 bounds. Metadata and bound edits only update bookmark data; they do
 not seek, reset audio, change a playback generation, mutate `TimelineViewport`
 or touch `ViewerTransform`. Deletion is by stable ID, so moving a bookmark does
@@ -488,10 +469,9 @@ not invalidate selection. Source replacement clears all bookmarks because M2
 bookmarks remain session-only; M3 `.atkproj` persistence will own saved review
 state.
 
-Range bookmarks use exact bounds copied or entered from the existing active
-`TimelineViewport`, rather than creating another In/Out authority. Activation restores the inclusive viewport
-and seeks exactly to its start; while playing it uses
-`PlaybackController::activateReviewRange()` to perform one synchronized restart
+Activating a range bookmark sets its exact bounds as the in and out points
+and seeks to its start. During playback `PlaybackController::activateReviewRange()`
+performs one synchronized restart to apply the new range
 and preserve Loop state. Mixed point/range next/previous navigation orders by
 start and wraps. Scrub snapping considers a point frame or the two range
 boundaries only, never every interior frame.
@@ -606,7 +586,7 @@ new source becomes authoritative. Loop ON stays on the current source; Loop OFF
 advances from one source's inclusive range end to the next and stops on the last.
 
 Quick skip derives a target from media microseconds and the exact rational frame
-rate, clamps it to the active review range, and uses the controller's normal seek
+rate, clamps it to the source extent, and uses the controller's normal seek
 path whether paused or playing. Volume and mute are global settings applied by
 the controller to normal audio, scrub grains and frame-step grains.
 

@@ -67,8 +67,18 @@ class UserGuideTests(unittest.TestCase):
 
     def test_wheel_volume_and_timeline_gestures_are_distinct(self):
         section = self.html.split('<h3 id="volume">')[1].split("<h3", 1)[0]
-        for term in ("映像の上", "Shift", "ホイール", "5%", "ミュート中", "タイムライン", "範囲バー", "左右"):
+        for term in ("映像の上", "Shift", "ホイール", "5%", "ミュート中", "タイムライン", "スクロールバー", "左右"):
             self.assertIn(term, section)
+
+    def test_timeline_zoom_is_independent_of_playback_and_export(self):
+        self.assertNotIn("範囲バー", self.article)
+        section = self.html.split('<h2 id="range">')[1].split("<h2", 1)[0]
+        for term in ("［全尺］", "［区間］", "［イン］", "［アウト］", "スクロールバーをドラッグ",
+                     "スクロールバーをダブルクリック", "再生・書き出しの範囲は変わりません"):
+            self.assertIn(term, section)
+        export = self.html.split('<h3 id="export-range">')[1].split("<h3", 1)[0]
+        self.assertIn("［全尺］", export)
+        self.assertNotIn("［タイムライン全体を表示］", export)
 
     def test_update_notice_explains_the_default_and_how_to_disable_it(self):
         section = self.html.split('<h3 id="update-notice">')[1].split("<h3", 1)[0]

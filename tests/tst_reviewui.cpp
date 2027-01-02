@@ -317,8 +317,10 @@ void TestReviewUi::guideSearchAndNavigation()
     QVERIFY(text.contains(QStringLiteral("024 / 01+00")));
     QVERIFY(text.contains(QStringLiteral("Ctrl+Shift+S")));
     QVERIFY(text.contains(QStringLiteral("手持ちの動画")));
-    QVERIFY(text.contains(QStringLiteral("I でイン点")));
-    QVERIFY(text.contains(QStringLiteral("O でアウト点")));
+    QVERIFY(text.contains(QStringLiteral("［イン］（I）")));
+    QVERIFY(text.contains(QStringLiteral("［アウト］（O）")));
+    QVERIFY(text.contains(QStringLiteral("［区間］をクリックして［全尺］")));
+    QVERIFY(text.contains(QStringLiteral("スクロールバーをドラッグ")));
     QVERIFY(!text.contains(QStringLiteral("ATK_24fps_116F.mov")));
     auto link = reader->document()->find(QStringLiteral("尺の読み方"));
     QVERIFY(!link.isNull());
@@ -1523,6 +1525,18 @@ void TestReviewUi::counterFollowsDisplayedFrame()
     auto* full = window.findChild<QAction*>(QStringLiteral("view.toggleVideoFullScreen"));
     QVERIFY(counter && full);
     QVERIFY(counter->isChecked());
+    // Even a one-frame trim must be apparent in the transport.
+    auto* rangeToggle = window.inOutToggle();
+    QCOMPARE(rangeToggle->text(), QStringLiteral("全尺"));
+    const auto last = playback->metadata().frameCount - 1;
+    playback->setPlaybackRange(0, last - 1);
+    QCOMPARE(rangeToggle->text(), QStringLiteral("区間"));
+    QVERIFY(rangeToggle->isChecked());
+    rangeToggle->click();
+    QCOMPARE(rangeToggle->text(), QStringLiteral("全尺"));
+    QVERIFY(rangeToggle->isEnabled());
+    playback->clearPlaybackRange();
+    QVERIFY(!rangeToggle->isEnabled());
     // Check the real frame-number field against the 24 fps counter example.
     auto* number = window.findChild<QSpinBox*>(QStringLiteral("CurrentFrameNumber"));
     QVERIFY(number && number->isEnabled());

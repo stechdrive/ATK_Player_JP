@@ -252,16 +252,9 @@ See [docs/STILL_IMAGE_SOURCES.md](docs/STILL_IMAGE_SOURCES.md) for the design.
 
 ### Timeline and Review Ranges
 
-The timeline provides a dedicated animation-review range that controls playback, looping, waveform display, and review operations.
+Set **In** (`I`) and **Out** (`O`) next to the loop button to play or export a section, including both endpoints. Click **Range** to play the full clip. Click **Full** to restore the marks, or right-click a button and choose **Clear In/Out Points** to remove them.
 
-- Inclusive Start and End frames
-- Direct numeric range input
-- Timeline range handles
-- Range body panning
-- Fit Entire Timeline
-- Frame ruler
-- Exact playhead synchronization
-- Looping within the selected review range
+Roll the wheel over the timeline to zoom. When zoomed in, drag the scroll bar below the ruler to move along the clip. Double-click the scroll bar to fit the timeline. Zooming and scrolling leave the playback, loop and export bounds unchanged.
 
 ### Bookmarks and Notes
 
@@ -506,7 +499,9 @@ Harmony frames remain one-based while ATK's internal/API frame mapping remains z
 | Add Point Bookmark | `B` |
 | Previous Bookmark | `Alt+Left` |
 | Next Bookmark | `Alt+Right` |
-| Fit Entire Timeline | `F` |
+| Set In / Out | `I` / `O` |
+| Toggle In/Out Points | `\` |
+| Timeline Zoom In / Out | `=` / `-` |
 | Fit Viewer | `Ctrl+0` |
 | Viewer 100% | `Ctrl+1` |
 | Full Screen Application | `F11` |

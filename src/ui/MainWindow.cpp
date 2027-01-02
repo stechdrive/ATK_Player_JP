@@ -32,7 +32,6 @@
 #include "ui/DisplayColor.h"
 #include "ui/ExportDialog.h"
 #include "ui/ExportUi.h"
-#include "ui/FrameFieldStyle.h"
 #include "ui/FrameNumberInput.h"
 #include "ui/IconProvider.h"
 #include "ui/MediaInformationDialog.h"
@@ -55,7 +54,6 @@
 #include "ui/Theme.h"
 #include "ui/TimelineWidget.h"
 #include "ui/EditReviewBar.h"
-#include "ui/TimelineRangeSlider.h"
 #include "ui/TransportControls.h"
 #include "ui/ViewerVolume.h"
 #include "ui/ViewerWidget.h"
@@ -76,7 +74,6 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QSlider>
-#include <QSpinBox>
 #include <QSplitter>
 #include <QStyle>
 #include <QWidgetAction>
@@ -487,21 +484,7 @@ void MainWindow::buildWidgets()
     timelineRow->addWidget(m_frameNumberInput);
     timelineRow->addWidget(m_timelineWidget, 1);
     column->addLayout(timelineRow);
-    m_timelineRangeSlider = new TimelineRangeSlider(central);
-    m_timelineRangeSlider->setObjectName(QStringLiteral("TimelineReviewRangeSlider"));
-    m_timelineRangeSlider->setModel(m_timeline.get());
-    m_reviewStartFrame = new QSpinBox(central);
-    m_reviewStartFrame->setObjectName(QStringLiteral("ReviewRangeStartFrame"));
-    m_reviewStartFrame->setKeyboardTracking(false);
-    m_reviewStartFrame->setToolTip(tr("First frame in the visible review range. Playback is constrained to this range."));
-    m_reviewEndFrame = new QSpinBox(central);
-    m_reviewEndFrame->setObjectName(QStringLiteral("ReviewRangeEndFrame"));
-    m_reviewEndFrame->setKeyboardTracking(false);
-    m_reviewEndFrame->setToolTip(tr("Last frame in the visible review range. Playback is constrained to this range."));
-    for (QSpinBox* field : {m_reviewStartFrame, m_reviewEndFrame}) {
-        configureFrameField(field);
-        updateFrameFieldWidth(field, m_timeline->frameCount());
-    }
+
     // In and Out each mark the current frame on the timeline,
     // and playback keeps between the marks. Right-click either to clear them.
     auto makeMarkButton = [central](const QString& name, const QString& text, const QString& accessible) {
@@ -518,25 +501,11 @@ void MainWindow::buildWidgets()
     m_setInButton = makeMarkButton(QStringLiteral("TimelineSetInButton"), tr("In"), tr("Set in point"));
     m_setOutButton = makeMarkButton(QStringLiteral("TimelineSetOutButton"), tr("Out"), tr("Set out point"));
     // Disabling the marks preserves their positions and the timeline zoom.
-    m_inOutToggle = makeMarkButton(QStringLiteral("TimelineInOutToggle"), tr("Off"), tr("In and out points on"));
+    m_inOutToggle = makeMarkButton(QStringLiteral("TimelineInOutToggle"), tr("Full"), tr("In and out points on"));
     m_inOutToggle->setCheckable(true);
-    m_inOutToggle->setMinimumWidth(42);
-    // In a widget of its own so Cinema mode can tuck the whole row away.
-    m_reviewRangeBar = new QWidget(central);
-    m_reviewRangeBar->setObjectName(QStringLiteral("TimelineReviewRangeBar"));
-    auto* reviewRangeRow = new QHBoxLayout(m_reviewRangeBar);
-    reviewRangeRow->setContentsMargins(8, 0, 8, 0);
-    reviewRangeRow->setSpacing(6);
-    reviewRangeRow->addWidget(m_setInButton);
-    reviewRangeRow->addWidget(m_setOutButton);
-    reviewRangeRow->addWidget(m_inOutToggle);
-    reviewRangeRow->addSpacing(4);
-    reviewRangeRow->addWidget(m_reviewStartFrame);
-    reviewRangeRow->addWidget(m_timelineRangeSlider, 1);
-    reviewRangeRow->addWidget(m_reviewEndFrame);
-    column->addWidget(m_reviewRangeBar);
 
     m_transport = new TransportControls(m_commands, central);
+    m_transport->addRangeControls({m_setInButton, m_setOutButton, m_inOutToggle});
     m_transport->setVolumePercent(qRound(m_playback->volume() * 100));
     m_transport->setMuted(m_playback->isMuted());
     connect(m_transport, &TransportControls::volumeChanged, this,
@@ -1212,6 +1181,7 @@ void MainWindow::connectSignals()
     });
     connect(m_playback.get(), &playback::PlaybackController::editReviewChanged, this, [this] {
         m_timelineWidget->setEditPath(m_playback->editPath());
+        updateInOutToolTips();
         if (m_playback->editOnly()) m_timelineWidget->setEditPosition(m_playback->editPosition());
     });
     connect(m_playback.get(), &playback::PlaybackController::frameChanged, this, [this] {
@@ -1342,62 +1312,8 @@ void MainWindow::connectSignals()
             this, [this](qint64 count) {
                 updateTransportEnabled();
                 m_frameNumberInput->setFrameCount(count);
-                const int maximum = static_cast<int>(std::max<qint64>(1, count));
-                m_reviewStartFrame->setRange(1, maximum);
-                m_reviewEndFrame->setRange(1, maximum);
-                updateFrameFieldWidth(m_reviewStartFrame, maximum);
-                updateFrameFieldWidth(m_reviewEndFrame, maximum);
                 refreshMediaInformation();
             });
-
-    const auto refreshReviewFields = [this](qint64 start, qint64 end) {
-        QSignalBlocker blockStart(m_reviewStartFrame);
-        QSignalBlocker blockEnd(m_reviewEndFrame);
-        const int maximum = static_cast<int>(std::max<qint64>(1, m_timeline->frameCount()));
-        m_reviewStartFrame->setRange(1, maximum);
-        m_reviewEndFrame->setRange(1, maximum);
-        // The model is zero-based; all visible frame numbers are one-based.
-        m_reviewStartFrame->setValue(static_cast<int>(start + 1));
-        m_reviewEndFrame->setValue(static_cast<int>(end + 1));
-        const int minimumSpan = static_cast<int>(std::min<qint64>(
-            timeline::TimelineViewport::kMinimumVisibleFrames,
-            m_timeline->frameCount()));
-        m_reviewStartFrame->setMaximum(std::max(1, m_reviewEndFrame->value() - minimumSpan + 1));
-        m_reviewEndFrame->setMinimum(std::min(m_reviewEndFrame->maximum(),
-            m_reviewStartFrame->value() + minimumSpan - 1));
-    };
-    connect(m_timeline.get(), &timeline::TimelineModel::viewportChanged,
-            this, refreshReviewFields);
-    connect(m_timeline.get(), &timeline::TimelineModel::viewportChanged,
-            m_viewer, &ViewerWidget::discardPreparedFrame);
-    const auto centreStoppedReviewFrame = [this] {
-        if (m_playback->isPlaying() || m_timeline->frameCount() <= 0) return;
-        const qint64 start = m_timeline->viewport().startFrame();
-        const qint64 end = m_timeline->viewport().endFrame();
-        // Lower midpoint for even inclusive spans; e.g. 138..149 -> 143.
-        m_playback->seekFrame(start + (end - start) / 2);
-    };
-    connect(m_reviewStartFrame, &QSpinBox::valueChanged, this,
-            [this, centreStoppedReviewFrame](int) {
-        const qint64 oldSpan = m_timeline->viewport().visibleFrameCount();
-        m_timeline->setViewportRange(m_reviewStartFrame->value() - 1,
-                                     m_timeline->viewport().endFrame());
-        if (m_timeline->viewport().visibleFrameCount() != oldSpan)
-            centreStoppedReviewFrame();
-    });
-    connect(m_reviewEndFrame, &QSpinBox::valueChanged, this,
-            [this, centreStoppedReviewFrame](int) {
-        const qint64 oldSpan = m_timeline->viewport().visibleFrameCount();
-        m_timeline->setViewportRange(m_timeline->viewport().startFrame(),
-                                     m_reviewEndFrame->value() - 1);
-        if (m_timeline->viewport().visibleFrameCount() != oldSpan)
-            centreStoppedReviewFrame();
-    });
-    connect(m_timelineRangeSlider, &TimelineRangeSlider::rangeResizeCommitted,
-            this, centreStoppedReviewFrame);
-    connect(m_timelineRangeSlider, &TimelineRangeSlider::fitEntireRequested,
-            m_timelineWidget, &TimelineWidget::fitEntire);
-    refreshReviewFields(m_timeline->viewport().startFrame(), m_timeline->viewport().endFrame());
 
     connect(m_sourcesDock, &QDockWidget::visibilityChanged,
             this, [this](bool visible) {
@@ -1868,10 +1784,10 @@ void MainWindow::activateBookmark(quint64 id)
     // request; retaining the overlay would paint an abandoned frame even after
     // the controller/model/viewer reached the bookmark.
     m_timelineWidget->followAuthoritativeFrame();
+    m_timeline->ensureFrameVisible(selected.frame);
     if (selected.isRange()) {
         m_playback->activateReviewRange(selected.frame, selected.endFrame);
     } else {
-        m_timeline->ensureFrameVisible(selected.frame);
         m_playback->seekFrame(selected.frame);
     }
 }
@@ -2100,7 +2016,6 @@ void MainWindow::setCinemaMode(bool on)
     } else if (m_playlistBeforeCinema) {
         m_sourcesDock->show();
     }
-    m_reviewRangeBar->setVisible(!on);
     m_editReview->setVisible(m_editReview->enabled() && !on);
     m_timelineWidget->setCompact(on);
 }
@@ -3139,7 +3054,7 @@ void MainWindow::syncInOutButtons()
     if (QAction* clear = m_commands->action(CommandId::ClearRange)) clear->setEnabled(marked || kept);
 
     m_inOutToggle->setChecked(marked);
-    m_inOutToggle->setText(marked ? tr("On") : tr("Off"));
+    m_inOutToggle->setText(marked ? tr("Range") : tr("Full"));
     if (QAction* toggle = m_commands->action(CommandId::ToggleInOut)) {
         const QSignalBlocker blocker(toggle);
         toggle->setChecked(marked);
@@ -3183,6 +3098,11 @@ void MainWindow::updateInOutToolTips()
                      .arg(range.startFrame + 1).arg(range.endFrame + 1).arg(toggleKeys)
                : tr("Turns the in and out points on and off%1. Set them first with In%2 and Out%3.")
                      .arg(toggleKeys, shortcut(CommandId::SetRangeIn), shortcut(CommandId::SetRangeOut)));
+    if (m_playback->editOnly()) {
+        const auto hint = tr("To play between In and Out, switch from Edit only to Full source above the timeline.");
+        for (auto* button : {m_setInButton, m_setOutButton, m_inOutToggle})
+            button->setToolTip(hint + QLatin1Char('\n') + button->toolTip());
+    }
 }
 
 void MainWindow::restoreActiveReviewState()
@@ -3193,8 +3113,7 @@ void MainWindow::restoreActiveReviewState()
     m_timeline->clearBookmarks();
     for (const auto& bookmark : entry.bookmarks) m_timeline->addBookmark(bookmark);
     refreshFootageCounter();
-    // The whole clip on screen, with this clip's in/out marks (reviews saved
-    // before the marks kept them as the visible range, which reads the same).
+    // Zoom is transient. Only the clip's in/out marks are saved.
     m_timeline->fitViewport();
     m_timeline->setPlaybackRange(entry.playbackRange.isValid() ? entry.playbackRange : timeline::PlaybackRange{});
     if (m_timeline->hasPlaybackMarks()) m_playback->seekFrame(m_timeline->effectiveStartFrame());

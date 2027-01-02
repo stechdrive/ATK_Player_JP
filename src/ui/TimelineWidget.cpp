@@ -11,12 +11,16 @@
 #include <QHelpEvent>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QScrollBar>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QToolTip>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 
 namespace atk::ui {
 namespace {
@@ -38,7 +42,6 @@ constexpr double kMinPixelsPerFrameTick = 6.0;
 // lanes fit here without painting over waveform peaks. Measured below the
 // waveform band, which compact mode drops.
 constexpr int kTrackInsetTop = 34;
-constexpr int kTrackInsetBottom = 18;
 constexpr int kPlayheadHandleWidth = 9;
 constexpr int kBookmarkMarkerWidth = 3;
 constexpr int kRangeBandHeight = 6;
@@ -67,6 +70,7 @@ constexpr qint64 kScrubThrottleMs = 33;
 constexpr int kGroupDragThreshold = 4;
 /// How far below the track the marker row (and so the selection band) reaches.
 constexpr int kMarkerRowDepth = 12;
+constexpr int kScrollBarHeight = 10;
 
 /// The translucent blue of the multi-marker selection band.
 QColor selectionFill() { return QColor(64, 140, 255, 70); }
@@ -91,9 +95,94 @@ TimelineWidget::TimelineWidget(QWidget* parent)
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setMouseTracking(false);
     setFocusPolicy(Qt::ClickFocus);
+
+    // Share the space under the ruler with the marker row. Zooming must
+    // never resize the picture or move the ruler out from under the pointer.
+    auto* layout = new QVBoxLayout(this);
+    layout->setContentsMargins(kLabelMargin, 0, kLabelMargin, 0);
+    layout->setSpacing(0);
+    m_scrollBar = new QScrollBar(Qt::Horizontal, this);
+    m_scrollBar->setObjectName(QStringLiteral("TimelineScrollBar"));
+    m_scrollBar->setAccessibleName(tr("Scroll timeline"));
+    m_scrollBar->setToolTip(tr("Drag to scroll the timeline. Double-click to show the entire clip."));
+    m_scrollBar->setFocusPolicy(Qt::NoFocus);
+    m_scrollBar->setFixedHeight(kScrollBarHeight);
+    m_scrollBar->installEventFilter(this);
+    m_scrollBar->hide();
+    layout->addStretch();
+    layout->addWidget(m_scrollBar);
+    connect(m_scrollBar, &QScrollBar::valueChanged, this, [this](int value) {
+        if (!m_model || !m_scrollBar->maximum()) return;
+        const auto& view = m_model->viewport();
+        const auto limit = m_model->frameCount() - view.visibleFrameCount();
+        const auto start = limit == m_scrollBar->maximum() ? value
+            : qRound64(double(value) / m_scrollBar->maximum() * limit);
+        m_model->panViewport(start - view.startFrame());
+    });
 }
 
 TimelineWidget::~TimelineWidget() = default;
+
+void TimelineWidget::syncScrollBar()
+{
+    const auto count = m_model ? m_model->frameCount() : 0;
+    const auto span = m_model ? m_model->viewport().visibleFrameCount() : 0;
+    // A user can scroll ahead during playback without the very next frame
+    // undoing the pan. Follow again once the playhead reaches this page.
+    m_followPlayback = !m_model || m_model->viewport().contains(m_model->currentFrame());
+    const QSignalBlocker blocker(m_scrollBar);
+    // QScrollBar uses int. Use frame units for ordinary clips, scaling the
+    // thumb and its travel together only if the source exceeds that limit.
+    const auto scale = count > std::numeric_limits<int>::max()
+        ? double(std::numeric_limits<int>::max()) / count : 1.0;
+    m_scrollBar->setPageStep(std::max(1, qRound(span * scale)));
+    m_scrollBar->setRange(0, qRound((count - span) * scale));
+    m_scrollBar->setValue(m_model ? qRound(m_model->viewport().startFrame() * scale) : 0);
+    m_scrollBar->setVisible(span < count);
+}
+
+void TimelineWidget::followAuthoritativeFrame()
+{
+    m_scrubbing = false;
+    m_scrubFrame = -1;
+    m_followPlayback = true;
+    update();
+}
+
+void TimelineWidget::followPlayhead(int64_t frame)
+{
+    const auto& view = m_model->viewport();
+    if (view.contains(frame)) {
+        m_followPlayback = true;
+        return;
+    }
+    if (!m_followPlayback || !view.visibleFrameCount() || m_scrubbing || m_panning
+        || m_scrollBar->isSliderDown() || m_footageFrom >= 0 || m_markerDragFrom >= 0
+        || m_rubberBanding || m_groupPressed || m_groupDragActive) return;
+
+    // Page at the edge. When looping, leave room after the in point.
+    const auto margin = view.visibleFrameCount() / 10;
+    const bool forward = frame > view.endFrame() || frame == m_model->effectiveStartFrame();
+    const auto anchor = forward ? view.startFrame() + margin : view.endFrame() - margin;
+    m_model->panViewport(frame - anchor);
+}
+
+bool TimelineWidget::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_scrollBar && m_model) {
+        if (event->type() == QEvent::MouseButtonDblClick
+            && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+            fitEntire();
+            return true;
+        }
+        if (event->type() == QEvent::Wheel) {
+            auto* wheel = static_cast<QWheelEvent*>(event);
+            const int x = m_scrollBar->mapTo(this, wheel->position().toPoint()).x();
+            return m_wheel.handle(wheel, m_model, frameForX(x), trackRect().width());
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
 
 bool TimelineWidget::event(QEvent* event)
 {
@@ -151,6 +240,7 @@ void TimelineWidget::setModel(timeline::TimelineModel* model)
 
     m_model = model;
     m_wheel = {};
+    syncScrollBar();
     const auto updateLane = [this] {
         resetFootageDrag();
         const int height = m_model && !m_model->footageMarkers().isEmpty() ? fontMetrics().height() + 6 : 0;
@@ -175,6 +265,7 @@ void TimelineWidget::setModel(timeline::TimelineModel* model)
                     if (m_scrubFrame >= 0 && !m_scrubbing && frame == m_scrubFrame) {
                         m_scrubFrame = -1;
                     }
+                    followPlayhead(frame);
                     update();
                 });
 
@@ -186,7 +277,10 @@ void TimelineWidget::setModel(timeline::TimelineModel* model)
         connect(m_model, &timeline::TimelineModel::playbackRangeChanged, this, repaint);
         connect(m_model, &timeline::TimelineModel::bookmarksChanged, this, repaint);
         connect(m_model, &timeline::TimelineModel::footageMarkersChanged, this, updateLane);
-        connect(m_model, &timeline::TimelineModel::viewportChanged, this, repaint);
+        connect(m_model, &timeline::TimelineModel::viewportChanged, this, [this] {
+            syncScrollBar();
+            update();
+        });
     }
 }
 
@@ -313,7 +407,8 @@ int64_t TimelineWidget::lastFrame() const
 
 QRect TimelineWidget::trackRect() const
 {
-    return rect().adjusted(kLabelMargin, kTrackInsetTop + m_footageLaneHeight + waveformBandHeight(), -kLabelMargin, -kTrackInsetBottom);
+    return rect().adjusted(kLabelMargin, kTrackInsetTop + m_footageLaneHeight + waveformBandHeight(),
+                           -kLabelMargin, -(kMarkerRowDepth + kScrollBarHeight));
 }
 
 int64_t TimelineWidget::timeRulerStepSeconds(double pixelsPerSecond)
@@ -471,6 +566,7 @@ void TimelineWidget::paintTrack(QPainter& painter)
     if (!m_model || m_model->viewport().visibleFrameCount() <= 1) return;
     const auto& viewport = m_model->viewport();
     const double pixelsPerFrame = framePixelWidth();
+    if (pixelsPerFrame <= 0.0) return;
 
     for (const auto& span : m_editPath.spans) {
         const auto first = std::max<qint64>(viewport.startFrame(), span.source);
@@ -498,7 +594,7 @@ void TimelineWidget::paintTrack(QPainter& painter)
         tickStep = 1;
         labelStep = pixelsPerFrame >= 12.0 ? 5 : 10;
     } else {
-        const double desiredFrames = 64.0 / std::max(0.001, pixelsPerFrame);
+        const double desiredFrames = 64.0 / pixelsPerFrame;
         const double magnitude = std::pow(10.0, std::floor(std::log10(desiredFrames)));
         const double normalised = desiredFrames / magnitude;
         const int nice = normalised <= 1.0 ? 1 : normalised <= 2.0 ? 2 : normalised <= 5.0 ? 5 : 10;
@@ -506,14 +602,18 @@ void TimelineWidget::paintTrack(QPainter& painter)
         tickStep = std::max<int64_t>(1, labelStep / 5);
     }
 
+    // The labels outside the track already give its exact first and last
+    // frames. Leave room for them, and for extra digits on long clips.
+    const int labelWidth = painter.fontMetrics().horizontalAdvance(QString::number(viewport.endFrame() + 1)) + 6;
+    while (labelStep * pixelsPerFrame < labelWidth) labelStep *= 2;
     painter.setPen(theme::tickMark());
     const int64_t firstTick = ((viewport.startFrame() + tickStep - 1) / tickStep) * tickStep;
     for (int64_t frame = firstTick; frame <= viewport.endFrame(); frame += tickStep) {
         const int x = xForFrame(frame);
         const bool major = frame % labelStep == 0;
         painter.drawLine(x, track.bottom() - (major ? 8 : 4), x, track.bottom() - 1);
-        if (major) {
-            painter.drawText(QRect(x - 28, track.top() + 1, 56, track.height() - 10),
+        if (major && x - labelWidth / 2 >= track.left() && x + labelWidth / 2 <= track.right()) {
+            painter.drawText(QRect(x - labelWidth / 2, track.top() + 1, labelWidth, track.height() - 10),
                              Qt::AlignHCenter | Qt::AlignTop, QString::number(frame + 1));
         }
     }
@@ -537,14 +637,16 @@ void TimelineWidget::paintInOutMarks(QPainter& painter)
     const QRect track = trackRect();
     const auto& viewport = m_model->viewport();
     const auto& range = m_model->playbackRange();
-    if (range.endFrame < viewport.startFrame() || range.startFrame > viewport.endFrame()) return;
-
     // Outside the marks, the track is shaded; between them, a bar along the
     // bottom of the track shows what plays.
-    const int left = range.startFrame >= viewport.startFrame() ? xForFrame(range.startFrame) : track.left();
-    const int right = range.endFrame <= viewport.endFrame() ? xForFrame(range.endFrame) : track.right();
     const QRect inner = track.adjusted(1, 1, -1, -1);
     const QColor shade(0, 0, 0, 110);
+    if (range.endFrame < viewport.startFrame() || range.startFrame > viewport.endFrame()) {
+        painter.fillRect(inner, shade);
+        return;
+    }
+    const int left = range.startFrame >= viewport.startFrame() ? xForFrame(range.startFrame) : track.left();
+    const int right = range.endFrame <= viewport.endFrame() ? xForFrame(range.endFrame) : track.right();
     if (left > inner.left()) painter.fillRect(QRect(QPoint(inner.left(), inner.top()), QPoint(left - 1, inner.bottom())), shade);
     if (right < inner.right()) painter.fillRect(QRect(QPoint(right + 1, inner.top()), QPoint(inner.right(), inner.bottom())), shade);
     painter.fillRect(QRect(QPoint(left, track.bottom() - 2), QPoint(right, track.bottom())), theme::accent());

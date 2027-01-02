@@ -125,7 +125,11 @@ void TestBookmarkEditor::explicitRangeCreationValidatesAndCopiesReviewRange()
     QCOMPARE(model->bookmarks().front().frame, qint64(137));
     QCOMPARE(model->bookmarks().front().endFrame, qint64(147));
 
-    model->setViewportRange(299, 327);
+    model->setViewportRange(100, 119);
+    QTest::mouseClick(useRange, Qt::LeftButton);
+    QCOMPARE(createStart->value(), 1);
+    QCOMPARE(createEnd->value(), 400);
+    model->setPlaybackRange({299, 327, true});
     QTest::mouseClick(useRange, Qt::LeftButton);
     QCOMPARE(createStart->value(), 300);
     QCOMPARE(createEnd->value(), 328);
@@ -201,14 +205,14 @@ void TestBookmarkEditor::rangeActivationUpdatesSingleReviewRangeAndPreservesView
     auto* timelineWidget = window.findChild<TimelineWidget*>();
     auto* panel = window.findChild<BookmarkPanel*>(QStringLiteral("BookmarkPanel"));
     auto* viewer = window.findChild<ViewerWidget*>();
-    auto* start = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
-    auto* end = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
-    QVERIFY(timelineWidget && panel && viewer && start && end);
+    QVERIFY(timelineWidget && panel && viewer);
     TimelineModel* model = timelineWidget->model();
+    model->setViewportRange(10, 49);
+    model->setPlaybackRange({60, 75, true});
     Bookmark range;
     range.type = BookmarkType::Range;
     range.frame = 20;
-    range.endFrame = 30;
+    range.endFrame = 22; // Shorter than the minimum zoom span.
     const quint64 id = model->addBookmark(range);
     viewer->showActualSize();
     viewer->zoomIn();
@@ -220,11 +224,12 @@ void TestBookmarkEditor::rangeActivationUpdatesSingleReviewRangeAndPreservesView
     QVERIFY(list && list->currentItem());
     panel->bookmarkActivated(id);
     QCOMPARE(activated.count(), 1);
-    QCOMPARE(model->viewport().startFrame(), qint64(20));
-    QCOMPARE(model->viewport().endFrame(), qint64(30));
+    QCOMPARE(model->viewport().startFrame(), qint64(10));
+    QCOMPARE(model->viewport().endFrame(), qint64(49));
     QCOMPARE(model->currentFrame(), qint64(20));
-    QCOMPARE(start->value(), 21);
-    QCOMPARE(end->value(), 31);
+    QVERIFY(model->hasPlaybackMarks());
+    QCOMPARE(model->effectiveStartFrame(), qint64(20));
+    QCOMPARE(model->effectiveEndFrame(), qint64(22));
     QCOMPARE(viewer->transform().scale(), zoom);
     QCOMPARE(viewer->transform().pan(), pan);
 }

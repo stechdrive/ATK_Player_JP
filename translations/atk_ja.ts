@@ -3027,14 +3027,6 @@ Kept once the project is saved.</source>
             <translation>比較用の素材を読み込み中…</translation>
         </message>
         <message>
-            <source>First frame in the visible review range. Playback is constrained to this range.</source>
-            <translation>タイムラインに表示する最初のコマです。再生もこの範囲内に限られます。</translation>
-        </message>
-        <message>
-            <source>Last frame in the visible review range. Playback is constrained to this range.</source>
-            <translation>タイムラインに表示する最後のコマです。再生もこの範囲内に限られます。</translation>
-        </message>
-        <message>
             <source>In</source>
             <translation>イン</translation>
         </message>
@@ -3051,8 +3043,8 @@ Kept once the project is saved.</source>
             <translation>アウト点を設定</translation>
         </message>
         <message>
-            <source>Off</source>
-            <translation>オフ</translation>
+            <source>Full</source>
+            <translation>全尺</translation>
         </message>
         <message>
             <source>In and out points on</source>
@@ -3575,6 +3567,10 @@ Remove the review from the library?</source>
             <translation>レビューの末尾に追加しますか？</translation>
         </message>
         <message>
+            <source>To play between In and Out, switch from Edit only to Full source above the timeline.</source>
+            <translation>今は［編集尺］で再生します。イン点からアウト点まで再生するには、タイムラインの上で［素材全尺］を選びます。</translation>
+        </message>
+        <message>
             <source>Right-click to clear the in and out points.</source>
             <translation>右クリックでイン点・アウト点を解除します。</translation>
         </message>
@@ -3595,8 +3591,8 @@ Remove the review from the library?</source>
             <translation>現在のコマをアウト点に設定します%1。ここで停止するか、先頭に戻って再生します。</translation>
         </message>
         <message>
-            <source>On</source>
-            <translation>オン</translation>
+            <source>Range</source>
+            <translation>区間</translation>
         </message>
         <message>
             <source>In and out points on (frames %1 to %2). Click to turn them off%3.</source>
@@ -5415,14 +5411,15 @@ Shift でサブフォルダも追加</translation>
         </message>
     </context>
     <context>
-        <name>atk::ui::TimelineRangeSlider</name>
-        <message>
-            <source>Drag handles to resize the review range. Drag centre to pan. Double-click to show the full clip.</source>
-            <translation>両端をドラッグしてタイムラインの表示範囲を変更します。中央をドラッグすると範囲が移動し、ダブルクリックするとクリップ全体が表示されます。</translation>
-        </message>
-    </context>
-    <context>
         <name>atk::ui::TimelineWidget</name>
+        <message>
+            <source>Scroll timeline</source>
+            <translation>タイムラインを左右に移動</translation>
+        </message>
+        <message>
+            <source>Drag to scroll the timeline. Double-click to show the entire clip.</source>
+            <translation>ドラッグでタイムラインを左右に移動します。ダブルクリックで全体を表示します。</translation>
+        </message>
         <message>
             <source>Video frame %1 starts at %2. Double-click to edit, drag to move, right-click to delete.</source>
             <translation>動画の%1コマ目を%2コマ目に設定。ダブルクリックで編集、ドラッグで移動、右クリックで削除できます。</translation>
@@ -5493,14 +5490,6 @@ Shift+drag across the timeline to select several markers and move them together.
         <message>
             <source>Draw on frame: show the drawing tools</source>
             <translation>コマに描き込むためのツールを表示します。</translation>
-        </message>
-        <message>
-            <source>Set in point</source>
-            <translation>イン点を設定</translation>
-        </message>
-        <message>
-            <source>Set out point</source>
-            <translation>アウト点を設定</translation>
         </message>
         <message>
             <source>Loop. The arrow chooses: play through the playlist, stop after each clip, loop this clip or loop the whole playlist.</source>

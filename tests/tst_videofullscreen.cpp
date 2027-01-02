@@ -8,7 +8,7 @@
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/DisplayColor.h"
 #include "ui/MainWindow.h"
-#include "ui/TimelineRangeSlider.h"
+#include <QScrollBar>
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
 #include "ui/ViewerWidget.h"
@@ -554,9 +554,9 @@ void TestVideoFullscreen::shiftWheelControlsVolume()
     command(window, "audio.volumeUp")->trigger();
     check(54);
 
-    // The timeline and its range bar still use Shift-wheel to pan.
+    // Shift-wheel pans the timeline, including over its scroll bar.
     auto* ruler = window.findChild<atk::ui::TimelineWidget*>();
-    auto* bar = window.findChild<atk::ui::TimelineRangeSlider*>();
+    auto* bar = window.findChild<QScrollBar*>(QStringLiteral("TimelineScrollBar"));
     QVERIFY(ruler && bar && ruler->model());
     auto* model = ruler->model();
     model->setViewportRange(20, 119);
@@ -780,14 +780,17 @@ void TestVideoFullscreen::cinemaModeWidensThePictureInTheWindow()
     QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->state(), PlayerState::Ready, 10000);
 
     auto* playlist = window.findChild<QDockWidget*>(QStringLiteral("SourcesDock"));
-    auto* rangeBar = window.findChild<QWidget*>(QStringLiteral("TimelineReviewRangeBar"));
+    auto* bar = window.findChild<QScrollBar*>(QStringLiteral("TimelineScrollBar"));
     auto* timeline = window.findChild<atk::ui::TimelineWidget*>(QStringLiteral("TimelineWidget"));
     auto* viewer = window.findChild<atk::ui::ViewerWidget*>();
     QAction* action = command(window, "view.toggleCinemaMode");
-    QVERIFY(playlist && rangeBar && timeline && viewer && action);
+    QVERIFY(playlist && bar && timeline && viewer && action);
     QVERIFY(action->isCheckable());
     QTRY_VERIFY(playlist->isVisible());
-    QVERIFY(rangeBar->isVisible());
+    QVERIFY(!bar->isVisible());
+    timeline->zoomIn();
+    QVERIFY(bar->isVisible());
+    QVERIFY(window.setInButton()->isVisible());
     const int timelineHeight = timeline->sizeHint().height();
     QTRY_VERIFY(viewer->width() > 0);
     const QSize viewerBefore = viewer->size();
@@ -797,7 +800,11 @@ void TestVideoFullscreen::cinemaModeWidensThePictureInTheWindow()
     QVERIFY(!window.isFullScreen());
     QVERIFY(!window.isVideoFullScreen());
     QVERIFY(!playlist->isVisible());
-    QVERIFY(!rangeBar->isVisible());
+    QVERIFY(bar->isVisible());
+    QVERIFY(window.setInButton()->isVisible());
+    timeline->fitEntire();
+    QVERIFY(!bar->isVisible());
+    timeline->zoomIn();
     QVERIFY(timeline->isCompact());
     QVERIFY(timeline->sizeHint().height() < timelineHeight);
     QTRY_VERIFY(viewer->width() > viewerBefore.width());
@@ -807,7 +814,8 @@ void TestVideoFullscreen::cinemaModeWidensThePictureInTheWindow()
     QVERIFY(!window.isCinemaMode());
     QVERIFY(!action->isChecked());
     QVERIFY(playlist->isVisible());
-    QVERIFY(rangeBar->isVisible());
+    QVERIFY(bar->isVisible());
+    QVERIFY(window.setInButton()->isVisible());
     QVERIFY(!timeline->isCompact());
     QCOMPARE(timeline->sizeHint().height(), timelineHeight);
 

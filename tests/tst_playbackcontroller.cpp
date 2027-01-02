@@ -57,6 +57,7 @@ private slots:
 
     void rangeConstrainsStepping();
     void clearRangeRestoresFullExtent();
+    void zoomDoesNotConstrainPlaybackOrNavigation();
     void reviewRangeStopsOnInclusiveEnd();
     void playOutsideRangeRestartsAtStart();
     void inOutMarksConfinePlayback();
@@ -67,7 +68,7 @@ private slots:
     void hasNoMediaInPhaseZero();
     void transportIsInertWithoutAnExtent();
     void frameStepAudioIsOffAndIndependentByDefault();
-    void timestampSkipClampsToReviewRange();
+    void timestampSkipCrossesViewportAndClampsToSource();
 
     void playbackSpeedSnapsAndSteps();
     void playbackSpeedChangesTheClockRate();
@@ -258,17 +259,19 @@ void TestPlaybackController::playbackSpeedChangesTheClockRate()
     QVERIFY(fixture.playback.currentFrame() >= 100);
 }
 
-void TestPlaybackController::timestampSkipClampsToReviewRange()
+void TestPlaybackController::timestampSkipCrossesViewportAndClampsToSource()
 {
     Fixture fixture(1000, 24);
     fixture.timeline.setViewportRange(100, 500);
     fixture.playback.seekFrame(300);
     fixture.playback.skipBySeconds(10);
-    QCOMPARE(fixture.playback.navigationFrame(), qint64(500));
+    QCOMPARE(fixture.playback.navigationFrame(), qint64(540));
     fixture.playback.skipBySeconds(-10);
-    QCOMPARE(fixture.playback.navigationFrame(), qint64(260));
+    QCOMPARE(fixture.playback.navigationFrame(), qint64(300));
     fixture.playback.skipBySeconds(-100);
-    QCOMPARE(fixture.playback.navigationFrame(), qint64(100));
+    QCOMPARE(fixture.playback.navigationFrame(), qint64(0));
+    fixture.playback.skipBySeconds(100);
+    QCOMPARE(fixture.playback.navigationFrame(), qint64(999));
 }
 
 void TestPlaybackController::startsReady()
@@ -527,10 +530,30 @@ void TestPlaybackController::clearRangeRestoresFullExtent()
     QCOMPARE(fixture.playback.currentFrame(), qint64(99));
 }
 
+void TestPlaybackController::zoomDoesNotConstrainPlaybackOrNavigation()
+{
+    Fixture fixture(100, 100);
+    auto& player = fixture.playback;
+    fixture.timeline.setViewportRange(20, 30);
+    player.goToEnd();
+    QCOMPARE(player.currentFrame(), qint64(99));
+    player.goToStart();
+    QCOMPARE(player.currentFrame(), qint64(0));
+    player.seekFrame(30);
+    player.stepForward();
+    QCOMPARE(player.currentFrame(), qint64(31));
+    player.play();
+    fixture.timeline.setViewportRange(0, 9);
+    QVERIFY(player.isPlaying());
+    QTRY_COMPARE_WITH_TIMEOUT(player.state(), PlayerState::Ended, 2000);
+    QCOMPARE(player.currentFrame(), qint64(99));
+}
+
 void TestPlaybackController::reviewRangeStopsOnInclusiveEnd()
 {
     Fixture fixture(100, 100);
-    fixture.timeline.setViewportRange(20, 30);
+    fixture.playback.setPlaybackRange(20, 30);
+    fixture.timeline.setViewportRange(60, 79);
     fixture.playback.seekFrame(25);
     QSignalSpy frames(&fixture.timeline, &TimelineModel::currentFrameChanged);
     fixture.playback.play();
@@ -553,7 +576,8 @@ void TestPlaybackController::reviewRangeStopsOnInclusiveEnd()
 void TestPlaybackController::playOutsideRangeRestartsAtStart()
 {
     Fixture fixture(100, 100);
-    fixture.timeline.setViewportRange(20, 30);
+    fixture.playback.setPlaybackRange(20, 30);
+    fixture.timeline.setViewportRange(60, 79);
     fixture.timeline.setCurrentFrame(80);
     fixture.playback.play();
     QCOMPARE(fixture.playback.currentFrame(), qint64(20));
@@ -579,7 +603,8 @@ void TestPlaybackController::inOutMarksConfinePlayback()
 void TestPlaybackController::loopWrapsWithoutEscapingRange()
 {
     Fixture fixture(100, 100);
-    fixture.timeline.setViewportRange(20, 30);
+    fixture.playback.setPlaybackRange(20, 30);
+    fixture.timeline.setViewportRange(60, 79);
     fixture.timeline.setCurrentFrame(20);
     fixture.playback.setLoopEnabled(true);
     QSignalSpy frames(&fixture.timeline, &TimelineModel::currentFrameChanged);
@@ -602,19 +627,19 @@ void TestPlaybackController::loopWrapsWithoutEscapingRange()
 void TestPlaybackController::activeRangeChangeWhilePlayingIsImmediate()
 {
     Fixture loopOff(100, 50);
-    loopOff.timeline.setViewportRange(10, 60);
+    loopOff.playback.setPlaybackRange(10, 60);
     loopOff.timeline.setCurrentFrame(40);
     loopOff.playback.play();
-    loopOff.timeline.setViewportRange(10, 30);
+    loopOff.playback.setPlaybackRange(10, 30);
     QTRY_COMPARE_WITH_TIMEOUT(loopOff.playback.currentFrame(), qint64(30), 500);
     QCOMPARE(loopOff.playback.state(), PlayerState::Ended);
 
     Fixture loopOn(100, 50);
-    loopOn.timeline.setViewportRange(10, 60);
+    loopOn.playback.setPlaybackRange(10, 60);
     loopOn.timeline.setCurrentFrame(40);
     loopOn.playback.setLoopEnabled(true);
     loopOn.playback.play();
-    loopOn.timeline.setViewportRange(10, 30);
+    loopOn.playback.setPlaybackRange(10, 30);
     QTRY_VERIFY_WITH_TIMEOUT(loopOn.playback.currentFrame() >= 10
                             && loopOn.playback.currentFrame() <= 30, 500);
     QVERIFY(loopOn.playback.isPlaying());

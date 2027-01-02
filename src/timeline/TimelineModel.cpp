@@ -140,12 +140,12 @@ void TimelineModel::setRangeInAtCurrentFrame()
 {
     PlaybackRange range = m_range;
     range.startFrame = m_currentFrame;
-    // With the marks switched off, [ turns them back on with the kept out
+    // With the marks switched off, I turns them back on with the kept out
     // point, if it is still after the new in point.
     if (hasKeptMarks() && range.endFrame >= range.startFrame) {
         range.enabled = true;
     } else if (!range.enabled) {
-        // First [ press with no range yet: run from here to the end.
+        // First I press with no range yet: run from here to the end.
         range.endFrame = std::max<int64_t>(lastFrame(), m_currentFrame);
         range.enabled = true;
     } else if (range.endFrame < range.startFrame) {
@@ -197,24 +197,14 @@ void TimelineModel::setPlaybackMarksEnabled(bool enabled)
     setPlaybackRange(range);
 }
 
-bool TimelineModel::marksMeetViewport() const
-{
-    return m_range.enabled && m_range.startFrame <= m_viewport.endFrame()
-        && m_range.endFrame >= m_viewport.startFrame();
-}
-
 int64_t TimelineModel::effectiveStartFrame() const
 {
-    // The in/out marks within the visible range; the visible range alone
-    // when there are none, or when the view is zoomed away from them.
-    return marksMeetViewport() ? std::max(m_range.startFrame, m_viewport.startFrame())
-                               : m_viewport.startFrame();
+    return hasPlaybackMarks() ? m_range.startFrame : 0;
 }
 
 int64_t TimelineModel::effectiveEndFrame() const
 {
-    return marksMeetViewport() ? std::min(m_range.endFrame, m_viewport.endFrame())
-                               : m_viewport.endFrame();
+    return hasPlaybackMarks() ? m_range.endFrame : lastFrame();
 }
 
 quint64 TimelineModel::addBookmark(const Bookmark& bookmark)

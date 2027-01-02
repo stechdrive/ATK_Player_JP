@@ -47,6 +47,7 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
     : QWidget(parent)
     , m_registry(registry)
 {
+    setObjectName(QStringLiteral("TransportControls"));
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(8, 6, 8, 6);
     layout->setSpacing(2);
@@ -67,15 +68,14 @@ TransportControls::TransportControls(CommandRegistry* registry, QWidget* parent)
         auto* line = new QWidget(this);
         line->setFixedSize(1, 20);
         line->setStyleSheet(QStringLiteral("background-color: %1;").arg(theme::controlHover().name()));
-        layout->addSpacing(theme::metrics::spacingSmall);
+        layout->addSpacing(2);
         layout->addWidget(line);
-        layout->addSpacing(theme::metrics::spacingSmall);
+        layout->addSpacing(2);
     };
     separator();
-    layout->addWidget(makeCommandButton(commands::CommandId::SetRangeIn,
-        icons::icon(QStringLiteral("arrow-left-to-line")), tr("Set in point")));
-    layout->addWidget(makeCommandButton(commands::CommandId::SetRangeOut,
-        icons::icon(QStringLiteral("arrow-right-to-line")), tr("Set out point")));
+    m_rangeControls = new QHBoxLayout;
+    m_rangeControls->setSpacing(2);
+    layout->addLayout(m_rangeControls);
     // Loop, with the arrow choosing what happens at the end of each clip.
     QToolButton* loop = makeCommandButton(commands::CommandId::ToggleLoop, icons::icon(QStringLiteral("repeat")),
         tr("Loop. The arrow chooses: play through the playlist, stop after each clip, "
@@ -282,6 +282,11 @@ void TransportControls::setPlaybackSpeed(double speed, const media::FrameRate& r
 void TransportControls::setZoomText(const QString& text)
 {
     if (m_zoomButton) m_zoomButton->setText(text);
+}
+
+void TransportControls::addRangeControls(const QList<QToolButton*>& buttons)
+{
+    for (auto* button : buttons) m_rangeControls->addWidget(button);
 }
 
 void TransportControls::addViewTools(const QList<QWidget*>& widgets)

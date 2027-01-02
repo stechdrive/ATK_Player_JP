@@ -47,6 +47,8 @@ public:
     /// Adds widgets owned elsewhere (the tracing paper and ghost buttons with
     /// their menus) to the view tools group, before flip.
     void addViewTools(const QList<QWidget*>& widgets);
+    /// In, Out and their range toggle, wired to the same commands as the menu.
+    void addRangeControls(const QList<QToolButton*>& buttons);
 
 signals:
     void volumeChanged(int percent);
@@ -70,6 +72,7 @@ private:
     QToolButton* m_speedButton = nullptr;
     QToolButton* m_zoomButton = nullptr;
     QList<QAction*> m_speedActions;
+    QHBoxLayout* m_rangeControls = nullptr;
     QHBoxLayout* m_viewTools = nullptr;
     QSlider* m_volumeSlider = nullptr;
     QLabel* m_volumeLabel = nullptr;

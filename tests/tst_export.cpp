@@ -7,6 +7,9 @@
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
 #include "ui/MainWindow.h"
+#include "ui/TimelineWidget.h"
+#include "timeline/TimelineModel.h"
+#include <QToolButton>
 #include "api/ApiServer.h"
 #include <QDir>
 #include <QElapsedTimer>
@@ -168,6 +171,7 @@ private slots:
     void comparisonStillUsesExistingCompositorMapping();
     void imageSequenceUsesInclusiveVisibleFrameNames();
     void imageExportBoundariesCollisionFailureAndCancellation();
+    void zoomPreservesSavedMarksAndExportBounds();
     void apiImageExportsValidateAndShareStatus();
     void burnInStringsActivationAndSnapshotAreDeterministic();
     void burnInRasterIsBoundedAndCleanPathIsIdentical();
@@ -627,6 +631,58 @@ void TestExport::imageExportBoundariesCollisionFailureAndCancellation()
     QVERIFY(!QFileInfo::exists(cancelledPath));
     QVERIFY(QDir(directory.path()).entryList({QStringLiteral("cancelled_sequence.atkpart.*")},
                                              QDir::Dirs | QDir::NoDotAndDotDot).isEmpty());
+}
+
+void TestExport::zoomPreservesSavedMarksAndExportBounds()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    project::Project project;
+    project.addSource(std::make_shared<media::MediaSource>(exportFixture()));
+    project.setActiveIndex(0);
+    project.mutableEntries()[0].playbackRange = {24, 26, true};
+    const auto file = directory.filePath(QStringLiteral("marks.atkproj"));
+    QVERIFY(project::ProjectSerializer::save(project, file).ok);
+    ui::MainWindow window(directory.filePath(QStringLiteral("settings.ini")));
+    QVERIFY(window.openProjectFile(file));
+    QTRY_COMPARE_WITH_TIMEOUT(window.playbackController()->currentVideoFrame().frameIndex, 24, 10000);
+    auto* ruler = window.findChild<ui::TimelineWidget*>();
+    QVERIFY(ruler && ruler->model());
+    auto* model = ruler->model();
+    QCOMPARE(model->viewport().visibleFrameCount(), model->frameCount());
+    const bool modified = window.project()->isModified();
+    model->setViewportRange(45, 54);
+    model->panViewport(15);
+    QCOMPARE(window.project()->isModified(), modified);
+    QCOMPARE(model->currentFrame(), 24);
+    QVERIFY(!model->viewport().contains(24));
+    const auto marked = window.exportSnapshot();
+    QCOMPARE(marked.sourceA.rangeStartFrame, 24);
+    QCOMPARE(marked.sourceA.rangeEndFrame, 26);
+
+    const auto request = [&](const QString& command, const QJsonObject& params = {}) {
+        return window.apiServer()->handleRequest(QJsonObject{
+            {QStringLiteral("command"), command}, {QStringLiteral("params"), params}});
+    };
+    const auto range = request(QStringLiteral("get_status")).result.value(QStringLiteral("reviewRange")).toObject();
+    QCOMPARE(range.value(QStringLiteral("start")).toInt(-1), 24);
+    QCOMPARE(range.value(QStringLiteral("end")).toInt(-1), 26);
+    const auto output = directory.filePath(QStringLiteral("selection"));
+    QVERIFY(request(QStringLiteral("export_image_sequence"), {
+        {QStringLiteral("directory"), output}, {QStringLiteral("prefix"), QStringLiteral("cut")}}).ok);
+    QTRY_COMPARE_WITH_TIMEOUT(request(QStringLiteral("get_export_status")).result.value(QStringLiteral("state")).toString(),
+                              QStringLiteral("completed"), 20000);
+    QCOMPARE(QDir(output).entryList(QDir::Files, QDir::Name),
+             QStringList({QStringLiteral("cut_0025.png"), QStringLiteral("cut_0026.png"), QStringLiteral("cut_0027.png")}));
+
+    window.inOutToggle()->click();
+    const auto full = window.exportSnapshot();
+    QCOMPARE(full.sourceA.rangeStartFrame, 0);
+    QCOMPARE(full.sourceA.rangeEndFrame, model->lastFrame());
+    QCOMPARE(model->viewport().startFrame(), 60);
+    window.inOutToggle()->click();
+    QCOMPARE(window.exportSnapshot().sourceA.rangeStartFrame, 24);
+    QCOMPARE(window.exportSnapshot().sourceA.rangeEndFrame, 26);
 }
 
 void TestExport::apiImageExportsValidateAndShareStatus()

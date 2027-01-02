@@ -12,6 +12,7 @@
 
 #include <cstdint>
 
+class QScrollBar;
 namespace atk::media { class WaveformData; }
 namespace atk::timeline { class TimelineModel; }
 
@@ -126,9 +127,8 @@ public:
     /// for a mark that is not set or is scrolled out of view.
     int inMarkX() const;
     int outMarkX() const;
-    /// Drops only the pointer-preview overlay. The next painted position still
-    /// comes from TimelineModel's authoritative presented frame.
-    void followAuthoritativeFrame() { m_scrubbing = false; m_scrubFrame = -1; update(); }
+    /// Resume following the presented frame on explicit navigation or Play.
+    void followAuthoritativeFrame();
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -159,6 +159,7 @@ signals:
 
 protected:
     bool event(QEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -169,6 +170,8 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    void syncScrollBar();
+    void followPlayhead(int64_t frame);
     /// The horizontal strip the track occupies, inset for the frame labels.
     QRect trackRect() const;
     double framePixelWidth() const;
@@ -220,6 +223,8 @@ private:
     int64_t m_mediaDurationUs = -1;
     int64_t m_waveformTimeOffsetUs = 0;
     bool m_scrubbing = false;
+    QScrollBar* m_scrollBar = nullptr;
+    bool m_followPlayback = true;
     TimelineWheel m_wheel;
     int m_footageLaneHeight = 0;
     qint64 m_footageFrom = -1;

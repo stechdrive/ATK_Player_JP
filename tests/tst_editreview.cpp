@@ -27,6 +27,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QToolButton>
 #include <QTest>
 #include <QUrl>
 
@@ -491,6 +492,7 @@ void TestEditReview::playAndSwitch()
     auto* first = bar->findChild<QSpinBox*>(QStringLiteral("EditFirst"));
     auto* details = bar->findChild<QLabel*>(QStringLiteral("EditDetails"));
     QVERIFY(choice && mode && first && details);
+    QVERIFY(window.inOutToggle()->toolTip().contains(QStringLiteral("［素材全尺］")));
     QVERIFY(details->text().contains(QStringLiteral("中抜き 4コマ")));
     QVERIFY(next->isEnabled() && prev->isEnabled());
     QSignalSpy reads(player, &PlaybackController::requestEditAudio);
@@ -554,6 +556,7 @@ void TestEditReview::playAndSwitch()
     player->setLoopEnabled(false);
     mode->setCurrentIndex(1);
     QVERIFY(!player->editOnly());
+    QVERIFY(!window.inOutToggle()->toolTip().contains(QStringLiteral("［素材全尺］")));
     player->goToStart();
     QTRY_COMPARE(player->currentVideoFrame().frameIndex, 0);
     steps.clear();

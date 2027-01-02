@@ -1,6 +1,5 @@
 #include "timeline/TimelineModel.h"
 #include "timeline/Timecode.h"
-#include "ui/TimelineRangeSlider.h"
 #include "ui/TimelineWidget.h"
 #include "ui/FrameNumberInput.h"
 #include "ui/MainWindow.h"
@@ -10,6 +9,8 @@
 #include <QApplication>
 #include <QMouseEvent>
 #include <QSignalSpy>
+#include <QScrollBar>
+#include <QToolButton>
 #include <QLabel>
 #include <QJsonObject>
 #include <QLineEdit>
@@ -24,7 +25,6 @@
 using atk::media::FrameRate;
 using atk::timeline::Bookmark;
 using atk::timeline::TimelineModel;
-using atk::ui::TimelineRangeSlider;
 using atk::ui::TimelineWidget;
 using atk::ui::FrameNumberInput;
 using atk::ui::MainWindow;
@@ -34,14 +34,13 @@ class TestTimelineWidgets : public QObject {
 private slots:
     void directFrameNumberInput();
     void timeRulerLabelsAreRoundAndDistinct();
-    void sliderTracksModelBothWays();
-    void sliderHandlesAndBodyEditViewport();
+    void scrollBarOnlyAppearsWhenZoomed();
+    void draggingScrollBarOnlyPans();
     void frameMappingIsExactAtReviewZoom();
     void bookmarkMarkerAndSnapStayAligned();
     void rationalRatesKeepIntegerFrameDisplay();
-    void numericFieldsTrackEveryReviewRangeInput();
-    void sliderDoubleClickFitsWithoutMovingPlayhead();
-    void stoppedHandleResizeCentresButBodyPanDoesNot();
+    void scrollBarDoubleClickFitsWithoutMovingPlayhead();
+    void movingPlayheadRevealsOffscreenFrames();
     void statusUsesOneBasedFramesAndZeroOriginTimecode();
     void transientStatusMessagesKeepOneLineOfSpace();
     void releasedScrubFollowsSubsequentAuthoritativeNavigation();
@@ -168,64 +167,95 @@ void TestTimelineWidgets::directFrameNumberInput()
     QVERIFY(!integratedField->isEnabled()); // Placeholder/no-media state is never seekable.
 }
 
-void TestTimelineWidgets::sliderTracksModelBothWays()
+void TestTimelineWidgets::scrollBarOnlyAppearsWhenZoomed()
 {
     TimelineModel model;
+    TimelineWidget ruler;
+    ruler.setModel(&model);
+    ruler.resize(1000, ruler.sizeHint().height());
+    ruler.show();
+    auto* bar = ruler.findChild<QScrollBar*>(QStringLiteral("TimelineScrollBar"));
+    QVERIFY(bar);
+    QCOMPARE(bar->orientation(), Qt::Horizontal);
+    QVERIFY(!bar->isVisible());
+    model.setFrameCount(9);
+    ruler.zoomIn();
+    QVERIFY(!bar->isVisible());
     model.setFrameCount(1000);
-    TimelineRangeSlider slider;
-    slider.resize(1000, 24);
-    slider.setModel(&model);
-    QCOMPARE(slider.selectionRect().left(), slider.positionForSourceFrame(0));
-    QCOMPARE(slider.selectionRect().right(), slider.positionForSourceFrame(999));
-    QCOMPARE(slider.sourceFrameAtPosition(slider.positionForSourceFrame(0)), qint64(0));
-    QCOMPARE(slider.sourceFrameAtPosition(slider.positionForSourceFrame(999)), qint64(999));
-
+    QVERIFY(!bar->isVisible());
+    const QSize size = ruler.sizeHint();
     model.setViewportRange(200, 299);
-    QCOMPARE(slider.selectionRect().left(), slider.positionForSourceFrame(200));
-    QCOMPARE(slider.selectionRect().right(), slider.positionForSourceFrame(299));
+    QTRY_VERIFY(bar->isVisible());
+    QCOMPARE(ruler.sizeHint(), size);
+    QCOMPARE(bar->minimum(), 0);
+    QCOMPARE(bar->maximum(), 900);
+    QCOMPARE(bar->pageStep(), 100);
+    QCOMPARE(bar->value(), 200);
+    bar->setValue(900);
+    QCOMPARE(model.viewport().startFrame(), qint64(900));
+    QCOMPARE(model.viewport().endFrame(), model.lastFrame());
+    model.panViewport(-100);
+    QCOMPARE(bar->value(), 800);
+    model.zoomViewport(0.1, 855);
+    QVERIFY(!bar->isVisible());
+    QCOMPARE(bar->maximum(), 0);
+    ruler.zoomIn();
+    QVERIFY(bar->isVisible());
+
+    // Very long image sequences exceed the integer range of QScrollBar.
+    model.setFrameCount(5000000000LL);
+    model.setViewportRange(100, 199);
+    bar->setValue(bar->maximum());
+    QCOMPARE(model.viewport().endFrame(), model.lastFrame());
+    QCOMPARE(model.viewport().visibleFrameCount(), 100);
+    bar->setValue(0);
+    QCOMPARE(model.viewport().startFrame(), 0);
+    model.setFrameCount(0);
+    QVERIFY(!bar->isVisible());
 }
 
-void TestTimelineWidgets::sliderHandlesAndBodyEditViewport()
+void TestTimelineWidgets::draggingScrollBarOnlyPans()
 {
     TimelineModel model;
     model.setFrameCount(1000);
-    TimelineRangeSlider slider;
-    slider.resize(1000, 24);
-    slider.setModel(&model);
-    model.setViewportRange(200, 399);
+    model.setCurrentFrame(120);
+    model.setPlaybackRange({90, 150, true});
+    TimelineWidget ruler;
+    ruler.setModel(&model);
+    ruler.resize(1000, ruler.sizeHint().height());
+    ruler.show();
+    auto* bar = ruler.findChild<QScrollBar*>();
+    QVERIFY(bar);
+    model.setViewportRange(400, 599);
+    QTRY_VERIFY(bar->isVisible() && bar->width() > 600);
 
-    QPoint left(slider.selectionRect().left(), slider.selectionRect().center().y());
-    QTest::mousePress(&slider, Qt::LeftButton, {}, left);
-    QTest::mouseMove(&slider, left + QPoint(90, 0));
-    QTest::mouseRelease(&slider, Qt::LeftButton, {}, left + QPoint(90, 0));
-    QVERIFY(model.viewport().startFrame() > 200);
-    QCOMPARE(model.viewport().endFrame(), qint64(399));
+    QSignalSpy range(&model, &TimelineModel::playbackRangeChanged);
+    QSignalSpy playhead(&model, &TimelineModel::currentFrameChanged);
+    const QPoint from = bar->rect().center();
+    const QPoint to = from + QPoint(140, 0);
+    QTest::mousePress(bar, Qt::LeftButton, {}, from);
+    QVERIFY(bar->isSliderDown());
+    QTest::mouseMove(bar, to);
+    QTest::mouseRelease(bar, Qt::LeftButton, {}, to);
+    QVERIFY(model.viewport().startFrame() > 400);
+    QCOMPARE(model.viewport().visibleFrameCount(), qint64(200));
+    QCOMPARE(model.effectiveStartFrame(), qint64(90));
+    QCOMPARE(model.effectiveEndFrame(), qint64(150));
+    QCOMPARE(range.size(), 0);
+    QCOMPARE(playhead.size(), 0);
 
-    model.setViewportRange(200, 399);
-    QPoint right(slider.selectionRect().right(), slider.selectionRect().center().y());
-    QTest::mousePress(&slider, Qt::LeftButton, {}, right);
-    QTest::mouseMove(&slider, right - QPoint(90, 0));
-    QTest::mouseRelease(&slider, Qt::LeftButton, {}, right - QPoint(90, 0));
-    QCOMPARE(model.viewport().startFrame(), qint64(200));
-    QVERIFY(model.viewport().endFrame() < 399);
-
-    // Handles stop at the ten-frame minimum and never cross.
-    model.setViewportRange(200, 399);
-    left = QPoint(slider.selectionRect().left(), slider.selectionRect().center().y());
-    QTest::mousePress(&slider, Qt::LeftButton, {}, left);
-    QTest::mouseMove(&slider, QPoint(slider.selectionRect().right() + 200, left.y()));
-    QTest::mouseRelease(&slider, Qt::LeftButton, {}, QPoint(slider.selectionRect().right() + 200, left.y()));
-    QCOMPARE(model.viewport().visibleFrameCount(), qint64(10));
-    QVERIFY(model.viewport().startFrame() < model.viewport().endFrame());
-
-    model.setViewportRange(200, 399);
-    const qint64 span = model.viewport().visibleFrameCount();
-    QPoint body = slider.selectionRect().center();
-    QTest::mousePress(&slider, Qt::LeftButton, {}, body);
-    QTest::mouseMove(&slider, body + QPoint(90, 0));
-    QTest::mouseRelease(&slider, Qt::LeftButton, {}, body + QPoint(90, 0));
-    QVERIFY(model.viewport().startFrame() > 200);
-    QCOMPARE(model.viewport().visibleFrameCount(), span);
+    // Scrolling ahead during playback stays put. Once the playhead catches
+    // up, the ruler follows it onto the next page.
+    const auto start = model.viewport().startFrame();
+    model.setCurrentFrame(121);
+    QCOMPARE(model.viewport().startFrame(), start);
+    model.setCurrentFrame(start + 199);
+    model.setCurrentFrame(start + 200);
+    QVERIFY(model.viewport().contains(start + 200));
+    bar->setValue(0);
+    ruler.followAuthoritativeFrame();
+    model.setCurrentFrame(start + 201);
+    QVERIFY(model.viewport().contains(start + 201));
 }
 
 void TestTimelineWidgets::frameMappingIsExactAtReviewZoom()
@@ -283,167 +313,53 @@ void TestTimelineWidgets::rationalRatesKeepIntegerFrameDisplay()
     }
 }
 
-void TestTimelineWidgets::numericFieldsTrackEveryReviewRangeInput()
+void TestTimelineWidgets::scrollBarDoubleClickFitsWithoutMovingPlayhead()
 {
-    const auto textFitsWithPadding = [](const QSpinBox* field, int maximum) {
-        constexpr int minimumTextPadding = 20;
-        return field->width() >= QFontMetrics(field->font()).horizontalAdvance(
-            QString::number(maximum)) + minimumTextPadding;
-    };
     QTemporaryDir settingsDir;
     QVERIFY(settingsDir.isValid());
-    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
-    auto* slider = window.findChild<TimelineRangeSlider*>(QStringLiteral("TimelineReviewRangeSlider"));
-    auto* start = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
-    auto* end = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
-    auto* statusFrame = window.findChild<QLabel*>(QStringLiteral("StatusFrameValue"));
-    QVERIFY(slider && start && end && statusFrame);
-    TimelineModel* model = slider->model();
-    QCOMPARE(start->buttonSymbols(), QAbstractSpinBox::NoButtons);
-    QCOMPARE(end->buttonSymbols(), QAbstractSpinBox::NoButtons);
-    QCOMPARE(start->height(), 26);
-    QCOMPARE(end->height(), 26);
-    QCOMPARE(start->value(), 1);
-    QCOMPARE(end->value(), 100);
-
-    model->setViewportRange(19, 29);
-    QCOMPARE(start->value(), 20);
-    QCOMPARE(end->value(), 30);
-    start->setValue(15);
-    QCOMPARE(model->viewport().startFrame(), qint64(14));
-    end->setValue(40);
-    QCOMPARE(model->viewport().endFrame(), qint64(39));
-
-    model->zoomViewport(2.0, 25);
-    QCOMPARE(start->value(), int(model->viewport().startFrame() + 1));
-    QCOMPARE(end->value(), int(model->viewport().endFrame() + 1));
-    model->panViewport(5);
-    QCOMPARE(start->value(), int(model->viewport().startFrame() + 1));
-    QCOMPARE(end->value(), int(model->viewport().endFrame() + 1));
-    QVERIFY(end->value() - start->value() + 1 >= 10);
-
-    model->setViewportRange(44, 74);
-    model->setCurrentFrame(44);
-    QCOMPARE(start->value(), 45);
-    QCOMPARE(end->value(), 75);
-    QCOMPARE(statusFrame->text(), QStringLiteral("45 / 100"));
-
-    const int shortRangeWidth = start->width();
-    model->setFrameCount(122268);
-    QVERIFY(textFitsWithPadding(start, 122268));
-    QVERIFY(textFitsWithPadding(end, 122268));
-    QVERIFY(start->width() >= shortRangeWidth);
-    QCOMPARE(start->width(), end->width());
-    const int largeRangeWidth = start->width();
-    QCOMPARE(end->maximum(), 122268);
-    model->setViewportRange(110706, 122267);
-    QCOMPARE(start->value(), 110707);
-    QCOMPARE(end->value(), 122268);
-
-    start->setValue(110708);
-    QCOMPARE(model->viewport().startFrame(), qint64(110707));
-    QVERIFY(model->viewport().startFrame() < model->viewport().endFrame());
-    end->setValue(122267);
-    QCOMPARE(model->viewport().endFrame(), qint64(122266));
-    QVERIFY(model->viewport().startFrame() < model->viewport().endFrame());
-
-    model->setFrameCount(160);
-    QVERIFY(textFitsWithPadding(start, 160));
-    QVERIFY(textFitsWithPadding(end, 160));
-    QVERIFY(start->width() < largeRangeWidth);
-    QVERIFY(end->width() < largeRangeWidth);
-    QCOMPARE(end->maximum(), 160);
+    MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
+    auto* ruler = window.findChild<TimelineWidget*>();
+    QVERIFY(ruler);
+    auto* bar = ruler->findChild<QScrollBar*>();
+    QVERIFY(bar);
+    QVERIFY(!window.findChild<QWidget*>(QStringLiteral("TimelineReviewRangeBar")));
+    QVERIFY(!window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame")));
+    QVERIFY(!window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame")));
+    auto* model = ruler->model();
+    model->setFrameCount(100);
+    model->setCurrentFrame(88);
+    model->setPlaybackRange({10, 16, true});
+    model->setViewportRange(20, 40);
+    QVERIFY(!bar->isHidden());
+    QVERIFY(window.inOutToggle()->isChecked());
+    QTest::mouseDClick(bar, Qt::LeftButton, {}, bar->rect().center());
+    QVERIFY(bar->isHidden());
+    QCOMPARE(model->viewport().visibleFrameCount(), qint64(100));
+    QCOMPARE(model->currentFrame(), qint64(88));
+    QCOMPARE(model->effectiveStartFrame(), qint64(10));
+    QCOMPARE(model->effectiveEndFrame(), qint64(16));
+    QVERIFY(window.inOutToggle()->isChecked());
 }
 
-void TestTimelineWidgets::sliderDoubleClickFitsWithoutMovingPlayhead()
+void TestTimelineWidgets::movingPlayheadRevealsOffscreenFrames()
 {
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
-    auto* slider = window.findChild<TimelineRangeSlider*>(QStringLiteral("TimelineReviewRangeSlider"));
-    auto* start = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
-    auto* end = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
-    QVERIFY(slider && start && end);
-    slider->resize(900, 24);
-    TimelineModel* model = slider->model();
-    model->setCurrentFrame(42);
-    model->setViewportRange(20, 40);
-    const qsizetype bookmarkCount = model->bookmarks().size();
-    QSignalSpy playhead(model, &TimelineModel::currentFrameChanged);
-    QTest::mouseDClick(slider, Qt::LeftButton, {}, slider->selectionRect().center());
-    QCOMPARE(model->viewport().startFrame(), qint64(0));
-    QCOMPARE(model->viewport().endFrame(), qint64(99));
-    QCOMPARE(start->value(), 1);
-    QCOMPARE(end->value(), 100);
-    QCOMPARE(model->currentFrame(), qint64(42));
-    QCOMPARE(playhead.count(), 0);
-    QCOMPARE(model->bookmarks().size(), bookmarkCount);
-
-    model->setViewportRange(20, 40);
-    QTest::mouseDClick(slider, Qt::LeftButton, {},
-                      QPoint(slider->positionForSourceFrame(80), slider->selectionRect().center().y()));
-    QCOMPARE(model->viewport().startFrame(), qint64(0));
-    QCOMPARE(model->viewport().endFrame(), qint64(99));
-
-    model->setViewportRange(20, 40);
-    QTest::mouseDClick(start, Qt::LeftButton, {}, start->rect().center());
-    QCOMPARE(model->viewport().startFrame(), qint64(20));
-    QCOMPARE(model->viewport().endFrame(), qint64(40));
-}
-
-void TestTimelineWidgets::stoppedHandleResizeCentresButBodyPanDoesNot()
-{
-    QTemporaryDir settingsDir;
-    QVERIFY(settingsDir.isValid());
-    atk::ui::MainWindow window(settingsDir.filePath(QStringLiteral("settings.ini")));
-    auto* slider = window.findChild<TimelineRangeSlider*>(QStringLiteral("TimelineReviewRangeSlider"));
-    auto* startField = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeStartFrame"));
-    auto* endField = window.findChild<QSpinBox*>(QStringLiteral("ReviewRangeEndFrame"));
-    QVERIFY(slider && startField && endField);
-    slider->resize(1000, 24);
-    TimelineModel* model = slider->model();
-    model->setFrameCount(400);
-
-    model->setViewportRange(100, 148);
-    model->setCurrentFrame(300);
-    QPoint left(slider->selectionRect().left(), slider->selectionRect().center().y());
-    const QPoint newLeft(slider->positionForSourceFrame(138), left.y());
-    QTest::mousePress(slider, Qt::LeftButton, {}, left);
-    QTest::mouseMove(slider, newLeft);
-    QTest::mouseRelease(slider, Qt::LeftButton, {}, newLeft);
-    QCOMPARE(model->viewport().startFrame(), qint64(138));
-    QCOMPARE(model->viewport().endFrame(), qint64(148));
-    QCOMPARE(model->currentFrame(), qint64(143));
-
-    model->setViewportRange(138, 200);
-    model->setCurrentFrame(300);
-    QPoint right(slider->selectionRect().right(), slider->selectionRect().center().y());
-    const QPoint newRight(slider->positionForSourceFrame(148), right.y());
-    QTest::mousePress(slider, Qt::LeftButton, {}, right);
-    QTest::mouseMove(slider, newRight);
-    QTest::mouseRelease(slider, Qt::LeftButton, {}, newRight);
-    QCOMPARE(model->viewport().startFrame(), qint64(138));
-    QCOMPARE(model->viewport().endFrame(), qint64(148));
-    QCOMPARE(model->currentFrame(), qint64(143));
-    QCOMPARE(slider->positionForSourceFrame(model->currentFrame()),
-             slider->selectionRect().center().x());
-
-    startField->setValue(100);
-    endField->setValue(120);
-    QCOMPARE(model->currentFrame(), qint64(109)); // visible frame 110
-
-    model->setViewportRange(99, 119);
-    model->setCurrentFrame(109);
-    const qint64 oldFrame = model->currentFrame();
-    const QPoint body = slider->selectionRect().center();
-    const int delta = slider->positionForSourceFrame(300)
-                    - slider->positionForSourceFrame(99);
-    QTest::mousePress(slider, Qt::LeftButton, {}, body);
-    QTest::mouseMove(slider, body + QPoint(delta, 0));
-    QTest::mouseRelease(slider, Qt::LeftButton, {}, body + QPoint(delta, 0));
-    QCOMPARE(model->viewport().startFrame(), qint64(300));
-    QCOMPARE(model->viewport().endFrame(), qint64(320));
-    QCOMPARE(model->currentFrame(), oldFrame);
+    TimelineModel model;
+    model.setFrameCount(400);
+    TimelineWidget ruler;
+    ruler.setModel(&model);
+    model.setViewportRange(100, 119);
+    model.setCurrentFrame(119);
+    QCOMPARE(model.viewport().startFrame(), qint64(100));
+    model.setCurrentFrame(120);
+    QVERIFY(model.viewport().contains(120));
+    QCOMPARE(model.viewport().visibleFrameCount(), qint64(20));
+    model.setCurrentFrame(0);
+    QCOMPARE(model.viewport().startFrame(), qint64(0));
+    model.setCurrentFrame(399);
+    QCOMPARE(model.viewport().endFrame(), qint64(399));
+    QCOMPARE(model.viewport().visibleFrameCount(), qint64(20));
+    QCOMPARE(model.effectiveStartFrame(), qint64(0));
+    QCOMPARE(model.effectiveEndFrame(), qint64(399));
 }
 
 void TestTimelineWidgets::statusUsesOneBasedFramesAndZeroOriginTimecode()
