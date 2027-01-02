@@ -199,7 +199,11 @@ void TestReviewUi::startupUsesJapanese()
     QVERIFY(welcome->isVisible());
     auto* start = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeGetStarted"));
     QVERIFY(start && start->isDefault());
+    auto* updates = welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
+    QVERIFY(updates && updates->isChecked());
+    updates->setChecked(false); // Keep this UI test offline.
     start->click();
+    QVERIFY(prefs.hasUpdateChoice() && !prefs.automaticUpdatesEnabled());
     QTRY_VERIFY(!window.findChild<ui::WelcomeDialog*>());
     auto* help = window.findChild<QAction*>(QStringLiteral("help.about"));
     QVERIFY(help && help->text() == QStringLiteral("ATK Player JP について"));
@@ -237,7 +241,12 @@ void TestReviewUi::guideOpensBesidePlayer()
     auto* welcome = window.findChild<ui::WelcomeDialog*>();
     auto* button = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeUserGuide"));
     QVERIFY(button && button->text() == QStringLiteral("操作マニュアル"));
+    auto* updates = welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
+    QVERIFY(updates && updates->isChecked());
+    updates->setChecked(false);
     button->click();
+    ui::ApplicationSettings saved(dir.filePath(QStringLiteral("guide.ini")));
+    QVERIFY(saved.hasUpdateChoice() && !saved.automaticUpdatesEnabled());
     QTRY_VERIFY(visibleGuide());
     QPointer<ui::UserGuideWindow> guide = visibleGuide();
     QTRY_VERIFY(!window.findChild<ui::WelcomeDialog*>());
@@ -418,6 +427,11 @@ void TestReviewUi::guideTaskSearchAndBack()
         QVERIFY(!entry.isNull() && reader->viewport()->rect().intersects(reader->cursorRect(entry)));
     }
     capture(guide, QStringLiteral("guide-task-search"));
+    for (const auto& query : {"マウス", "マウス操作", "中ボタン", "ホイール", "中クリック", "ホイールクリック"}) {
+        field->setText(QString::fromUtf8(query));
+        QVERIFY2(topics->currentText().contains(QStringLiteral("マウスで操作する")), query);
+    }
+    capture(guide, QStringLiteral("guide-mouse-search"));
     for (const auto& query : {"スレート", "ボールド", "頭ボールド"}) {
         field->setText(QString::fromUtf8(query));
         QVERIFY2(topics->currentText().contains(QStringLiteral("スレートを除いて")), query);

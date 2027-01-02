@@ -606,6 +606,9 @@ void TestSettings::welcomeShownOncePerVersion()
         }
         QCOMPARE(original.value(QStringLiteral("ui/welcomeShownVersion")).toString(),
                  QString::fromLatin1(atk::version::kString));
+        auto* updates = dialog->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
+        QVERIFY(updates && updates->isChecked());
+        updates->setChecked(false);
         dialog->accept();
     }
     {

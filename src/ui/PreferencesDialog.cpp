@@ -485,7 +485,7 @@ void PreferencesDialog::resetPreferencesDraft()
     m_restoreLayout->setChecked(ApplicationSettings::defaultRestoreWindowLayout());
     m_reopenLast->setChecked(ApplicationSettings::defaultReopenLastProject());
     m_showLibrary->setChecked(ApplicationSettings::defaultShowLibraryAtStartup());
-    m_updateChecks->setChecked(false);
+    m_updateChecks->setChecked(ApplicationSettings::defaultAutomaticUpdatesEnabled());
     setLastUpdateAttempt({});
     m_audioScrub->setChecked(ApplicationSettings::defaultAudioScrubEnabled());
     m_frameStepAudio->setChecked(ApplicationSettings::defaultFrameStepAudioEnabled());

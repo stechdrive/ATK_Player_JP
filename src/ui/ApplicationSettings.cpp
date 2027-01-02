@@ -39,6 +39,7 @@ constexpr auto kSequenceFrameRate = "media/imageSequenceFrameRate";
 constexpr auto kShortcutGroup = "shortcuts";
 constexpr auto kWelcomeShownVersion = "ui/jpWelcomeShownVersion";
 constexpr auto kUpdateChecks = "updates/checkOnStartup";
+constexpr auto kUpdateDefaultOnShown = "updates/defaultOnShown";
 constexpr auto kUpdateAttempt = "updates/lastAttemptUtc";
 constexpr auto kSkippedUpdate = "updates/skippedVersion";
 constexpr auto kDrawTool = "draw/tool";
@@ -280,9 +281,24 @@ media::FrameRate ApplicationSettings::imageSequenceFrameRate() const
 }
 
 QString ApplicationSettings::welcomeShownVersion() const { return m_settings->value(QString::fromLatin1(kWelcomeShownVersion)).toString(); }
-bool ApplicationSettings::hasUpdateChoice() const { return m_settings->contains(QString::fromLatin1(kUpdateChecks)); }
-bool ApplicationSettings::automaticUpdatesEnabled() const { return readBool(kUpdateChecks, false); }
-void ApplicationSettings::setAutomaticUpdatesEnabled(bool enabled) { m_settings->setValue(QString::fromLatin1(kUpdateChecks), enabled); }
+bool ApplicationSettings::hasUpdateChoice() const
+{
+    // JP.29 and earlier saved false even if the user never touched the box.
+    // Offer the new default once, independently of the per-version welcome.
+    return readBool(kUpdateDefaultOnShown, false) && m_settings->contains(QString::fromLatin1(kUpdateChecks));
+}
+
+bool ApplicationSettings::automaticUpdatesEnabled() const
+{
+    return readBool(kUpdateChecks, defaultAutomaticUpdatesEnabled());
+}
+
+void ApplicationSettings::setAutomaticUpdatesEnabled(bool enabled)
+{
+    m_settings->setValue(QString::fromLatin1(kUpdateChecks), enabled);
+    m_settings->setValue(QString::fromLatin1(kUpdateDefaultOnShown), true);
+}
+
 QString ApplicationSettings::skippedUpdate() const { return m_settings->value(QString::fromLatin1(kSkippedUpdate)).toString(); }
 void ApplicationSettings::setSkippedUpdate(const QString& version) { m_settings->setValue(QString::fromLatin1(kSkippedUpdate), version); }
 
@@ -298,7 +314,8 @@ void ApplicationSettings::setLastUpdateAttempt(const QDateTime& time)
 
 bool ApplicationSettings::updateCheckDue(const QDateTime& now) const
 {
-    if (!automaticUpdatesEnabled()) return false;
+    // Wait for the first welcome to close before making a background request.
+    if (!hasUpdateChoice() || !automaticUpdatesEnabled()) return false;
     const auto last = lastUpdateAttempt();
     return !last.isValid() || last > now || last.toUTC().addDays(7) <= now;
 }

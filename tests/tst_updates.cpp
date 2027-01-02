@@ -7,6 +7,7 @@
 #include "ui/Theme.h"
 #include "ui/UpdateNotifier.h"
 #include "ui/WelcomeDialog.h"
+#include "ui/commands/CommandRegistry.h"
 
 #include <QAction>
 #include <QCheckBox>
@@ -14,6 +15,7 @@
 #include <QDir>
 #include <QLabel>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPushButton>
@@ -109,6 +111,9 @@ private slots:
     void cancelAndTimeout();
     void cadenceAndPrivacy();
     void welcomeAndPreferences();
+    void resetUpdatePreference();
+    void startupChoice_data();
+    void startupChoice();
     void notificationAndManualCheck();
 
 private:
@@ -199,6 +204,7 @@ void TestUpdates::cadenceAndPrivacy()
     QMenuBar menu;
     auto* network = new Network;
     UpdateNotifier updates(settings, menu, std::make_unique<UpdateChecker>(std::unique_ptr<Network>(network)));
+    QVERIFY(settings.automaticUpdatesEnabled());
     QVERIFY(!settings.hasUpdateChoice() && !settings.updateCheckDue(start));
     updates.checkAtStartup();
     QCOMPARE(network->calls, 0);
@@ -224,7 +230,8 @@ void TestUpdates::cadenceAndPrivacy()
     updates.checkAtStartup();
     QCOMPARE(network->calls, 1);
     settings.resetAll();
-    QVERIFY(!settings.automaticUpdatesEnabled());
+    QVERIFY(settings.automaticUpdatesEnabled());
+    QVERIFY(!settings.hasUpdateChoice() && !settings.updateCheckDue(start));
 }
 
 void TestUpdates::welcomeAndPreferences()
@@ -240,17 +247,17 @@ void TestUpdates::welcomeAndPreferences()
         QTRY_VERIFY(window.findChild<WelcomeDialog*>());
         auto* welcome = window.findChild<WelcomeDialog*>();
         auto* box = welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
-        QVERIFY(box && !box->isChecked());
+        QVERIFY(box && box->isChecked());
         QVERIFY(!settings.lastUpdateAttempt().isValid());
         capture(*welcome, QStringLiteral("first-run"));
-        box->setChecked(true);
-        capture(*welcome, QStringLiteral("first-run-checked"));
+        box->setChecked(false);
+        capture(*welcome, QStringLiteral("first-run-unchecked"));
         welcome->reject();
         QTRY_VERIFY(!window.findChild<WelcomeDialog*>());
         QVERIFY(settings.hasUpdateChoice() && !settings.automaticUpdatesEnabled());
         QVERIFY(!settings.lastUpdateAttempt().isValid());
     }
-    // Opt in with a recent manual check, so even this path stays offline.
+    // Keep the checked default with a recent attempt, so this path stays offline.
     settings.resetAll();
     const auto recent = QDateTime::currentDateTimeUtc();
     settings.setLastUpdateAttempt(recent);
@@ -261,8 +268,7 @@ void TestUpdates::welcomeAndPreferences()
         QTRY_VERIFY(window.findChild<WelcomeDialog*>());
         auto* welcome = window.findChild<WelcomeDialog*>();
         auto* box = welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
-        QVERIFY(box && !box->isChecked());
-        box->setChecked(true);
+        QVERIFY(box && box->isChecked());
         welcome->accept();
         QVERIFY(settings.automaticUpdatesEnabled());
         QCOMPARE(settings.lastUpdateAttempt(), recent);
@@ -286,15 +292,115 @@ void TestUpdates::welcomeAndPreferences()
             auto* dialog = window.findChild<PreferencesDialog*>();
             QVERIFY(dialog);
             auto* box = dialog->findChild<QCheckBox*>(QStringLiteral("AutomaticUpdateChecks"));
+            const bool wasChecked = box && box->isChecked();
             if (save) capture(*dialog, QStringLiteral("updates-enabled"));
             if (box) box->setChecked(false);
             if (save) dialog->accept();
             else dialog->reject();
-            QVERIFY(box);
+            QVERIFY(wasChecked);
         });
         prefs->trigger();
         QCOMPARE(settings.automaticUpdatesEnabled(), !save);
     }
+}
+
+void TestUpdates::resetUpdatePreference()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    ApplicationSettings settings(dir.filePath(QStringLiteral("ATKPlayer.ini")));
+    settings.setAutomaticUpdatesEnabled(false);
+    CommandRegistry registry;
+    PreferencesDialog dialog(settings, registry);
+    QVERIFY(!dialog.updateChecksEnabled());
+    auto* reset = dialog.findChild<QPushButton*>(QStringLiteral("ResetPreferences"));
+    QVERIFY(reset);
+    QTimer::singleShot(0, &dialog, [&dialog] {
+        auto* question = dialog.findChild<QMessageBox*>();
+        QVERIFY(question);
+        question->button(QMessageBox::Reset)->click();
+    });
+    reset->click();
+    QVERIFY(dialog.updateChecksEnabled());
+    dialog.reject();
+    QVERIFY(!settings.automaticUpdatesEnabled());
+}
+
+void TestUpdates::startupChoice_data()
+{
+    QTest::addColumn<int>("previous"); // -1 is a clean install, 0/1 are the old stored values.
+    QTest::addColumn<bool>("uncheck");
+    QTest::addColumn<bool>("dismiss");
+    QTest::newRow("fresh") << -1 << false << false;
+    QTest::newRow("fresh-close") << -1 << false << true;
+    QTest::newRow("new-user-disables") << -1 << true << false;
+    QTest::newRow("old-default-off") << 0 << false << false;
+    QTest::newRow("old-default-off-close") << 0 << false << true;
+    QTest::newRow("old-user-disables") << 0 << true << false;
+    QTest::newRow("old-user-disables-close") << 0 << true << true;
+    QTest::newRow("old-enabled") << 1 << false << false;
+}
+
+void TestUpdates::startupChoice()
+{
+    QFETCH(int, previous);
+    QFETCH(bool, uncheck);
+    QFETCH(bool, dismiss);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = dir.filePath(QStringLiteral("ATKPlayer.ini"));
+    if (previous >= 0) {
+        QSettings legacy(path, QSettings::IniFormat);
+        legacy.setValue(QStringLiteral("updates/checkOnStartup"), previous != 0);
+        legacy.setValue(QStringLiteral("ui/jpWelcomeShownVersion"), QStringLiteral("0.6.1-jp.29"));
+    }
+    // A recent attempt keeps the real window offline. Exercise a due request
+    // through the fake transport below, using the saved choice after a restart.
+    const auto recent = QDateTime::currentDateTimeUtc();
+    {
+        ApplicationSettings settings(path);
+        QVERIFY(!settings.hasUpdateChoice());
+        QVERIFY(!settings.updateCheckDue(recent));
+        settings.setLastUpdateAttempt(recent);
+        settings.sync();
+        MainWindow window(path);
+        window.show();
+        window.showWelcomeIfFirstRun();
+        QTRY_VERIFY(window.findChild<WelcomeDialog*>());
+        auto* welcome = window.findChild<WelcomeDialog*>();
+        auto* box = welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
+        QVERIFY(box && box->isChecked());
+        if (uncheck) box->click();
+        if (dismiss) welcome->close();
+        else welcome->accept();
+        QTRY_VERIFY(!window.findChild<WelcomeDialog*>());
+        QVERIFY(settings.hasUpdateChoice());
+        QCOMPARE(settings.automaticUpdatesEnabled(), !uncheck);
+        QCOMPARE(settings.lastUpdateAttempt(), recent);
+        // Simulate an ordinary later upgrade. Never ask again or reset a saved opt-out.
+        settings.setWelcomeShownVersion(QStringLiteral("previous"));
+        settings.sync();
+    }
+    {
+        MainWindow window(path);
+        window.showWelcomeIfFirstRun();
+        QTRY_VERIFY(window.findChild<WelcomeDialog*>());
+        auto* welcome = window.findChild<WelcomeDialog*>();
+        QVERIFY(!welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks")));
+        welcome->accept();
+    }
+    ApplicationSettings reopened(path);
+    QCOMPARE(reopened.automaticUpdatesEnabled(), !uncheck);
+    QCOMPARE(reopened.lastUpdateAttempt(), recent);
+    reopened.setLastUpdateAttempt(recent.addDays(-8));
+    QMenuBar menu;
+    auto* network = new Network;
+    UpdateNotifier updates(reopened, menu, std::make_unique<UpdateChecker>(std::unique_ptr<Network>(network)));
+    updates.checkAtStartup();
+    QCOMPARE(network->calls, uncheck ? 0 : 1);
+    if (network->calls) network->reply->deliver(release());
+    updates.checkAtStartup();
+    QCOMPARE(network->calls, uncheck ? 0 : 1);
 }
 
 void TestUpdates::notificationAndManualCheck()

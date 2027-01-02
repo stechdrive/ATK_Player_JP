@@ -40,8 +40,35 @@ class UserGuideTests(unittest.TestCase):
     def test_getting_started_uses_own_footage(self):
         for text in (self.article, self.quick_start):
             self.assertNotRegex(text, r"(?i)\bsamples\b|ATK_24fps_116F|付属の動画|試用\s*MOV|サンプル動画")
-            for term in ("手持ちの動画", "Ctrl+O", "Space", "イン点", "アウト点"):
+        for term in ("手持ちの動画", "Ctrl+O", "Space", "イン点", "アウト点"):
+            self.assertIn(term, self.article)
+
+    def test_quick_start_opens_the_player_before_dropping_a_video(self):
+        self.assertLessEqual(len(self.quick_start.splitlines()), 20)
+        for excluded in ("ZIP", "すべて展開", "EDL", "配布元から入手"):
+            self.assertNotIn(excluded, self.quick_start)
+        for text in (self.quick_start, self.article.split("まず1カットを確認する")[-1]):
+            for term in ("ATKPlayer.exe をダブルクリック", "ATK Player JP へようこそ", "［使い始める］",
+                         "ウィンドウに", "ドラッグ＆ドロップ", "Space"):
                 self.assertIn(term, text)
+                text = text.split(term, 1)[1]
+        for term in ("中ボタン", "F1", "操作マニュアル.html", "SmartScreen", "［詳細情報］", "［実行］"):
+            self.assertIn(term, self.quick_start)
+
+    def test_mouse_help_has_a_direct_entry_and_drawing_exception(self):
+        index = self.body.find("main/table")
+        self.assertIn("マウスで操作する", index.findtext("./tr/td/a[@href='#mouse']"))
+        self.assertIn("中ボタン", index.find("./tr/td/a[@href='#mouse']/../..").findall("td")[1].text)
+        section = self.html.split('<h3 id="mouse">')[1].split("</h3>", 1)[1].split("<h3", 1)[0]
+        for term in ("再生", "一時停止", "ホイール", "ドラッグ", "左ダブルクリック", "描き込み", "移動専用"):
+            self.assertIn(term, section)
+        self.assertIn('href="#mouse"', self.html.split('<h2 id="draw">')[1].split("<h2", 1)[0])
+
+    def test_update_notice_explains_the_default_and_how_to_disable_it(self):
+        section = self.html.split('<h3 id="update-notice">')[1].split("<h3", 1)[0]
+        for term in ("初期設定でオン", "チェックを外して", "［編集］→［環境設定…］→［一般］",
+                     "7日", "手動", "メニューバー"):
+            self.assertIn(term, section)
 
     def test_bracketed_labels_match_the_japanese_ui(self):
         catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
@@ -54,7 +81,8 @@ class UserGuideTests(unittest.TestCase):
         # Qt supplies both standard dialog labels (OK and Show Details)
         # from qtbase_ja.qm. The other exceptions are the icon and language switch.
         labels.update(("＋", "OK", "詳細を表示", "General", "日本語"))
-        for text in (self.article, self.quick_start):
+        # The final SmartScreen instructions refer to Windows controls.
+        for text in (self.article, self.quick_start.partition("（SmartScreen）")[0]):
             referenced = set(re.findall(r"［([^［］]+)］", text))
             self.assertTrue(referenced)
             self.assertEqual(referenced - labels, set())

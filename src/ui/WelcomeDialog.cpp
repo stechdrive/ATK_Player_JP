@@ -2,6 +2,7 @@
 
 #include "core/Version.h"
 #include "media/MediaLibraryInfo.h"
+#include "ui/ApplicationSettings.h"
 #include "ui/Resources.h"
 #include "ui/Theme.h"
 #include "ui/commands/CommandRegistry.h"
@@ -103,13 +104,14 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
         choice->setSpacing(4);
         m_updates = new QCheckBox(tr("Notify me of new versions (check GitHub every 7 days)"), this);
         m_updates->setObjectName(QStringLiteral("WelcomeUpdateChecks"));
+        m_updates->setChecked(ApplicationSettings::defaultAutomaticUpdatesEnabled());
         m_updates->setStyleSheet(QStringLiteral(
             "QCheckBox::indicator:unchecked { border: 1px solid %1; border-radius: 2px; }"
             "QCheckBox::indicator:unchecked:hover { border-color: %2; }")
             .arg(theme::textSecondary().name(), theme::accent().name()));
         choice->addWidget(m_updates);
-        auto* detail = new QLabel(tr("At startup, check release information only. No media, file names or project data "
-                                     "are sent. Downloads are manual. Change this in Preferences → General."), this);
+        auto* detail = new QLabel(tr("A notice appears in the menu bar when a new version is available. "
+                                     "Downloads are manual."), this);
         detail->setWordWrap(true);
         detail->setIndent(22);
         detail->setStyleSheet(QStringLiteral("color: %1;").arg(theme::textSecondary().name()));

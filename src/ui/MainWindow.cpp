@@ -4298,9 +4298,10 @@ void MainWindow::showWelcome(bool startup)
     const bool offer = !m_settings->hasUpdateChoice();
     auto* dialog = new WelcomeDialog(*m_commands, offer, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dialog, &QDialog::finished, this, [this, dialog, offer, startup](int result) {
+    connect(dialog, &QDialog::finished, this, [this, dialog, offer, startup] {
         if (offer) {
-            m_settings->setAutomaticUpdatesEnabled(result == QDialog::Accepted && dialog->updateChecksSelected());
+            // The welcome can also be dismissed with Escape, Close or the guide button.
+            m_settings->setAutomaticUpdatesEnabled(dialog->updateChecksSelected());
             m_settings->sync();
         }
         if (startup) m_updates->checkAtStartup();

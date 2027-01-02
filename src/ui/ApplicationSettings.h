@@ -39,6 +39,7 @@ public:
     static constexpr bool defaultMuted() { return false; }
     static constexpr bool defaultReopenLastProject() { return false; }
     static constexpr bool defaultShowLibraryAtStartup() { return true; }
+    static constexpr bool defaultAutomaticUpdatesEnabled() { return true; }
     static constexpr int maximumRecentProjects() { return 10; }
     static constexpr bool defaultApiEnabled() { return false; }
     static constexpr int defaultApiPort() { return 45571; }

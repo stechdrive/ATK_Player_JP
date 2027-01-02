@@ -5790,9 +5790,8 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
             <translation>新しい版が出たら知らせる（7日ごとにGitHubで確認）</translation>
         </message>
         <message>
-            <source>At startup, check release information only. No media, file names or project data are sent. Downloads are manual. Change this in Preferences → General.</source>
-            <translation>起動時に公開情報を確認します。素材・ファイル名・作業内容は送りません。
-ダウンロードは手動です。［編集］→［環境設定…］の［一般］で変更できます。</translation>
+            <source>A notice appears in the menu bar when a new version is available. Downloads are manual.</source>
+            <translation>メニューバーにお知らせが表示されます。ダウンロードは手動です。</translation>
         </message>
     </context>
     <context>
