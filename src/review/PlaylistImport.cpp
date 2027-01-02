@@ -24,6 +24,8 @@ PlaylistScan scanPlaylistPaths(const QStringList& paths, bool recursive,
         QVector<FoundClip> clips;
         if (info.isDir()) {
             clips = scanFolder(path, recursive, cancelled);
+            const auto root = QDir::cleanPath(info.absoluteFilePath());
+            for (auto& clip : clips) clip.playlistFolder = root;
         } else if (info.isFile() && media::isSupportedMediaPath(path)) {
             FoundClip clip;
             clip.path = info.absoluteFilePath();
@@ -56,6 +58,7 @@ PlaylistImportResult checkPlaylistClips(const PlaylistScan& scan, bool asStills,
                 for (const auto& path : clip.sequenceFiles) {
                     FoundClip still;
                     still.path = path;
+                    still.playlistFolder = clip.playlistFolder;
                     candidates.append(std::move(still));
                 }
             }
@@ -95,6 +98,7 @@ PlaylistImportResult checkPlaylistClips(const PlaylistScan& scan, bool asStills,
             continue;
         }
         source->setMetadata(decoder.metadata());
+        if (!clip.playlistFolder.isEmpty()) result.folders.insert(source->filePath(), clip.playlistFolder);
         result.sources.append(std::move(source));
     }
     return result;

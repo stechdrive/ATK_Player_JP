@@ -1,4 +1,6 @@
 #include "media/MediaDecoder.h"
+#include "media/SequenceDecoder.h"
+#include "timeline/Timecode.h"
 
 #include <QCoreApplication>
 
@@ -148,6 +150,7 @@ bool MediaDecoder::open(const QString& filePath, QString* error,
     m_metadata = MediaMetadata{};
     m_metadata.filePath = filePath;
     m_metadata.fileName = info.fileName();
+    m_metadata.movieStamp = MovieStamp::read(info);
     if (const auto& file = m_input.file()) {
         m_metadata.fileIdentity = file->identity();
         m_metadata.fileHandle = file;
@@ -751,8 +754,44 @@ bool MediaDecoder::openImageSequence(const QString& pattern, const ImageSourceOp
     return true;
 }
 
-bool MediaDecoder::imageFrame(int64_t index, VideoFrame& out, QString* error)
+bool MediaDecoder::openSequence(std::shared_ptr<const SequenceSource> source, QString* error)
 {
+    close();
+    if (!source || source->edit.length() < 1 || !source->edit.rate().isValid() || source->size.isEmpty()) {
+        if (error) *error = QCoreApplication::translate("MediaDecoder", "Invalid review sequence.");
+        return false;
+    }
+    const auto& edit = source->edit;
+    m_sequence = std::make_unique<SequenceDecoder>(source);
+    DecodedImageInfo info;
+    info.size = source->size;
+    info.containerName = QStringLiteral("ATK");
+    info.codecName = QStringLiteral("Sequence");
+    info.pixelFormatName = QStringLiteral("rgb32");
+    ImageSourceOptions options;
+    options.frameRate = edit.rate();
+    fillImageMetadata({}, info, options, edit.length());
+    m_metadata.fileName = edit.name;
+    m_metadata.startTimecode = timeline::timecode::fromFrame(edit.first, edit.rate());
+    m_metadata.isReviewSequence = true;
+    m_metadata.sequenceMix = edit.mix;
+    QString audioError;
+    if (m_sequence->configureAudio({48000, 2, 2}, &audioError)) {
+        m_metadata.hasAudio = true;
+        m_metadata.audioSampleRate = 48000;
+        m_metadata.audioChannelCount = 2;
+        m_metadata.audioTimeBase = {1, 48000};
+        m_metadata.sequenceMixOffsetUs = m_sequence->audioOffsetUs();
+        m_outputAudioFormat = {48000, 2, 2};
+    }
+    m_imageMode = ImageMode::Review;
+    m_open = true;
+    return true;
+}
+
+bool MediaDecoder::imageFrame(int64_t index, VideoFrame& out, QString* error, const CancelPredicate& cancel)
+{
+    if (m_sequence) return m_sequence->frame(index, out, cancel);
     if (m_imageMode == ImageMode::Sequence) {
         // A missing number holds the nearest earlier frame that exists (the
         // first one for leading gaps), so indices stay aligned with the DCC
@@ -812,6 +851,7 @@ void MediaDecoder::setVideoColorMode(VideoColorMode mode)
 
 void MediaDecoder::close()
 {
+    m_sequence.reset();
     // Reverse acquisition order. The RAII types do the actual freeing; this
     // just makes the ordering explicit and drops the buffered output.
     m_pendingVideo.clear();
@@ -1345,6 +1385,11 @@ bool MediaDecoder::convertAudioFrame(const AVFrame* source, QString* error)
 
 bool MediaDecoder::configureAudioOutput(const AudioFormat& format, QString* error)
 {
+    if (m_sequence) {
+        if (!m_sequence->configureAudio(format, error)) return false;
+        m_outputAudioFormat = format;
+        return true;
+    }
     if (!m_open || !m_metadata.hasAudio || !m_audioCodec) {
         return false;
     }
@@ -1463,6 +1508,7 @@ DecodeStatus MediaDecoder::nextVideoFrame(VideoFrame& out, QString* error)
 
 DecodeStatus MediaDecoder::nextAudioChunk(AudioChunk& out, QString* error)
 {
+    if (m_sequence) return m_sequence->audioChunk(out, error) ? DecodeStatus::Ok : DecodeStatus::EndOfFile;
     if (!m_open || !m_metadata.hasAudio) {
         return DecodeStatus::EndOfFile;
     }
@@ -1562,6 +1608,12 @@ bool MediaDecoder::seekToFrameIndex(int64_t index, QString* error)
 bool MediaDecoder::prepareAudioPlayback(int64_t index, VideoFrame& positioned, QString* error,
                                         const CancelPredicate& isCancelled)
 {
+    if (m_sequence) {
+        if (!m_sequence->startAudio(index, error)) return false;
+        if (positioned.frameIndex != index && !frameAtIndex(index, positioned, error, isCancelled)) return false;
+        m_nextVideoFrameIndex = index + 1;
+        return true;
+    }
     // AAC needs the previous transform block for overlap. A video seek can
     // land exactly on the picture and still lack that block (e.g. intra MOV).
     const int64_t overlapUs = m_audioCodec && m_audioCodec->codec_id == AV_CODEC_ID_AAC
@@ -1632,7 +1684,7 @@ bool MediaDecoder::decodeToFrame(int64_t index, std::optional<int64_t> seekFrom,
         // Past the end answers with the last frame, as a video source does when
         // the file ends before the target.
         const int64_t clamped = std::min(target, m_metadata.frameCount - 1);
-        if (!imageFrame(clamped, out, error)) {
+        if (!imageFrame(clamped, out, error, isCancelled)) {
             return false;
         }
         m_nextVideoFrameIndex = clamped + 1;
@@ -1791,6 +1843,37 @@ bool MediaDecoder::decodeToFrame(int64_t index, std::optional<int64_t> seekFrom,
         *error = QCoreApplication::translate("MediaDecoder", "Could not decode frame %1.").arg(target);
     }
     return false;
+}
+
+MediaMetadata MediaDecoder::probeReferenceMovie(const QString& path)
+{
+    MediaDecoder movie;
+    QString error;
+    if (!movie.open(path, &error) || !movie.metadata().hasVideo) return {};
+    auto info = movie.metadata();
+    if (info.variableTimingHint || !info.frameRate.isValid()) return info;
+
+    // Some containers give the same nominal and average rates even when
+    // presentation times skip or repeat indices on the declared frame grid.
+    // Use the same display-order indices as the sequence reader. Never scan
+    // an entire episode just to open the setup dialog.
+    movie.m_counting = true;
+    constexpr int prefix = 24;
+    for (int i = 0; i < prefix; ++i) {
+        VideoFrame frame;
+        const auto status = movie.nextVideoFrame(frame, &error);
+        if (status == DecodeStatus::EndOfFile && i > 0) {
+            info.frameCount = i;
+            info.frameCountSource = FrameCountSource::Counted;
+            break;
+        }
+        if (status != DecodeStatus::Ok) return {};
+        if (frame.frameIndex != i) {
+            info.variableTimingHint = true;
+            break;
+        }
+    }
+    return info;
 }
 
 int64_t MediaDecoder::countFramesExactly(QString* error, const CancelPredicate& isCancelled)

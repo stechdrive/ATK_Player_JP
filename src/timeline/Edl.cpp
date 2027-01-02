@@ -31,7 +31,7 @@ void classify(EdlEvent& event)
 
 } // namespace
 
-Edl Edl::read(const QStringList& paths, media::FrameRate rate)
+Edl Edl::read(const QStringList& paths, media::FrameRate rate, bool acceptWipes)
 {
     Edl edl;
     if (!rate.isValid() || paths.isEmpty() || paths.size() > 32) {
@@ -66,7 +66,7 @@ Edl Edl::read(const QStringList& paths, media::FrameRate rate)
         QString text = utf8(bytes);
         if (utf8.hasError()) text = QString::fromLocal8Bit(bytes);
         text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\r'), QLatin1Char('\n'));
-        if (!edl.parseTrack(text, it.key(), name, rate)) return edl;
+        if (!edl.parseTrack(text, it.key(), name, rate, acceptWipes)) return edl;
         edl.m_files.append(name);
     }
     if (edl.firstCut() < 0)
@@ -74,7 +74,7 @@ Edl Edl::read(const QStringList& paths, media::FrameRate rate)
     return edl;
 }
 
-bool Edl::parseTrack(const QString& text, int track, const QString& name, media::FrameRate rate)
+bool Edl::parseTrack(const QString& text, int track, const QString& name, media::FrameRate rate, bool acceptWipes)
 {
     static const QRegularExpression clipName(QStringLiteral(R"(^\*\s*(FROM|TO)\s+CLIP\s+NAME\s*:\s*(.+)$)"),
                                               QRegularExpression::CaseInsensitiveOption);
@@ -84,6 +84,16 @@ bool Edl::parseTrack(const QString& text, int track, const QString& name, media:
     static const QRegularExpression audio(QStringLiteral(R"(^(?:A+|A\d+(?:/\d+)*|\d+)$)"));
     const auto first = m_events.size();
     EdlEvent* event = nullptr;
+    std::optional<EdlAudio> sound;
+    const auto finishSound = [&] {
+        if (!sound) return;
+        // Picture tracks often repeat the very same AA row. A sequence
+        // of edited audio clips does not define a single file origin.
+        if (m_audio && *m_audio != *sound) m_multipleAudio = true;
+        if (m_multipleAudio) m_audio.reset();
+        else m_audio = sound;
+        sound.reset();
+    };
     int lineNo = 0;
     const auto fail = [&](const QString& reason) {
         m_error = tr("%1, line %2 — %3").arg(name).arg(lineNo).arg(reason);
@@ -100,6 +110,11 @@ bool Edl::parseTrack(const QString& text, int track, const QString& name, media:
             continue;
         }
         if (line.startsWith(QLatin1Char('*'))) {
+            if (sound) {
+                const auto clip = clipName.match(line);
+                if (clip.hasMatch() && clip.captured(1).compare(QStringLiteral("FROM"), Qt::CaseInsensitive) == 0)
+                    sound->clip = clip.captured(2).trimmed();
+            }
             if (!event) continue;
             if (title.match(line).hasMatch()) event->title = true;
             if (line.contains(QStringLiteral("PICTUREINPICTURE"), Qt::CaseInsensitive)
@@ -111,16 +126,36 @@ bool Edl::parseTrack(const QString& text, int track, const QString& name, media:
                 event->clip = match.captured(2).trimmed();
             continue;
         }
-        if (line.startsWith(QStringLiteral("M2 "), Qt::CaseInsensitive) && event) event->retimed = true;
+        if (line.startsWith(QStringLiteral("M2 "), Qt::CaseInsensitive)) {
+            if (event) event->retimed = true;
+            if (sound) m_multipleAudio = true;
+        }
         if (!line.front().isDigit()) continue;
+        finishSound();
         event = nullptr;
         const auto fields = line.split(spaces, Qt::SkipEmptyParts);
         const auto tc = fields.size() - 4;
         if (tc < 4) return fail(tr("Incomplete edit event."));
-        const bool dissolve = tc >= 5 && fields[tc - 2] == QLatin1String("D");
+        static const QRegularExpression wipeCode(QStringLiteral(R"(^W(R?)(\d{1,3})(R?)$)"));
+        const auto effect = tc >= 5 ? fields[tc - 2].toUpper() : QString();
+        const auto wipe = wipeCode.match(effect);
+        const bool dissolve = effect == QLatin1String("D") || (acceptWipes && wipe.hasMatch());
         const auto channel = tc - (dissolve ? 3 : 2);
         const auto kind = fields[channel].toUpper();
-        if (audio.match(kind).hasMatch()) continue;
+        if (audio.match(kind).hasMatch()) {
+            const auto src = timecode::toFrame(fields[tc], rate);
+            const auto end = timecode::toFrame(fields[tc + 1], rate);
+            const auto in = timecode::toFrame(fields[tc + 2], rate);
+            const auto out = timecode::toFrame(fields[tc + 3], rate);
+            if (!m_multipleAudio && fields[tc - 1] == QLatin1String("C") && src >= 0
+                && in >= 0 && out > in && end - src == out - in) {
+                sound = EdlAudio{fields.mid(1, channel - 1).join(QLatin1Char(' ')), src, in, out};
+            } else {
+                m_multipleAudio = true;
+                m_audio.reset();
+            }
+            continue;
+        }
         if (!(kind.contains(QLatin1Char('V')) || kind == QLatin1String("B"))
             || (!dissolve && fields[tc - 1] != QLatin1String("C")))
             return fail(tr("Unsupported edit. Export cuts and dissolves."));
@@ -137,6 +172,11 @@ bool Edl::parseTrack(const QString& text, int track, const QString& name, media:
         // followed by D under the same event number. Only D starts a span.
         if (item.in == item.out && !dissolve) continue;
         if (dissolve) {
+            if (wipe.hasMatch()) {
+                item.wipe = wipe.captured(2).toInt();
+                if (item.wipe == 0) return fail(tr("Invalid wipe pattern."));
+                if (!wipe.captured(1).isEmpty() || !wipe.captured(3).isEmpty()) item.wipe *= -1;
+            }
             item.dissolve = fields[tc - 1].toInt();
             if (item.dissolve <= 0 || item.dissolve > item.out - item.in)
                 return fail(tr("Invalid dissolve duration."));
@@ -145,6 +185,7 @@ bool Edl::parseTrack(const QString& text, int track, const QString& name, media:
         m_events.append(item);
         event = &m_events.last();
     }
+    finishSound();
     std::sort(m_events.begin() + first, m_events.end(), [](const auto& a, const auto& b) { return a.in < b.in; });
     for (auto i = first; i < m_events.size(); ++i) {
         if (i > first && m_events[i - 1].out > m_events[i].in) {

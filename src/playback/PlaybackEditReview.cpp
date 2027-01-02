@@ -45,12 +45,13 @@ QByteArray editMixBlock(const media::EditAudio& audio, const timeline::EditPath&
 }
 
 void PlaybackController::setEditReview(media::EditAudioRequest request,
-                                       const timeline::EditPath& path, bool only, qint64 returningPosition)
+                                       const timeline::EditPath& path, bool only, qint64 returningPosition,
+                                       qint64 initialOffset)
 {
     if (!m_hasMedia || m_state == PlayerState::Loading || m_compareAudioOverride
         || m_metadata.variableTimingHint || !m_metadata.hasExactFrameCount()
         || !path.validFor(0, m_metadata.frameCount) || request.frames != path.length()
-        || request.path.isEmpty() || !request.rate.isValid()
+        || !request.rate.isValid()
         || qint64(request.rate.numerator) * m_metadata.frameRate.denominator
             != qint64(m_metadata.frameRate.numerator) * request.rate.denominator) {
         clearEditReview();
@@ -71,7 +72,13 @@ void PlaybackController::setEditReview(media::EditAudioRequest request,
         // All following frame requests are queued behind this command. The
         // primary decoder must neither write to nor clear the shared sink.
         emit requestPrimaryAudioEnabled(false);
-        m_audioActive = m_audioOutput->open(48000, 2);
+    }
+    // A picture-only edit still needs its record clock, skips and repeats.
+    // Never fall back to the soundtrack embedded in one of the two takes.
+    const bool silent = request.path.isEmpty();
+    if (!hasEditReview() || silent != m_edit.audio.request.path.isEmpty()) {
+        m_audioOutput->stop();
+        m_audioActive = !silent && m_audioOutput->open(48000, 2);
     }
     request.format = m_audioActive ? m_audioOutput->actualFormat() : media::AudioFormat{48000, 2, 2};
     configureScrubOutput(request.format);
@@ -84,7 +91,8 @@ void PlaybackController::setEditReview(media::EditAudioRequest request,
     // displayed picture. The previous record position disambiguates repeats.
     const auto rejoin = !hasEditReview() && returningPosition >= 0
         ? path.offsetOf(currentFrame(), returningPosition) : -1;
-    const auto offset = keepPosition ? prior : std::max<qint64>(0, rejoin);
+    const auto offset = initialOffset >= 0 && initialOffset < path.length() ? initialOffset
+                      : keepPosition ? prior : std::max<qint64>(0, rejoin);
     const auto target = only || keepPosition || rejoin >= 0
         ? path.sourceAt(offset) : m_timeline->effectiveStartFrame();
     m_edit.path = path;
@@ -95,10 +103,12 @@ void PlaybackController::setEditReview(media::EditAudioRequest request,
     if (!sameInterval) {
         m_edit.audio = {};
         m_edit.audio.request = request;
-        m_edit.loading = true;
+        m_edit.loading = !silent;
         startWaveformAnalysis(request.path, false, 0, m_generations->currentSource());
-        emit waveformAnalysingChanged(true);
-        emit requestEditAudio(request, m_waveformGeneration);
+        if (!silent) {
+            emit waveformAnalysingChanged(true);
+            emit requestEditAudio(request, m_waveformGeneration);
+        }
     }
     emit editReviewChanged();
     seekFrame(target);

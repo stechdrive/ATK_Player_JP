@@ -507,8 +507,16 @@
             <translation>前の尺マーカーへ</translation>
         </message>
         <message>
+            <source>Previous Cut</source>
+            <translation>前のカットへ</translation>
+        </message>
+        <message>
             <source>Next Footage Marker</source>
             <translation>次の尺マーカーへ</translation>
+        </message>
+        <message>
+            <source>Next Cut</source>
+            <translation>次のカットへ</translation>
         </message>
         <message>
             <source>Media Information...</source>
@@ -649,6 +657,10 @@
         <message>
             <source>Open GitHub Releases ↗</source>
             <translation>GitHubの配布ページを開く ↗</translation>
+        </message>
+        <message>
+            <source>Set Up Sequence Review...</source>
+            <translation>通しチェックの設定…</translation>
         </message>
     </context>
     <context>
@@ -998,6 +1010,10 @@
             <source>Could not decode frame %1.</source>
             <translation>フレーム番号 %1 をデコードできませんでした。</translation>
         </message>
+        <message>
+            <source>Invalid review sequence.</source>
+            <translation>通しチェックの編集情報を読み込めません。</translation>
+        </message>
     </context>
     <context>
         <name>MediaMetadata</name>
@@ -1098,6 +1114,10 @@
         <message>
             <source>Invalid review layer settings.</source>
             <translation>記入者レイヤーの設定が正しくありません。</translation>
+        </message>
+        <message>
+            <source>Invalid review sequence.</source>
+            <translation>通しチェックの編集情報を読み込めません。</translation>
         </message>
     </context>
     <context>
@@ -4198,6 +4218,102 @@ Remove the review from the library?</source>
             <source>Apply to</source>
             <translation>変更対象</translation>
         </message>
+        <message>
+            <source>  ·  %1 duplicates, %2 unreadable, %3 unmatched</source>
+            <translation>  ·  重複 %1  読み込み不可 %2  該当なし %3</translation>
+        </message>
+        <message>
+            <source>  ·  Previous files overwritten on disk are offline.</source>
+            <translation>  ·  上書きされた元の映像はオフラインです。</translation>
+        </message>
+        <message>
+            <source>Back to sequence</source>
+            <translation>通しチェックに戻る</translation>
+        </message>
+        <message>
+            <source>Changing the edit, frame rate or handles will rebuild shot assignments. The playlist and notes are retained.</source>
+            <translation>編集内容、fps、スレートや末尾のコマ数を変更すると、各カットの採用テイクと使用コマを選び直します。プレイリストと書き込みは残ります。</translation>
+        </message>
+        <message>
+            <source>Checking movies against the edit…</source>
+            <translation>映像を編集内容と照合しています…</translation>
+        </message>
+        <message>
+            <source>Choose a take and trim…</source>
+            <translation>採用設定…</translation>
+        </message>
+        <message>
+            <source>Compare with previous take</source>
+            <translation>前のテイクと比較</translation>
+        </message>
+        <message>
+            <source>Import a roll folder</source>
+            <translation>ロールのフォルダーを選択</translation>
+        </message>
+        <message>
+            <source>Replace the edit?</source>
+            <translation>通しチェックを作り直しますか？</translation>
+        </message>
+        <message>
+            <source>Review this shot</source>
+            <translation>このカットをバラチェック</translation>
+        </message>
+        <message>
+            <source>Roll  ·  %1 added  ·  %2 replaced  ·  %3 retained  ·  %4 to check</source>
+            <translation>ロール取り込み  ·  新規 %1  差し替え %2  維持 %3  要確認 %4</translation>
+        </message>
+        <message>
+            <source>Sequence Review</source>
+            <translation>通しチェック</translation>
+        </message>
+        <message>
+            <source>The roll changed. Open the take list again.</source>
+            <translation>ロールが更新されました。採用設定をもう一度開いてください。</translation>
+        </message>
+        <message>
+            <source>End of sequence</source>
+            <translation>通しチェックの終わり</translation>
+        </message>
+        <message>
+            <source>The file does not match this take. Drop the new roll into the player to review it separately.</source>
+            <translation>元のテイクと異なるファイルです。新しいロールはプレイヤーにドロップすると、別のテイクとして確認できます。</translation>
+        </message>
+        <message>
+            <source>This take is offline. Drop the roll again to check the new file.</source>
+            <translation>元のテイクはオフラインです。新しいファイルを確認するには、ロールをもう一度ドロップしてください。</translation>
+        </message>
+        <message>
+            <source>To check in Choose take</source>
+            <translation>［採用設定］で要確認</translation>
+        </message>
+        <message>
+            <source>New and replaced shots</source>
+            <translation>新規・差し替え</translation>
+        </message>
+        <message>
+            <source>Retained shots</source>
+            <translation>今のテイクを維持</translation>
+        </message>
+        <message>
+            <source>Could not read</source>
+            <translation>読み込めなかった動画</translation>
+        </message>
+        <message>
+            <source>No match in this edit</source>
+            <translation>この編集に該当するカットなし</translation>
+        </message>
+        <message>
+            <source>Already imported</source>
+            <translation>取り込み済み</translation>
+        </message>
+        <message>
+            <source>End of folder</source>
+            <translation>フォルダーの最後です</translation>
+        </message>
+        <message>
+            <source>No playable clips in this folder.</source>
+            <translation>このフォルダーに再生できるクリップがありません。</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::MediaInformationDialog</name>
@@ -5382,6 +5498,74 @@ Shift でサブフォルダも追加</translation>
             <source>No category</source>
             <translation>未分類</translation>
         </message>
+        <message>
+            <source>Assigned shots / all edits. Click to return, double-click to play.</source>
+            <translation>採用済みカット数 / 全カット数。クリックで通しに戻り、ダブルクリックで再生します。</translation>
+        </message>
+        <message>
+            <source>Sequence  ·  %1 / %2</source>
+            <translation>通しチェック  ·  %1 / %2</translation>
+        </message>
+        <message>
+            <source>Sequence Review</source>
+            <translation>通しチェック</translation>
+        </message>
+        <message>
+            <source>Individual clips  ·  %1</source>
+            <translation>バラチェック  ·  %1 本</translation>
+        </message>
+        <message>
+            <source>Drop clips or folders here to add them without changing the sequence.</source>
+            <translation>動画やフォルダーをここにドロップすると、通しの採用テイクを変えずに追加できます。</translation>
+        </message>
+        <message>
+            <source>Drop a roll here to update takes in the sequence.</source>
+            <translation>ロールをここにドロップすると、通しのテイクを差し替えます。</translation>
+        </message>
+        <message>
+            <source>Drop to add clips</source>
+            <translation>ドロップでバラチェックに追加</translation>
+        </message>
+        <message>
+            <source>Drop to update takes</source>
+            <translation>ドロップで通しのテイクを更新</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>解除</translation>
+        </message>
+        <message>
+            <source>Resume normal playlist playback</source>
+            <translation>フォルダーの限定を解除し、通常の再生に戻ります</translation>
+        </message>
+        <message>
+            <source>Play only this folder</source>
+            <translation>このフォルダーだけ連続再生</translation>
+        </message>
+        <message>
+            <source>Expand folder</source>
+            <translation>フォルダーを展開</translation>
+        </message>
+        <message>
+            <source>Collapse folder</source>
+            <translation>フォルダーを折りたたむ</translation>
+        </message>
+        <message>
+            <source>Expand all</source>
+            <translation>すべて展開</translation>
+        </message>
+        <message>
+            <source>Collapse all</source>
+            <translation>すべて畳む</translation>
+        </message>
+        <message>
+            <source>Folder only  ·  %1</source>
+            <translation>再生対象  ·  %1 のみ</translation>
+        </message>
+        <message>
+            <source>Folder %1, %2 clips</source>
+            <translation>フォルダー %1、%2 本</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::StatusInfoBar</name>
@@ -5932,6 +6116,10 @@ JP modifications © 2026 stechdrive  ·  MIT</source>
         <message>
             <source>Manual marker kept</source>
             <translation>手動マーカーを保持</translation>
+        </message>
+        <message>
+            <source>Invalid wipe pattern.</source>
+            <translation>ワイプの番号を確認してください。</translation>
         </message>
     </context>
     <context>
@@ -6831,19 +7019,15 @@ Latest release: %2</source>
         <name>EditAudio</name>
         <message>
             <source>Cannot identify one continuous embedded PCM mix in this AAF. Select a mix WAV or a guide movie.</source>
-            <translation>このAAFから一本の連続した内蔵PCM音声を特定できません。MIXのWAVEか音声入りのガイド動画を選んでください。</translation>
+            <translation>このAAFから一本の連続した内蔵PCM音声を特定できません。MIXのWAVEか音声入りの通し映像を選んでください。</translation>
         </message>
         <message>
-            <source>Several sources found. Select the mix for this edit.</source>
-            <translation>音源の候補が複数あります。［音源を選択…］で同じ編集版のMIXを指定してください。</translation>
-        </message>
-        <message>
-            <source>WAV unavailable. Using the embedded AAF mix.</source>
-            <translation>WAVEを読み込めないため、AAF内蔵のMIXを使います。</translation>
+            <source>Several sources found. Select one from Audio source.</source>
+            <translation>［音源］から聴きたいファイルを選んでください。</translation>
         </message>
         <message>
             <source>No mix found. Select a WAV, an embedded AAF or a guide movie.</source>
-            <translation>音源が見つかりません。WAVE、音声内蔵AAF、ガイド動画のいずれかを選んでください。</translation>
+            <translation>音源が見つかりません。WAVE、音声内蔵AAF、通し映像のいずれかを選んでください。</translation>
         </message>
         <message>
             <source>Cannot read guide audio.</source>
@@ -6976,6 +7160,21 @@ Latest release: %2</source>
             <source>%1 of %2 frames</source>
             <translation>使用 %1 / 本編 %2コマ</translation>
         </message>
+        <message>
+            <source>Picture only</source>
+            <translation>音声なし</translation>
+        </message>
+        <message>
+            <source>B is not matched to the edit</source>
+            <translation>Bの使用範囲が一致しません</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::ReviewAudioButton</name>
+        <message>
+            <source>Audio source</source>
+            <translation>音源</translation>
+        </message>
     </context>
     <context>
         <name>atk::ui::EditReviewDialog</name>
@@ -6988,28 +7187,48 @@ Latest release: %2</source>
             <translation>AAF内蔵MIX  ·  %1</translation>
         </message>
         <message>
-            <source>Auto  ·  %1</source>
-            <translation>自動  ·  %1</translation>
+            <source>The waveform disagrees with the timing. Check the edit and enter the audio start TC.</source>
+            <translation>波形と記録された位置が一致しません。編集版を確認し、［音声の開始TC］を入力してください。</translation>
         </message>
         <message>
-            <source>Start TC from %1. Check that both files use the same edit.</source>
-            <translation>開始TCは %1 から取得しました。同じ編集版か確認してください。</translation>
+            <source>WAVE timestamp (BWF)</source>
+            <translation>WAVEの記録時刻（BWF）</translation>
+        </message>
+        <message>
+            <source>EDL audio placement</source>
+            <translation>EDLの音声位置</translation>
+        </message>
+        <message>
+            <source>Sync pop detected</source>
+            <translation>同期音を検出</translation>
+        </message>
+        <message>
+            <source>Waveform matched</source>
+            <translation>波形の一致を確認</translation>
+        </message>
+        <message>
+            <source>Waveform not confirmed</source>
+            <translation>波形の一致は未確認</translation>
+        </message>
+        <message>
+            <source>Could not align this WAVE. Choose the matching AAF or enter the audio start TC.</source>
+            <translation>自動で合わせられませんでした。同じ編集版のAAFを選ぶか、［音声の開始TC］を入力してください。</translation>
         </message>
         <message>
             <source>Edit Audio Review</source>
             <translation>編集音声チェック</translation>
         </message>
         <message>
-            <source>Select the picture EDLs from one edit. ATK looks for a mix WAV first, then an embedded AAF mix. Check the source and start TC before playback.</source>
-            <translation>同じ編集版の映像EDLをまとめて選びます。WAVEを優先し、なければAAF内蔵のMIXを探します。&#10;音源と開始TCを確認してから、チェックを始めてください。</translation>
+            <source>Choose picture EDLs from the same edit. Listen to the embedded AAF mix or choose a WAVE from Audio source.</source>
+            <translation>同じ編集版の映像EDLをまとめて選びます。［音源］でAAF内蔵MIXと個別のWAVEを切り替えられます。</translation>
         </message>
         <message>
             <source>Picture EDLs</source>
             <translation>映像EDL</translation>
         </message>
         <message>
-            <source>Guide / mix</source>
-            <translation>ガイド・音源</translation>
+            <source>Audio source</source>
+            <translation>音源</translation>
         </message>
         <message>
             <source>Select EDLs…</source>
@@ -7028,8 +7247,12 @@ Latest release: %2</source>
             <translation>音声の開始TC</translation>
         </message>
         <message>
-            <source>Embedded TC</source>
-            <translation>埋め込みTC</translation>
+            <source>Auto-align</source>
+            <translation>自動で合わせる</translation>
+        </message>
+        <message>
+            <source>Recalculate the audio start TC and sync adjustment for this source.</source>
+            <translation>この音源の開始TCと同期調整を計算し直します。</translation>
         </message>
         <message>
             <source>Slate (frames)</source>
@@ -7068,10 +7291,6 @@ Latest release: %2</source>
             <translation>V1、V2 などをまとめて選択</translation>
         </message>
         <message>
-            <source>WAV → AAF mix</source>
-            <translation>WAVE → AAF内蔵MIX</translation>
-        </message>
-        <message>
             <source>Choose picture EDLs</source>
             <translation>映像EDLを選択</translation>
         </message>
@@ -7085,7 +7304,7 @@ Latest release: %2</source>
         </message>
         <message>
             <source>Guide or mix (*.wav *.wave *.bwf *.aaf *.mov *.mp4 *.mxf *.mkv *.aif *.aiff *.m4a *.flac);;All files (*)</source>
-            <translation>音源・ガイド動画 (*.wav *.wave *.bwf *.aaf *.mov *.mp4 *.mxf *.mkv *.aif *.aiff *.m4a *.flac);;すべてのファイル (*)</translation>
+            <translation>音源・通し映像 (*.wav *.wave *.bwf *.aaf *.mov *.mp4 *.mxf *.mkv *.aif *.aiff *.m4a *.flac);;すべてのファイル (*)</translation>
         </message>
         <message>
             <source>Checking edit and audio…</source>
@@ -7122,6 +7341,379 @@ Latest release: %2</source>
         <message>
             <source>Save setup</source>
             <translation>設定を保存</translation>
+        </message>
+        <message>
+            <source>%1 cut occurrences  ·  No audio</source>
+            <translation>%1カット  ·  音声なし</translation>
+        </message>
+        <message>
+            <source>Apply</source>
+            <translation>適用</translation>
+        </message>
+        <message>
+            <source>Cannot open the reference movie. Choose another file or clear it.</source>
+            <translation>通し映像を開けません。別の動画を選ぶか［解除］を押してください。</translation>
+        </message>
+        <message>
+            <source>Choose a constant-rate reference movie matching the EDL rate.</source>
+            <translation>［編集fps］と同じ固定fpsの通し映像を選んでください。</translation>
+        </message>
+        <message>
+            <source>Choose a reference movie</source>
+            <translation>通し映像を選択</translation>
+        </message>
+        <message>
+            <source>Select the picture EDLs together. The optional reference movie fills in shots without a take. Without it, the player shows the shot number and duration.</source>
+            <translation>同じ編集版の映像EDLをまとめて選びます。未着のカットは通し映像で補い、未指定ならカット番号と尺を表示します。</translation>
+        </message>
+        <message>
+            <source>Choose the picture EDLs.</source>
+            <translation>映像EDLを選択してください。</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>解除</translation>
+        </message>
+        <message>
+            <source>Create sequence</source>
+            <translation>通しチェックを作成</translation>
+        </message>
+        <message>
+            <source>Enter the reference start TC in the EDL clock (NDF).</source>
+            <translation>通し映像の先頭に対応するEDL上のTC（NDF）を入力してください。</translation>
+        </message>
+        <message>
+            <source>First edit</source>
+            <translation>EDLの先頭</translation>
+        </message>
+        <message>
+            <source>Movies (*.mov *.mp4 *.mxf *.mkv *.avi);;All files (*)</source>
+            <translation>動画 (*.mov *.mp4 *.mxf *.mkv *.avi);;すべてのファイル (*)</translation>
+        </message>
+        <message>
+            <source>Full edit from the same version (optional)</source>
+            <translation>全編をつないだ動画（任意）</translation>
+        </message>
+        <message>
+            <source>Reference</source>
+            <translation>通し映像</translation>
+        </message>
+        <message>
+            <source>Reference TC</source>
+            <translation>通し映像の開始TC</translation>
+        </message>
+        <message>
+            <source>Show details</source>
+            <translation>詳細を表示</translation>
+        </message>
+        <message>
+            <source>No embedded TC. Check the start TC.</source>
+            <translation>埋め込みTCがありません。開始TCを確認してください。</translation>
+        </message>
+        <message>
+            <source>Cannot verify the shot range. Check the movie.</source>
+            <translation>本編の範囲を確認できません。通し映像を確認してください。</translation>
+        </message>
+        <message>
+            <source>No shots overlap the reference movie. Check the start TC or select another movie.</source>
+            <translation>本編と重なりません。通し映像と開始TCを確認してください。</translation>
+        </message>
+        <message>
+            <source>%1 of %2 shots extend beyond the reference movie.</source>
+            <translation>本編%2カットのうち%1カットが通し映像に収まりません。</translation>
+        </message>
+        <message>
+            <source>The movie length is an estimate.</source>
+            <translation>映像の尺は推定です。</translation>
+        </message>
+        <message>
+            <source>The reference movie covers all %1 shots.</source>
+            <translation>本編の全%1カットが通し映像に収まります。</translation>
+        </message>
+        <message>
+            <source>Shots outside the reference movie</source>
+            <translation>通し映像の範囲外のカット</translation>
+        </message>
+        <message>
+            <source>Reference movie  %1 – %2</source>
+            <translation>通し映像　%1 ～ %2</translation>
+        </message>
+        <message>
+            <source>Missing intervals in edit order. OUT is exclusive.</source>
+            <translation>不足する区間を編集順に表示します。終了TCのコマは含みません。</translation>
+        </message>
+        <message>
+            <source>%1    %2 – %3    %4 frames</source>
+            <translation>%1　　%2 ～ %3　　%4コマ</translation>
+        </message>
+        <message>
+            <source>Review without audio</source>
+            <translation>音声なしでチェックする</translation>
+        </message>
+        <message>
+            <source>Same as mix</source>
+            <translation>音声と同じ</translation>
+        </message>
+        <message>
+            <source>Select movie…</source>
+            <translation>動画を選択…</translation>
+        </message>
+        <message>
+            <source>Sequence Review</source>
+            <translation>通しチェック</translation>
+        </message>
+        <message>
+            <source>Set up sequence…</source>
+            <translation>通しチェックの設定…</translation>
+        </message>
+        <message>
+            <source>%1 picture EDLs  ·  No audio</source>
+            <translation>映像EDL %1本  ·  音声なし</translation>
+        </message>
+        <message>
+            <source>%1 picture EDLs  ·  Mix TC %2  ·  NDF</source>
+            <translation>映像EDL %1本  ·  音声の開始TC %2  ·  NDF</translation>
+        </message>
+    </context>
+    <context>
+        <name>SequenceDecoder</name>
+        <message>
+            <source>%1 frames</source>
+            <translation>%1コマ</translation>
+        </message>
+        <message>
+            <source>Media offline</source>
+            <translation>メディアオフライン</translation>
+        </message>
+        <message>
+            <source>No footage</source>
+            <translation>素材なし</translation>
+        </message>
+        <message>
+            <source>Unsupported wipe</source>
+            <translation>未対応のワイプ</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::SequenceBar</name>
+        <message>
+            <source>Back to sequence</source>
+            <translation>通しチェックに戻る</translation>
+        </message>
+        <message>
+            <source>Choose take (%1)…</source>
+            <translation>採用設定（要確認 %1）…</translation>
+        </message>
+        <message>
+            <source>Choose take…</source>
+            <translation>採用設定…</translation>
+        </message>
+        <message>
+            <source>Compare previous</source>
+            <translation>前のテイクと比較</translation>
+        </message>
+        <message>
+            <source>Compare this take with the previous take</source>
+            <translation>今回と前回の採用テイクをA/B比較します</translation>
+        </message>
+        <message>
+            <source>Go to cut</source>
+            <translation>カットへ移動</translation>
+        </message>
+        <message>
+            <source>Import a roll folder…</source>
+            <translation>ロールを取り込む…</translation>
+        </message>
+        <message>
+            <source>Jump to a cut in edit order</source>
+            <translation>編集順の一覧からカットに移動します</translation>
+        </message>
+        <message>
+            <source>Latest changes</source>
+            <translation>今回の変更だけ</translation>
+        </message>
+        <message>
+            <source>Limit cut navigation to shots changed by the last roll. Playback still follows the edit.</source>
+            <translation>前後の移動とカット一覧を直近のロールで変更したカットに絞ります。再生時は全カットが流れます。</translation>
+        </message>
+        <message>
+            <source>Locked</source>
+            <translation>採用固定</translation>
+        </message>
+        <message>
+            <source>Mix offline</source>
+            <translation>音源オフライン</translation>
+        </message>
+        <message>
+            <source>No take</source>
+            <translation>未採用</translation>
+        </message>
+        <message>
+            <source>Offline</source>
+            <translation>オフライン</translation>
+        </message>
+        <message>
+            <source>Open the adopted take at this frame</source>
+            <translation>採用中のテイクを今のコマから単体で開きます</translation>
+        </message>
+        <message>
+            <source>Reference</source>
+            <translation>通し映像</translation>
+        </message>
+        <message>
+            <source>Resume at the saved edit frame</source>
+            <translation>通しチェックを離れたコマに戻ります</translation>
+        </message>
+        <message>
+            <source>Review shot</source>
+            <translation>バラチェック</translation>
+        </message>
+        <message>
+            <source>Select a take, check the trim or lock a shot</source>
+            <translation>採用テイクと使用コマを選び、必要に応じて採用を固定します</translation>
+        </message>
+        <message>
+            <source>Sequence commands</source>
+            <translation>通しチェックの操作</translation>
+        </message>
+        <message>
+            <source>Sequence settings…</source>
+            <translation>通しチェックの設定…</translation>
+        </message>
+        <message>
+            <source>Last import…</source>
+            <translation>取り込み結果…</translation>
+        </message>
+        <message>
+            <source>Last import</source>
+            <translation>取り込み結果</translation>
+        </message>
+    </context>
+    <context>
+        <name>atk::ui::SequenceTakeDialog</name>
+        <message>
+            <source>  (offline)</source>
+            <translation>  （オフライン）</translation>
+        </message>
+        <message>
+            <source>%1  ·  %2  ·  %3 frames</source>
+            <translation>%1  ·  %2  ·  %3コマ</translation>
+        </message>
+        <message>
+            <source>%1 of %2 frames</source>
+            <translation>使用 %1 / 本編 %2コマ</translation>
+        </message>
+        <message>
+            <source>Adopt</source>
+            <translation>採用</translation>
+        </message>
+        <message>
+            <source>Adopted</source>
+            <translation>採用中</translation>
+        </message>
+        <message>
+            <source>All cuts</source>
+            <translation>全カット</translation>
+        </message>
+        <message>
+            <source>Candidate A</source>
+            <translation>候補 A</translation>
+        </message>
+        <message>
+            <source>Check match</source>
+            <translation>要確認</translation>
+        </message>
+        <message>
+            <source>Check the first and last drawings.</source>
+            <translation>使用する最初と最後のコマを確認してください。</translation>
+        </message>
+        <message>
+            <source>Check the roll and take before adopting. Previewing leaves the edit unchanged.</source>
+            <translation>ロールとテイクを確認してください。バラチェックやA/B比較では採用内容は変わりません。</translation>
+        </message>
+        <message>
+            <source>Choose a take and trim</source>
+            <translation>採用テイクと使用コマ</translation>
+        </message>
+        <message>
+            <source>Compare A/B</source>
+            <translation>A/B比較</translation>
+        </message>
+        <message>
+            <source>Compare with B</source>
+            <translation>比較相手 B</translation>
+        </message>
+        <message>
+            <source>Drop a roll folder to add matching movies.</source>
+            <translation>ロールのフォルダーをプレイヤーにドロップすると、該当する動画が候補に加わります。</translation>
+        </message>
+        <message>
+            <source>First </source>
+            <translation>開始 </translation>
+        </message>
+        <message>
+            <source>First drawing frame, excluding the slate (1-based)</source>
+            <translation>スレートを除き、本編の何コマ目から使うかを指定します（1始まり）</translation>
+        </message>
+        <message>
+            <source>Go to cut</source>
+            <translation>カットへ移動</translation>
+        </message>
+        <message>
+            <source>Head</source>
+            <translation>頭合わせ</translation>
+        </message>
+        <message>
+            <source>Keep this take when importing later rolls</source>
+            <translation>次のロールを取り込んでもこのテイクを固定する</translation>
+        </message>
+        <message>
+            <source>Latest changes</source>
+            <translation>今回の変更だけ</translation>
+        </message>
+        <message>
+            <source>Lower track duration</source>
+            <translation>下段の尺に合わせる</translation>
+        </message>
+        <message>
+            <source>Manual start</source>
+            <translation>手動指定</translation>
+        </message>
+        <message>
+            <source>No cuts in this filter.</source>
+            <translation>該当するカットはありません。</translation>
+        </message>
+        <message>
+            <source>No take</source>
+            <translation>未採用</translation>
+        </message>
+        <message>
+            <source>Offline edit</source>
+            <translation>旧編集を再現</translation>
+        </message>
+        <message>
+            <source>Original trim</source>
+            <translation>頭落とし維持</translation>
+        </message>
+        <message>
+            <source>Picture range</source>
+            <translation>使用コマ</translation>
+        </message>
+        <message>
+            <source>Review A</source>
+            <translation>Aをバラチェック</translation>
+        </message>
+        <message>
+            <source>Tail</source>
+            <translation>尻合わせ</translation>
+        </message>
+        <message>
+            <source>This take is offline. Choose another take or relink it in the playlist.</source>
+            <translation>このテイクはオフラインです。別のテイクを選ぶか、プレイリストでリンクを修復してください。</translation>
+        </message>
+        <message>
+            <source>Filter cuts</source>
+            <translation>カットを絞り込む</translation>
         </message>
     </context>
 </TS>

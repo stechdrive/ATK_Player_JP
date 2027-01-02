@@ -3,6 +3,7 @@
 #include "media/MediaSource.h"
 #include "review/FolderScanner.h"
 
+#include <QHash>
 #include <QSet>
 
 #include <memory>
@@ -19,6 +20,7 @@ struct PlaylistScan {
 
 struct PlaylistImportResult {
     QVector<std::shared_ptr<media::MediaSource>> sources;
+    QHash<QString, QString> folders; ///< source path to dropped root; loose files have none
     int duplicates = 0;
     int unreadable = 0;
 };

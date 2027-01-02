@@ -153,7 +153,7 @@ void PlaylistFolderImport::finish(review::PlaylistImportResult result)
     }));
     const bool wasEmpty = m_project->entries().isEmpty();
     clearActive();
-    m_project->addSources(result.sources);
+    m_project->addSources(result.sources, result.folders);
     emit completed(int(result.sources.size()), result.duplicates, result.unreadable, wasEmpty);
     startNext();
 }

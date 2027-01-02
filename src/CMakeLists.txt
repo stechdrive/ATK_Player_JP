@@ -30,10 +30,14 @@ set(ATK_CORE_SOURCES
     media/AafMix.cpp
     media/EditAudio.cpp
     media/EditAudioSelection.cpp
+    media/EditAudioSync.cpp
+    media/WaveformMatch.cpp
     media/ScrubAudioWorker.cpp
     media/CompareAudioWorker.cpp
     audio/ScrubAudioEngine.cpp
     media/MediaDecoder.cpp
+    media/SequenceDecoder.cpp
+    media/MovieStamp.cpp
     media/DecoderWorker.cpp
     media/PlaylistProbeWorker.cpp
     media/ThumbnailWorker.cpp
@@ -66,6 +70,8 @@ set(ATK_CORE_SOURCES
     timeline/Bookmark.cpp
     timeline/Edl.cpp
     timeline/EditReview.cpp
+    timeline/ReviewSequence.cpp
+    project/SequenceJson.cpp
     timeline/CutName.cpp
     timeline/EdlPlan.cpp
     timeline/FootageMarkers.cpp
@@ -82,6 +88,7 @@ set(ATK_CORE_SOURCES
     review/CompoundFile.cpp
     review/FolderScanner.cpp
     review/FootageOverlay.cpp
+    review/SequenceImport.cpp
     review/PlaylistImport.cpp
     review/ReviewLibrary.cpp
     review/RetakeSheet.cpp
@@ -128,10 +135,15 @@ set(ATK_CORE_HEADERS
     media/FrameAudioRange.h
     media/AafMix.h
     media/EditAudio.h
+    media/EditAudioProbe.h
+    media/EditAudioSync.h
+    media/WaveformMatch.h
     media/ScrubAudioWorker.h
     media/CompareAudioWorker.h
     audio/ScrubAudioEngine.h
     media/MediaDecoder.h
+    media/SequenceDecoder.h
+    media/MovieStamp.h
     media/DecoderWorker.h
     media/PlaylistProbeWorker.h
     media/ThumbnailWorker.h
@@ -165,6 +177,8 @@ set(ATK_CORE_HEADERS
     timeline/Bookmark.h
     timeline/Edl.h
     timeline/EditReview.h
+    timeline/ReviewSequence.h
+    project/SequenceJson.h
     timeline/CutName.h
     timeline/FootageMarkers.h
     timeline/PlaybackRange.h
@@ -180,6 +194,7 @@ set(ATK_CORE_HEADERS
     review/CompoundFile.h
     review/FolderScanner.h
     review/FootageOverlay.h
+    review/SequenceImport.h
     review/PlaylistImport.h
     review/ReviewLibrary.h
     review/RetakeSheet.h

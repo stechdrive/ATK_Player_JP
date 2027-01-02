@@ -20,6 +20,12 @@ enum : int {
     Category,                 ///< QString: the clip's category; empty for none
     GroupHeading,             ///< QString: heading drawn above this card; empty for none
     GroupCount,               ///< int: clips under that heading
+    Folder,                   ///< QString: imported folder, independent of category
+    FolderHeading,            ///< QString: visible header above this card
+    FolderCount,              ///< int: clips matching the category in this folder
+    FolderCollapsed,          ///< bool: show the folder header alone
+    FolderPlaying,            ///< bool: playback limited to this folder
+    FolderPosition,           ///< int: current clip in a folded folder, or zero
 };
 } // namespace playlistrole
 
@@ -37,6 +43,8 @@ public:
     static constexpr int kCardHeight = 74;
     /// Extra height of a card that starts a category group, for its heading.
     static constexpr int kHeadingHeight = 24;
+    static constexpr int kFolderHeight = 36;
+    static QRect folderPlayRect(const QRect& itemRect);
 
     /// Width of the numbered gutter for `font`: room for three digits.
     static int numberGutterWidth(const QFont& font);

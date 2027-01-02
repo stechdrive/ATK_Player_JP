@@ -1,9 +1,11 @@
 #include "media/EditAudio.h"
 
-#include "media/AudioSourceReader.h"
+#include "media/EditAudioProbe.h"
 #include "media/ffmpeg/FFmpegUtil.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QFileInfo>
 #include <QtEndian>
 
 #include <algorithm>
@@ -19,13 +21,35 @@ qint64 boundary(qint64 frame, const EditAudioRequest& r)
 
 } // namespace
 
-EditAudioInfo EditAudioInfo::probe(const QString& path)
+AudioSourceReader* EditAudioProbe::open(const QString& path, QString* error)
 {
-    AudioSourceReader reader;
+    const QFileInfo info(path);
+    auto& slot = info.suffix().compare(QStringLiteral("aaf"), Qt::CaseInsensitive) == 0 ? m_aaf : m_source;
+    const auto changed = info.lastModified().toMSecsSinceEpoch();
+    const auto size = info.size();
+    if (slot.path == path && slot.size == size && slot.modified == changed && slot.reader.isOpen())
+        return &slot.reader;
+    if (!slot.reader.open(path, {48000, 1, 2}, error)) return nullptr;
+    slot.path = path;
+    slot.modified = changed;
+    slot.size = size;
+    return &slot.reader;
+}
+
+void EditAudioProbe::clear()
+{
+    m_source.reader.close();
+    m_aaf.reader.close();
+}
+
+EditAudioInfo EditAudioInfo::probe(const QString& path, EditAudioProbe* cache)
+{
+    EditAudioProbe local;
     QString error;
-    if (!reader.open(path, {48000, 2, 2}, &error))
+    auto* reader = (cache ? cache : &local)->open(path, &error);
+    if (!reader)
         return {{}, {}, error.isEmpty() ? QCoreApplication::translate("EditAudio", "Cannot read guide audio.") : error};
-    return {reader.startTimecode(), reader.pictureRate(), {}, reader.durationUs()};
+    return {reader->startTimecode(), reader->pictureRate(), {}, reader->durationUs(), reader->broadcastStart48k()};
 }
 
 qint64 EditAudio::sampleAt(qint64 relativeFrame) const

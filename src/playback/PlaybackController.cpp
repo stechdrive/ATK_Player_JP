@@ -461,7 +461,7 @@ void PlaybackController::requestScrubAudioAt(int64_t frame)
 
     const int64_t sourceAUs = mediaTimeForFrame(frame);
     const int64_t mediaUs = m_compareAudioOverride
-        ? comparisonProviderTimeUs(sourceAUs) : sourceAUs + media::primaryAudioOffsetUs(m_metadata);
+        ? comparisonProviderTimeUs(sourceAUs) : sourceAUs + media::primaryAudioOffsetUs(m_metadata) + m_metadata.sequenceMixOffsetUs;
     if (mediaUs < 0) {
         // Do not preview the first sound while dragging through a silent lead-in.
         cancelReviewAudio();
@@ -484,7 +484,7 @@ void PlaybackController::requestFrameStepAudioAt(const media::VideoFrame& frame,
 
     const int64_t offset = m_compareAudioOverride
         ? m_compareAudioProviderOriginUs - m_compareAudioMasterOriginUs
-        : media::primaryAudioOffsetUs(m_metadata);
+        : media::primaryAudioOffsetUs(m_metadata) + m_metadata.sequenceMixOffsetUs;
     const auto sequence = beginReviewAudio(frame.ptsUs + offset,
                                            backwards && m_reverseStepSound, false);
     if (!m_scrubAudio->isOpen()) return;
@@ -589,7 +589,8 @@ void PlaybackController::setComparisonWaveformSource(const QString& path, bool s
 
 void PlaybackController::clearComparisonWaveformSource(quint64 selectionGeneration)
 {
-    startWaveformAnalysis(m_metadata.filePath, m_metadata.hasAudio, 0, selectionGeneration,
+    startWaveformAnalysis(m_metadata.isReviewSequence ? m_metadata.sequenceMix : m_metadata.filePath,
+                          m_metadata.hasAudio, m_metadata.sequenceMixOffsetUs, selectionGeneration,
                           m_metadata.fileIdentity);
 }
 
@@ -695,11 +696,25 @@ void PlaybackController::closeAudioReaders()
 void PlaybackController::openMedia(const QString& filePath,
                                    const media::ImageSourceOptions& still, media::VideoColorMode colorMode)
 {
+    qCInfo(log::playback).noquote() << "Opening media:" << filePath;
+    const auto generation = beginOpen();
+    emit requestOpen(filePath, generation, still, m_preferHardware, colorMode);
+}
+
+void PlaybackController::openSequence(std::shared_ptr<const media::SequenceSource> source)
+{
+    const auto generation = beginOpen();
+    QMetaObject::invokeMethod(m_worker, [worker = m_worker, generation, source = std::move(source)] {
+        worker->openSequence(source, generation);
+    }, Qt::QueuedConnection);
+}
+
+quint64 PlaybackController::beginOpen()
+{
     detachEditReview(false);
     emit authoritativeNavigationStarted();
     cancelNavigation();
     cancelReviewAudio();
-    qCInfo(log::playback).noquote() << "Opening media:" << filePath;
 
     // A new source invalidates every outstanding request and every cached
     // frame at once. Bumping first means results already in flight from the
@@ -730,7 +745,7 @@ void PlaybackController::openMedia(const QString& filePath,
     setState(PlayerState::Loading);
     emit loadingChanged(true);
 
-    emit requestOpen(filePath, sourceGeneration, still, m_preferHardware, colorMode);
+    return sourceGeneration;
 }
 
 void PlaybackController::setVideoColorMode(media::VideoColorMode mode)
@@ -846,7 +861,8 @@ void PlaybackController::onWorkerMediaOpened(const media::MediaMetadata& metadat
 
         configureScrubOutput(scrubFormat);
         if (m_scrubAudio && m_scrubAudio->isOpen()) {
-            emit requestScrubSource(metadata.filePath, scrubFormat.sampleRate,
+            emit requestScrubSource(metadata.isReviewSequence ? metadata.sequenceMix : metadata.filePath,
+                                    scrubFormat.sampleRate,
                                     scrubFormat.channelCount, sourceGeneration, metadata.fileIdentity);
         }
     }
@@ -1609,7 +1625,12 @@ void PlaybackController::play()
         playEdit();
         return;
     }
-    int64_t from = m_timeline->currentFrame();
+    // Play can follow a seek in the same event (for example, starting a
+    // folder from its first clip). An uncached target is still on the
+    // decoder thread, so the currently displayed picture may be stale.
+    const bool seeking = m_state == PlayerState::Seeking && m_pendingSeekFrame >= 0;
+    if (seeking && m_resumeAfterSeek) return;
+    const int64_t from = seeking ? m_pendingSeekFrame : m_timeline->currentFrame();
     const int64_t rangeStart = m_timeline->effectiveStartFrame();
     const int64_t rangeEnd = m_timeline->effectiveEndFrame();
 
@@ -1620,7 +1641,7 @@ void PlaybackController::play()
         || (from == rangeEnd && rangeEnd > rangeStart)
         || (m_state == PlayerState::Ended && rangeEnd > rangeStart);
     if (!m_playbackReanchorInProgress
-        && (requiresRangeStart || m_playbackEpochDirty
+        && (requiresRangeStart || seeking || m_playbackEpochDirty
             || (!inPlaceholderMode() && !m_currentFrame.isValid()))) {
         const int64_t target = requiresRangeStart ? rangeStart : from;
         restartPlaybackAtFrame(target);

@@ -16,6 +16,9 @@
 
 namespace atk::media {
 
+struct SequenceSource;
+class SequenceDecoder;
+
 /// Outcome of a decode step.
 enum class DecodeStatus {
     Ok,         ///< Produced something.
@@ -79,6 +82,12 @@ public:
     bool open(const QString& filePath, QString* error,
               const ImageSourceOptions& still = {}, VideoColorMode colorMode = VideoColorMode::Auto,
               const QByteArray& expectedIdentity = {});
+
+    bool openSequence(std::shared_ptr<const SequenceSource> source, QString* error);
+
+    /// Probe an edit reference on a worker. Check a bounded prefix of the
+    /// presentation clock without converting pictures or decoding the mix.
+    static MediaMetadata probeReferenceMovie(const QString& path);
 
     /// Call on the decoder thread before requesting the current picture again.
     void setVideoColorMode(VideoColorMode mode);
@@ -185,7 +194,8 @@ private:
     bool openVideoStream(QString* error, bool forceSoftware = false);
     bool restartInSoftware(int64_t index, QString* error);
 
-    enum class ImageMode { None, Still, Sequence };
+    std::unique_ptr<SequenceDecoder> m_sequence;
+    enum class ImageMode { None, Still, Sequence, Review };
     bool isImageSource() const { return m_imageMode != ImageMode::None; }
 
     /// What a decoded image contributes to the synthesized metadata.
@@ -212,7 +222,7 @@ private:
 
     /// Image-source frame `index` (in range), decoding a sequence frame when
     /// it is not the one already held.
-    bool imageFrame(int64_t index, VideoFrame& out, QString* error);
+    bool imageFrame(int64_t index, VideoFrame& out, QString* error, const CancelPredicate& cancel = {});
     bool openAudioStream(QString* error);
     void readMetadata();
 

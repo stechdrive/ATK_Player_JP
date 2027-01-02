@@ -32,6 +32,7 @@ class ScrubAudioEngine;
 
 namespace atk::media {
 class DecoderWorker;
+struct SequenceSource;
 class ScrubAudioWorker;
 class WaveformWorker;
 class CompareAudioWorker;
@@ -94,6 +95,7 @@ public:
     /// `still` is the hold to use when `filePath` is a still image.
     void setHardwareDecodingEnabled(bool enabled) { m_preferHardware = enabled; }
     bool hardwareDecodingEnabled() const { return m_preferHardware; }
+    void openSequence(std::shared_ptr<const media::SequenceSource> source);
     void openMedia(const QString& filePath, const media::ImageSourceOptions& still = {},
                    media::VideoColorMode colorMode = media::VideoColorMode::Auto);
     void setVideoColorMode(media::VideoColorMode mode);
@@ -199,7 +201,7 @@ public:
     // Edit review keeps project markers, drawing addresses and cached frames
     // in source coordinates. Only the transport and MIX use the edit clock.
     void setEditReview(media::EditAudioRequest request, const timeline::EditPath& path, bool editOnly,
-                       qint64 returningPosition = -1);
+                       qint64 returningPosition = -1, qint64 initialOffset = -1);
     void clearEditReview();
     bool hasEditReview() const { return !m_edit.path.spans.isEmpty(); }
     bool editAudioPending() const { return m_edit.loading; }
@@ -335,6 +337,7 @@ private:
     /// producing. Shared by pause, stop, seek, close and shutdown, so the order
     /// is written once rather than repeated slightly differently in five places.
     void haltPlaybackMachinery();
+    quint64 beginOpen();
     void closeAudioReaders();
 
     /// Moves between Empty and Ready as the timeline gains or loses an extent.

@@ -6,6 +6,7 @@
 #include "timeline/Bookmark.h"
 #include "timeline/FootageMarkers.h"
 #include "timeline/PlaybackRange.h"
+#include "timeline/ReviewSequence.h"
 
 #include <QHash>
 #include <QMap>
@@ -18,6 +19,8 @@
 
 #include <memory>
 #include <optional>
+
+namespace atk::review { struct SequenceImport; }
 
 namespace atk::project {
 
@@ -79,6 +82,9 @@ struct SourceEntry {
     /// The playlist category the clip is filed under, one of the project's
     /// categories(), or empty for none.
     QString category;
+    /// Folder supplied on import. This groups clips without moving the files
+    /// or using the reviewer's category. Empty for individually added media.
+    QString playlistFolder;
 
     bool isMissing() const { return missing || availability == SourceAvailability::Missing; }
 
@@ -149,6 +155,13 @@ public:
     bool isModified() const { return m_modified; }
     void setModified(bool modified);
 
+    const timeline::ReviewSequence* sequence() const { return m_sequence ? &*m_sequence : nullptr; }
+    timeline::ReviewSequence* sequence() { return m_sequence ? &*m_sequence : nullptr; }
+    void setSequence(std::optional<timeline::ReviewSequence> sequence);
+    void markSequenceModified();
+    timeline::ReviewSequence::Result applySequenceRoll(const review::SequenceImport& roll);
+    bool playingSequence() const { return m_sequence && m_sequence->active; }
+
     /// True when closing the project should offer to save it.
     ///
     /// A saved project asks whenever it is modified. An untitled session asks
@@ -163,7 +176,8 @@ public:
     /// Appends a source and returns its playlist index.
     int addSource(std::shared_ptr<media::MediaSource> source);
     /// Publish a batch in one change. Returns the first new index, or -1.
-    int addSources(const QVector<std::shared_ptr<media::MediaSource>>& sources);
+    int addSources(const QVector<std::shared_ptr<media::MediaSource>>& sources,
+                   const QHash<QString, QString>& folders = {});
     void removeSourceAt(int index);
     /// Remove a selection in one change so observers never load a clip
     /// that is about to disappear. Surviving assignments follow their ids.
@@ -241,6 +255,8 @@ signals:
 
 private:
     bool isValidIndex(int index) const;
+    int publishNewSources(int first);
+    bool relinkSequenceTake(const QUuid& id, const media::MediaMetadata& file);
 
     /// What a save would keep that is worth asking about: the videos and
     /// their order, bookmarks, drawings and notes, comparison offsets. Not the
@@ -252,6 +268,7 @@ private:
         annotation::SourceAnnotations annotations;
         int64_t frameOffset = 0;
         QString category;
+        QString playlistFolder;
         int64_t sequenceReference = -1;
         std::optional<int> leaderFrames;
         bool reviewOffline = false;
@@ -264,11 +281,13 @@ private:
     QString m_exportFolder;
     std::optional<exporter::ExportBurnIns> m_exportBurnIns;
     QStringList m_categories;
+    std::optional<timeline::ReviewSequence> m_sequence;
     QVector<SourceEntry> m_entries;
     int m_activeIndex = -1;
     int m_compareA = -1;
     int m_compareB = -1;
     bool m_modified = false;
+    bool m_sequenceModified = false;
     /// reviewContent() when the project last matched its file (saved, loaded
     /// or new), so a save prompt only appears when something real changed.
     QVector<ReviewContent> m_savedContent;

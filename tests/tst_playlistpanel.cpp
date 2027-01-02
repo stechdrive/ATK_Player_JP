@@ -115,6 +115,9 @@ private slots:
     void multiRowDropAndFilteredCommandsKeepClipIds();
     void doubleClickPlaysOnlyTheRequestedClip();
     void folderDropsAppendOnlyPlayableClips();
+    void multiFolderDropAndFold();
+    void keepLastFolderInView();
+    void playJustOneFolder();
     void chooseImageGroupsOnceAndCancelOnProjectChange();
     void cancelFolderThenImportAnother();
 };
@@ -173,6 +176,227 @@ void TestPlaylistPanel::folderDropsAppendOnlyPlayableClips()
     QCOMPARE(panel->selectedSourceIds(), selected);
     QCOMPARE(opened.size(), 0);
     QVERIFY(QFile::exists(root.filePath(QStringLiteral("撮影/old/prior.mp4"))));
+}
+
+namespace {
+
+void clickFolder(QListWidget* list, int row, bool play = false)
+{
+    auto* item = list->item(row);
+    QVERIFY(item && !item->isHidden() && !item->data(role::FolderHeading).toString().isEmpty());
+    list->scrollToItem(item);
+    const auto rect = list->visualItemRect(item);
+    const auto point = play ? ui::PlaylistCardDelegate::folderPlayRect(rect).center()
+                            : rect.topLeft() + QPoint(30, ui::PlaylistCardDelegate::kFolderHeight / 2);
+    QCOMPARE(list->itemAt(point), item);
+    QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, point);
+}
+
+} // namespace
+
+void TestPlaylistPanel::multiFolderDropAndFold()
+{
+    QTemporaryDir dir;
+    QDir root(dir.path());
+    const auto a = root.filePath(QStringLiteral("A/ロール"));
+    const auto b = root.filePath(QStringLiteral("B/ロール"));
+    const auto loose = root.filePath(QStringLiteral("loose.mp4"));
+    QVERIFY(root.mkpath(a + QStringLiteral("/sub")) && root.mkpath(b));
+    for (const auto& file : QStringList{a + "/C10.mp4", a + "/C2.mp4", a + "/sub/C35.mp4",
+                                         b + "/C2.mp4", b + "/C4.mp4", loose})
+        QVERIFY(QFile::copy(fixture("atk_fixture_48f.mp4"), file));
+    ui::MainWindow w(root.filePath(QStringLiteral("settings.ini")));
+    w.resize(1280, 800);
+    w.show();
+    w.playbackController()->setVolume(0);
+    auto* panel = w.findChild<ui::SourcesPanel*>();
+    auto* list = panel->list();
+    auto* fold = panel->findChild<QToolButton*>(QStringLiteral("PlaylistFoldAll"));
+    QSignalSpy wanted(panel, &ui::SourcesPanel::thumbnailWanted);
+    QVERIFY(fold && !fold->isVisible() && !fold->text().isEmpty());
+    QVERIFY(dropFolders(panel, {a, b, loose}, Qt::ShiftModifier));
+    QTRY_COMPARE(list->count(), 6);
+    QVERIFY(fold->isVisible());
+    auto* p = w.project();
+    QCOMPARE(p->entries()[0].displayName, QStringLiteral("C2.mp4"));
+    QCOMPARE(p->entries()[1].displayName, QStringLiteral("C10.mp4"));
+    QCOMPARE(p->entries()[2].playlistFolder, a);
+    QCOMPARE(p->entries()[3].playlistFolder, b);
+    QVERIFY(p->entries()[5].playlistFolder.isEmpty());
+    QVERIFY(p->categories().isEmpty() && !panel->categoryFilterBox()->isVisible());
+    QCOMPARE(list->item(0)->data(role::FolderCount).toInt(), 3);
+    QCOMPARE(list->item(3)->data(role::FolderCount).toInt(), 2);
+    QVERIFY(list->item(0)->data(role::FolderHeading) != list->item(3)->data(role::FolderHeading));
+    QVERIFY(list->item(0)->data(role::FolderCollapsed).toBool());
+    QCOMPARE(list->visualItemRect(list->item(0)).height(), ui::PlaylistCardDelegate::kFolderHeight);
+    QVERIFY(list->item(1)->isHidden() && list->item(4)->isHidden() && !list->item(5)->isHidden());
+    const auto label = list->item(0)->data(Qt::AccessibleTextRole).toString();
+    QVERIFY(label.contains(QStringLiteral("ロール")) && label.contains(QLatin1Char('3')));
+    QVERIFY(!label.contains(QStringLiteral("C2.mp4")));
+    QCOMPARE(wanted.count(), 1); // Just the loose clip.
+    QCOMPARE(wanted.first().first().toUuid(), p->entries()[5].id);
+    clickFolder(list, 0);
+    QCOMPARE(wanted.count(), 4);
+    QVERIFY(list->item(0)->data(Qt::AccessibleTextRole).toString().contains(QStringLiteral("C2.mp4")));
+    QVERIFY(!list->item(1)->isHidden() && list->item(4)->isHidden());
+    clickClip(list, 1);
+    QCOMPARE(panel->selectedIndex(), 1);
+    clickFolder(list, 0);
+    QVERIFY(panel->selectedSourceIds().isEmpty());
+    list->selectAll();
+    QCOMPARE(panel->selectedSourceIds(), QSet<QUuid>{p->entries()[5].id});
+    list->clearSelection();
+    fold->click();
+    QCOMPARE(wanted.count(), 6);
+    QVERIFY(!list->item(1)->isHidden() && !list->item(4)->isHidden());
+    QVERIFY(p->setClipCategory(p->entries()[1].id, QStringLiteral("原撮")));
+    panel->setCategoryFilter(QStringLiteral("原撮"));
+    QVERIFY(list->item(0)->isHidden() && !list->item(1)->isHidden());
+    QCOMPARE(list->item(1)->data(role::FolderCount).toInt(), 1);
+    clickFolder(list, 1);
+    panel->setCategoryFilter({});
+    QVERIFY(list->item(0)->data(role::FolderCollapsed).toBool());
+    QVERIFY(list->item(1)->isHidden() && !list->item(4)->isHidden());
+    const auto file = root.filePath(QStringLiteral("folders.atkproj"));
+    QVERIFY(project::ProjectSerializer::save(*p, file).ok);
+    project::Project restored;
+    QVERIFY(project::ProjectSerializer::load(restored, file).ok);
+    QCOMPARE(restored.entries().size(), 6);
+    for (int row = 0; row < 6; ++row) {
+        QCOMPARE(restored.entries()[row].playlistFolder, p->entries()[row].playlistFolder);
+        QCOMPARE(restored.entries()[row].category, p->entries()[row].category);
+    }
+
+    // A later drop into an existing group leaves the active clip and A/B
+    // assignments intact, even when their playlist indices shift.
+    clickClip(list, 3, Qt::NoModifier, true);
+    QTRY_VERIFY(p->activeIndex() == 3 && w.playbackController()->isPlaying());
+    w.playbackController()->pause();
+    const auto active = p->currentSourceId();
+    p->setCompareIndex(project::CompareSlot::A, 1);
+    p->setCompareIndex(project::CompareSlot::B, 3);
+    QVERIFY(QFile::copy(fixture("atk_fixture_48f.mp4"), a + "/C45.mp4"));
+    QVERIFY(dropFolders(panel, {a}));
+    QTRY_COMPARE(list->count(), 7);
+    QCOMPARE(p->entries()[3].displayName, QStringLiteral("C45.mp4"));
+    QCOMPARE(p->entries()[3].playlistFolder, a);
+    QCOMPARE(p->activeIndex(), 4);
+    QCOMPARE(p->currentSourceId(), active);
+    QCOMPARE(p->compareIndexA(), 1);
+    QCOMPARE(p->compareIndexB(), 4);
+    QCOMPARE(list->item(0)->data(role::FolderCount).toInt(), 4);
+    QVERIFY(list->item(0)->data(role::FolderCollapsed).toBool());
+    QCOMPARE(wanted.count(), 6);
+    clickFolder(list, 0);
+    QCOMPARE(wanted.count(), 7);
+    QVERIFY(list->item(3)->data(role::FolderHeading).toString().isEmpty());
+    QCOMPARE(list->item(4)->data(role::FolderCount).toInt(), 2);
+}
+
+void TestPlaylistPanel::keepLastFolderInView()
+{
+    project::Project project;
+    QVector<std::shared_ptr<media::MediaSource>> clips;
+    QHash<QString, QString> folders;
+    for (int i = 0; i < 20; ++i) {
+        const auto folder = QStringLiteral("/rolls/%1").arg(i);
+        const auto file = folder + QStringLiteral("/clip.mp4");
+        clips.append(readySource(file, 48));
+        folders.insert(file, folder);
+    }
+    project.addSources(clips, folders);
+    ui::SourcesPanel panel;
+    panel.resize(300, 340);
+    panel.setProject(&project);
+    connect(&panel, &ui::SourcesPanel::playFolderRequested, &panel, &ui::SourcesPanel::setPlaybackFolder);
+    panel.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&panel));
+    auto* list = panel.list();
+    list->scrollToBottom();
+    auto* last = list->item(19);
+    QVERIFY(list->viewport()->rect().contains(list->visualItemRect(last)));
+    const int oldHeight = list->viewport()->height();
+    clickFolder(list, 19, true);
+    QCOMPARE(panel.playbackFolder(), QStringLiteral("/rolls/19"));
+    QTRY_VERIFY(list->viewport()->height() < oldHeight);
+    QVERIFY(list->viewport()->rect().contains(list->visualItemRect(last)));
+}
+
+void TestPlaylistPanel::playJustOneFolder()
+{
+    QTemporaryDir dir;
+    QDir root(dir.path());
+    const auto a = root.filePath(QStringLiteral("one"));
+    const auto b = root.filePath(QStringLiteral("two"));
+    QVERIFY(root.mkpath(a) && root.mkpath(b));
+    for (const auto& file : QStringList{a + "/C1.mp4", a + "/C2.mp4", b + "/C3.mp4", b + "/C4.mp4"})
+        QVERIFY(QFile::copy(fixture("atk_fixture_48f.mp4"), file));
+    ui::MainWindow w(root.filePath(QStringLiteral("settings.ini")));
+    w.resize(1280, 800);
+    w.show();
+    auto* pc = w.playbackController();
+    pc->setVolume(0);
+    auto* p = w.project();
+    auto* panel = w.findChild<ui::SourcesPanel*>();
+    auto* list = panel->list();
+    auto* clear = panel->findChild<QToolButton*>(QStringLiteral("PlaylistClearFolder"));
+    auto* next = w.findChild<QAction*>(QStringLiteral("playlist.next"));
+    auto* prev = w.findChild<QAction*>(QStringLiteral("playlist.previous"));
+    QVERIFY(clear && next && prev);
+    QVERIFY(dropFolders(panel, {a, b}));
+    QTRY_VERIFY(list->count() == 4 && pc->state() == playback::PlayerState::Ready);
+    using Mode = ui::MainWindow::PlaylistMode;
+    w.setPlaylistMode(Mode::StopAfterClip);
+    pc->seekFrame(23);
+    QTRY_COMPARE(pc->currentFrame(), 23);
+    QSignalSpy firstFrames(pc, &playback::PlaybackController::frameChanged);
+    clickFolder(list, 0, true);
+    QTRY_VERIFY(pc->isPlaying() && !firstFrames.isEmpty());
+    QCOMPARE(p->activeIndex(), 0);
+    QCOMPARE(qvariant_cast<media::VideoFrame>(firstFrames.first().at(0)).frameIndex, qint64(0));
+    QCOMPARE(panel->playbackFolder(), a);
+    QCOMPARE(list->item(0)->data(role::FolderPosition).toInt(), 1);
+    QVERIFY(clear->isVisible() && list->item(0)->data(role::FolderCollapsed).toBool());
+    QCOMPARE(w.playlistMode(), Mode::PlayThrough);
+    QTRY_VERIFY_WITH_TIMEOUT(p->activeIndex() == 1 && pc->isPlaying(), 6000);
+    QTRY_COMPARE_WITH_TIMEOUT(pc->state(), playback::PlayerState::Ended, 6000);
+    QCOMPARE(p->activeIndex(), 1);
+    QCOMPARE(list->item(0)->data(role::FolderPosition).toInt(), 2);
+    next->trigger();
+    QCOMPARE(p->activeIndex(), 1);
+    clear->click();
+    QVERIFY(panel->playbackFolder().isEmpty());
+    QCOMPARE(w.playlistMode(), Mode::StopAfterClip);
+    next->trigger();
+    QTRY_VERIFY(p->activeIndex() == 2 && pc->state() == playback::PlayerState::Ready);
+
+    w.setPlaylistMode(Mode::LoopClip);
+    clickFolder(list, 2, true);
+    QTRY_VERIFY(pc->isPlaying() && !pc->isLoopEnabled());
+    prev->trigger();
+    QCOMPARE(p->activeIndex(), 2);
+    QCOMPARE(panel->playbackFolder(), b);
+    QCOMPARE(list->item(0)->data(role::FolderPosition).toInt(), 0);
+    QCOMPARE(list->item(2)->data(role::FolderPosition).toInt(), 1);
+    clickFolder(list, 0);
+    clickClip(list, 0, Qt::NoModifier, true);
+    QTRY_VERIFY(p->activeIndex() == 0 && pc->isPlaying());
+    QVERIFY(!clear->isVisible() && panel->playbackFolder().isEmpty());
+    QCOMPARE(w.playlistMode(), Mode::LoopClip);
+    QVERIFY(pc->isLoopEnabled());
+    pc->pause();
+
+    // The category filter narrows the folder scope even if the other
+    // folder also contains a matching clip.
+    QVERIFY(p->setClipCategory(p->entries()[0].id, QStringLiteral("原撮")));
+    QVERIFY(p->setClipCategory(p->entries()[2].id, QStringLiteral("原撮")));
+    panel->setCategoryFilter(QStringLiteral("原撮"));
+    clickFolder(list, 0, true);
+    QTRY_VERIFY(pc->isPlaying() && !pc->isLoopEnabled());
+    QTRY_COMPARE_WITH_TIMEOUT(pc->state(), playback::PlayerState::Ended, 6000);
+    QCOMPARE(p->activeIndex(), 0);
+    clear->click();
+    QCOMPARE(w.playlistMode(), Mode::LoopClip);
 }
 
 void TestPlaylistPanel::cancelFolderThenImportAnother()

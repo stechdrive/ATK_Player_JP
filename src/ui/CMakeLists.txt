@@ -23,6 +23,10 @@ set(ATK_UI_SOURCES
     EdlImportDialog.cpp
     EditReviewDialog.cpp
     EditReviewBar.cpp
+    ReviewAudioButton.cpp
+    SequenceBar.cpp
+    SequenceTakeDialog.cpp
+    MainWindowSequence.cpp
     FootageMarkerDialog.cpp
     FrameFieldStyle.cpp
     FrameNumberInput.cpp
@@ -58,6 +62,7 @@ set(ATK_UI_SOURCES
     PreferencesDialog.cpp
     Resources.cpp
     SourcesPanel.cpp
+    SourcesPanelFolders.cpp
     StatusInfoBar.cpp
     Theme.cpp
     TimelineWidget.cpp
@@ -93,6 +98,9 @@ set(ATK_UI_HEADERS
     EdlImportDialog.h
     EditReviewDialog.h
     EditReviewBar.h
+    ReviewAudioButton.h
+    SequenceBar.h
+    SequenceTakeDialog.h
     FootageMarkerDialog.h
     FootageOverlay.h
     FrameFieldStyle.h

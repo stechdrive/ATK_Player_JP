@@ -78,6 +78,18 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
                               const ImageSourceOptions& still, bool preferHardware,
                               VideoColorMode colorMode)
 {
+    openSource(filePath, sourceGeneration, still, preferHardware, colorMode, {});
+}
+
+void DecoderWorker::openSequence(std::shared_ptr<const SequenceSource> source, quint64 sourceGeneration)
+{
+    openSource({}, sourceGeneration, {}, false, VideoColorMode::Auto, std::move(source));
+}
+
+void DecoderWorker::openSource(const QString& filePath, quint64 sourceGeneration,
+                               const ImageSourceOptions& still, bool preferHardware, VideoColorMode colorMode,
+                               std::shared_ptr<const SequenceSource> sequence)
+{
     if (m_shuttingDown) {
         return;
     }
@@ -105,7 +117,9 @@ void DecoderWorker::openMedia(const QString& filePath, quint64 sourceGeneration,
     // Both playback lanes can switch display precision without seeking.
     // Thumbnail, probe and export decoders retain the RGB32-only default.
     m_decoder->setPrecisionDecodingEnabled(true);
-    if (!m_decoder->open(filePath, &error, still, colorMode)) {
+    const bool ok = sequence ? m_decoder->openSequence(std::move(sequence), &error)
+                             : m_decoder->open(filePath, &error, still, colorMode);
+    if (!ok) {
         m_decoder->close();
         emit mediaOpenFailed(error, sourceGeneration);
         return;

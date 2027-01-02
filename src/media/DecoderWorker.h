@@ -57,6 +57,7 @@ public:
                   std::shared_ptr<DecodeGenerations> generations,
                   QObject* parent = nullptr);
     ~DecoderWorker() override;
+    void openSequence(std::shared_ptr<const SequenceSource> source, quint64 sourceGeneration);
 
     /// Fallback lookahead until the controller supplies one sized for the
     /// media. A fixed frame count cannot be right for every resolution: 24
@@ -143,6 +144,9 @@ private slots:
     void decodeStep();
 
 private:
+    void openSource(const QString& filePath, quint64 sourceGeneration,
+                    const ImageSourceOptions& still, bool preferHardware, VideoColorMode colorMode,
+                    std::shared_ptr<const SequenceSource> sequence);
     void pumpAudio();
 
     /// Tops the ring buffer up to `targetMs`, writing at most

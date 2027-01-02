@@ -27,6 +27,14 @@ struct EditPath {
     bool operator==(const EditPath&) const = default;
 };
 
+// Timings of previously selected sources, on the same record clock.
+struct AudioPlacement {
+    qint64 start = 0;
+    int offset48k = 0;
+    bool operator==(const AudioPlacement&) const = default;
+};
+using AudioPlacements = QMap<QString, AudioPlacement>;
+
 struct EditOccurrence {
     qint64 in = 0;
     qint64 out = 0;
@@ -67,6 +75,12 @@ class EditReview {
 public:
     static EditReview read(const QStringList& paths, media::FrameRate rate);
     const QString& error() const { return m_error; }
+    static EditReview fromEvents(const QVector<EdlEvent>& events, media::FrameRate rate,
+                                 const std::optional<EdlAudio>& audio = {});
+    const std::optional<EdlAudio>& audio() const { return m_audio; }
+    static QString shotKey(const QString& name);
+    const QVector<EdlEvent>& events() const { return m_events; }
+    const QMap<QString, QVector<EditOccurrence>>& shots() const { return m_index; }
     int count() const { return m_occurrences; }
     media::FrameRate rate() const { return m_rate; }
     static bool sameShot(const QString& a, const QString& b);
@@ -76,6 +90,8 @@ public:
                            const EditMatch& primary, const EditPath& selected, int board, int tail) const;
 
 private:
+    QVector<EdlEvent> m_events;
+    std::optional<EdlAudio> m_audio;
     QMap<QString, QVector<EditOccurrence>> m_index;
     QString m_error;
     int m_occurrences = 0;

@@ -3,11 +3,14 @@
 #include "media/VideoColor.h"
 
 #include <QImage>
+#include <QUuid>
 #include <QString>
 
 #include <cstdint>
 
 namespace atk::media {
+
+enum class SequenceDisplay { None, Take, Color, Reference, Offline };
 
 /// One decoded picture, converted to a display-ready format.
 ///
@@ -59,6 +62,11 @@ struct VideoFrame {
     /// Interactive review keeps both versions for instant switching. The
     /// original RGB32 picture remains the reference for comparison and export.
     QImage preciseImage;
+
+    // Source coordinates for showing the matching review drawing over a sequence.
+    SequenceDisplay sequenceDisplay = SequenceDisplay::None;
+    QUuid sequenceSource;
+    qint64 sequenceFrame = -1;
 
     bool isValid() const { return frameIndex >= 0 && !image.isNull(); }
 

@@ -49,6 +49,7 @@ constexpr std::array kCommands{
     // Edit
     CommandDefinition{ CommandId::Preferences,        "edit.preferences",      QT_TRANSLATE_NOOP("Command", "Preferences..."),       C::Edit,     "Ctrl+K",       false },
     CommandDefinition{ CommandId::ImportEdl,          "edit.importEdl",        QT_TRANSLATE_NOOP("Command", "Create Footage Markers from EDL..."), C::Edit, nullptr, false },
+    CommandDefinition{ CommandId::ConfigureReviewSequence, "edit.configureReviewSequence", QT_TRANSLATE_NOOP("Command", "Set Up Sequence Review..."), C::Edit, nullptr, false },
     CommandDefinition{ CommandId::ConfigureEditReview,"edit.configureEditReview", QT_TRANSLATE_NOOP("Command", "Set Up Edit Audio Review..."), C::Edit, nullptr, false },
     CommandDefinition{ CommandId::ToggleEditReview,   "edit.toggleEditReview", QT_TRANSLATE_NOOP("Command", "Edit Audio Review"), C::Edit, "Ctrl+Alt+M", true },
     CommandDefinition{ CommandId::PreviousEditChoice, "edit.previousEditChoice", QT_TRANSLATE_NOOP("Command", "Previous Picture Match"), C::Edit, "Alt+,", false },
@@ -135,8 +136,10 @@ constexpr std::array kCommands{
     CommandDefinition{ CommandId::ToggleFootageCounter, "view.footageCounter", QT_TRANSLATE_NOOP("Command", "Footage Counter"), C::View, "F7", true },
     CommandDefinition{ CommandId::AddFootageMarker,  "view.addFootageMarker", QT_TRANSLATE_NOOP("Command", "Add Footage Marker"), C::View, "F", false },
     CommandDefinition{ CommandId::AdjustFootageOffset, "view.adjustFootageOffset", QT_TRANSLATE_NOOP("Command", "Set Frame Number for Counter..."), C::View, "Shift+F", false },
-    CommandDefinition{ CommandId::PreviousFootageMarker, "view.previousFootageMarker", QT_TRANSLATE_NOOP("Command", "Previous Footage Marker"), C::View, "Up", false },
-    CommandDefinition{ CommandId::NextFootageMarker, "view.nextFootageMarker", QT_TRANSLATE_NOOP("Command", "Next Footage Marker"), C::View, "Down", false },
+    CommandDefinition{ CommandId::PreviousFootageMarker, "view.previousFootageMarker", QT_TRANSLATE_NOOP("Command", "Previous Footage Marker"), C::View, "Up", false,
+                       QT_TRANSLATE_NOOP("Command", "Previous Cut") },
+    CommandDefinition{ CommandId::NextFootageMarker, "view.nextFootageMarker", QT_TRANSLATE_NOOP("Command", "Next Footage Marker"), C::View, "Down", false,
+                       QT_TRANSLATE_NOOP("Command", "Next Cut") },
     CommandDefinition{ CommandId::MediaInformation,  "view.mediaInformation", QT_TRANSLATE_NOOP("Command", "Media Information..."), C::View, nullptr, false },
     CommandDefinition{ CommandId::ToggleFullScreen,   "view.toggleFullScreen", QT_TRANSLATE_NOOP("Command", "Full Screen Application"), C::View,  "F11",          true  },
     CommandDefinition{ CommandId::ToggleVideoFullScreen,"view.toggleVideoFullScreen",QT_TRANSLATE_NOOP("Command", "Video Full Screen"), C::View, "Ctrl+Shift+F", true },
@@ -166,6 +169,16 @@ constexpr std::array kCommands{
 };
 
 } // namespace
+
+QString CommandDefinition::title(bool sequence) const
+{
+    return QCoreApplication::translate("Command", sequence && sequenceName ? sequenceName : displayName);
+}
+
+QString CommandDefinition::shortcutTitle() const
+{
+    return sequenceName ? title() + QStringLiteral(" / ") + title(true) : title();
+}
 
 std::span<const CommandDefinition> allCommands()
 {

@@ -76,6 +76,7 @@ public:
     /// Frames that carry drawings, marked under the track so a reviewer can
     /// see where notes are and step to them.
     void setAnnotatedFrames(QVector<int64_t> frames);
+    void setSequenceCuts(QVector<qint64> heads, QVector<qint64> changed);
     const QVector<int64_t>& annotatedFrames() const { return m_annotatedFrames; }
     /// Held drawings (see annotation::HoldMode), drawn as a faint bar under
     /// the track from each drawn frame through the frames it holds over.
@@ -216,6 +217,7 @@ private:
     int64_t displayFrame() const;
     int64_t snapFrame(int64_t frame, int x) const;
 
+    QVector<qint64> m_sequenceHeads, m_sequenceChanges;
     timeline::TimelineModel* m_model = nullptr;
     const media::WaveformData* m_waveform = nullptr;
     timeline::EditPath m_editPath;

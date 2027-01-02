@@ -445,6 +445,13 @@ int64_t TimelineWidget::frameForX(int x) const
     return m_model->viewport().frameAtFraction(t);
 }
 
+void TimelineWidget::setSequenceCuts(QVector<qint64> heads, QVector<qint64> changed)
+{
+    m_sequenceHeads = std::move(heads);
+    m_sequenceChanges = std::move(changed);
+    update();
+}
+
 void TimelineWidget::paintEvent(QPaintEvent* event)
 {
     QPainter painter(this);
@@ -454,6 +461,23 @@ void TimelineWidget::paintEvent(QPaintEvent* event)
     paintFootageMarkers(painter);
     paintWaveform(painter);
     paintTrack(painter);
+    if (m_model && !m_sequenceHeads.isEmpty()) {
+        const auto track = trackRect();
+        const auto& view = m_model->viewport();
+        const auto ticks = [&](const QVector<qint64>& frames, bool changed) {
+            painter.setPen(changed ? theme::accent() : theme::textSecondary());
+            int previous = -10;
+            auto it = std::lower_bound(frames.cbegin(), frames.cend(), view.startFrame());
+            for (; it != frames.cend() && *it <= view.endFrame(); ++it) {
+                const int x = xForFrame(*it);
+                if (!changed && x - previous < 4) continue;
+                painter.drawLine(x, track.top() + 1, x, track.top() + (changed ? 8 : 4));
+                previous = x;
+            }
+        };
+        ticks(m_sequenceHeads, false);
+        ticks(m_sequenceChanges, true);
+    }
     paintInOutMarks(painter);
     paintBookmarks(painter);
     paintHoldSpans(painter);

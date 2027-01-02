@@ -8,7 +8,6 @@
 #include <QAbstractSlider>
 #include <QComboBox>
 #include <QApplication>
-#include <QCoreApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QKeySequenceEdit>
@@ -23,8 +22,7 @@ CommandRegistry::CommandRegistry(QObject* parent)
 {
     if (qApp) qApp->installEventFilter(this);
     for (const commands::CommandDefinition& definition : commands::allCommands()) {
-        auto* action = new QAction(
-            QCoreApplication::translate("Command", definition.displayName), this);
+        auto* action = new QAction(definition.title(), this);
 
         action->setObjectName(QString::fromLatin1(definition.key));
         action->setCheckable(definition.checkable);

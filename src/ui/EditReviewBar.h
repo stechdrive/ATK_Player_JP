@@ -11,6 +11,7 @@ namespace atk::playback { class PlaybackController; }
 namespace atk::ui {
 
 class ApplicationSettings;
+class ReviewAudioButton;
 
 class EditReviewBar final : public QWidget {
     Q_OBJECT
@@ -25,7 +26,13 @@ public:
     void setSuspended(bool suspended);
     void setCompanion(const media::MediaMetadata* movie);
     const timeline::EditPath& companionPath() const { return m_companion; }
-    void matchSource(int occurrence = -1);
+    EditReviewProfile profile() const;
+    void setSequence(const timeline::ReviewSequence* sequence);
+    void updateSequenceAudio(const timeline::ReviewSequence& sequence);
+    void preparePlaylistClip(const timeline::ReviewSequence& sequence, const QUuid& id);
+    void openSequenceShot(const timeline::ReviewSequence& sequence, int cut,
+                          const timeline::EditPath& path, qint64 offset);
+    void matchSource(int occurrence = -1, qint64 offset = -1);
     void cycle(int direction);
     bool enabled() const { return m_enabled && !m_suspended; }
     bool canCycle() const;
@@ -33,12 +40,13 @@ public:
 
 signals:
     void reviewStarting();
+    void sequenceRequested(const EditReviewProfile& profile);
     void controlsChanged();
 
 private:
     bool eventFilter(QObject* object, QEvent* event) override;
     void fitDetails();
-    void applyChoice();
+    void applyChoice(qint64 offset = -1);
     void refreshStatus();
     void refreshPosition();
 
@@ -46,6 +54,9 @@ private:
     ApplicationSettings* m_settings;
     EditReviewProfile m_profile;
     timeline::EditReview m_index;
+    enum class Setup { Standalone, Sequence, SequenceOff };
+    Setup m_setup = Setup::Standalone;
+    timeline::ReviewSequence::PlaylistMatch m_sequenceMatch;
     timeline::EditMatch m_match;
     timeline::EditPath m_companion;
     QString m_comparisonNote;
@@ -64,6 +75,7 @@ private:
     QComboBox* m_choice;
     QComboBox* m_mode;
     QSpinBox* m_first;
+    ReviewAudioButton* m_audio;
     QToolButton* m_back;
     QToolButton* m_forward;
 };

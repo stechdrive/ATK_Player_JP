@@ -23,9 +23,10 @@ opens: every review you have made, newest first.
   library never deletes its clips or its project file.
 - **Add Existing…** lists `.atkproj` projects you already have (choose one or
   several) without opening them; open them from the list as usual.
-- **Open Project…** and **Open Clips…** open files directly, as before. A
-  project opened this way (or from Recent Projects or Explorer) is added to
-  the library, so it is listed next time.
+- Drop a single `.atkproj` file on the library or player, or choose
+  **File → Open Project…**. This switches to the saved playlist and adds
+  the project to the library. Choose **Save** if prompted to keep current
+  changes. To open media directly, choose **Open Clips…**.
 
 Opening a clip from Explorer (double-click), from Maya or Harmony, or through
 the local API goes straight to the player; the library only appears when ATK
@@ -149,11 +150,28 @@ keep their places when you reorder a filtered list. `F4` shows or hides the pane
 **Add a folder** by dropping it on the playlist or clicking the folder with a
 plus sign. Hold `Shift` while dropping or clicking to include subfolders.
 You can drop several folders and files together. Within each folder, readable
-clips are appended in natural order (`cut2` before `cut10`). Hidden files,
+clips are added in natural order (`cut2` before `cut10`). Hidden files,
 unsupported formats, duplicate paths and files without a readable first
 picture are skipped. The current clip stays open. An empty playlist opens
 the first clip. When numbered images are found, choose **Image Sequences**
 or **Individual Images** once for the whole drop. Cancel to add none of them.
+
+**Play one folder.** Open **View > Playlist** (`F4`) and drop the folders onto
+the clip list (**Individual clips** when a sequence is present). A single new
+folder opens immediately. Several new folders start collapsed. Click a
+folder name to show or hide its clips, or use **Expand all** or **Collapse all**.
+Clips from subfolders included with `Shift` stay under the dropped parent.
+Drop a folder again to add new clips to the end of that group.
+Files dropped individually stay outside the groups. Save the project to
+keep the groups. Importing folders or rolls leaves categories up to you.
+
+Press **▶** on the right of a folder, even when collapsed, or right-click
+and choose **Play only this folder**. Playback starts with its first playable
+clip and stops after its last. On a collapsed folder, 2/4 means the second
+of four clips is open. If a category filter is active, only matching
+clips play. Folding alone does not change playback. Click **Clear** above
+the list to resume normal playback. Opening a clip outside that folder or
+returning to **Sequence** also clears the restriction.
 
 **Arrange Playlist**: the list button at the bottom right of the playlist (or
 **Arrange Playlist…** on a card's right-click menu) opens a window for bulk
@@ -271,13 +289,17 @@ and A/B comparison work as described in the README.
 
 ### Checking individual takes against the edit
 
+If the project already has a sequence with a mix, press `F4` and double-click
+a matching clip under **Individual clips**. The sequence supplies the sound.
+For a standalone playlist, set up the edit and audio as follows.
+
 1. Choose **Edit > Set Up Edit Audio Review...**. Click **Select EDLs…**
    and select the picture EDLs (V1, V2, …) together. If the mix is missing
    or incorrect, click **Select audio…** and choose a WAV or an AAF with
    the mix from the same edit.
 2. Check the audio filename, edit frame rate and **Audio start TC**. This
    is the non-drop record timecode at the very start of the audio, including
-   any countdown. A WAV takes priority over an embedded AAF mix.
+   any countdown. **Audio source** normally starts with the embedded AAF mix.
 3. In **Slate (frames)**, enter the number of frames before the first picture.
    Use zero for clips without a slate. Set the tail length separately.
    Select **Play the edited range only**
@@ -289,16 +311,29 @@ and A/B comparison work as described in the README.
 You can also drop the picture EDLs and mix together. Dropping EDLs alone
 is for importing markers. In the setup dialog, **Auto**
 checks the EDL folder, nearby audio bins and the corresponding dated media
-folder for a mix WAV first, then a continuous embedded PCM mix in the AAF.
-For multiple mixes, a linked AAF or a session with separate stems, use
-**Select audio** to choose the correct mix or a guide movie with sound.
+folder. Choose a file by name in **Audio source**. Use **Select audio…** for
+a file outside the list or a movie with sound.
 On Windows the AAF reader supports one embedded PCM WAVE or a stereo pair
 of mono WAVEs from one master, starting at zero with no intervening edits.
+
+To hear effects, dialogue or music alone, choose that WAV in **Audio source**.
+Return to the embedded AAF mix to hear everything. Once two or more sources
+are set up, click **Audio source** above the timeline to switch at the
+current frame. The check mark identifies the selected file.
+
+ATK checks the BWF timestamp
+and EDL audio placement and compares short sections with the mix. The countdown
+sync pop is optional. **Waveform matched** means that multiple sections agree.
+If the sound is sparse, the recorded time may be available without a match.
+Check an audible cue against the picture. If the field is blank, supply the
+matching AAF and click **Auto-align** or enter **Audio start TC** manually.
+Include any leading silence. For picture starting at 01:00:00:00, a mix
+with a ten-second countdown starts at 00:59:50:00.
 
 A positive sync adjustment selects later audio, in samples at 48 kHz.
 Save the setup as an `.atkmix` file and drop it on
 the player to review its settings again. It includes absolute paths to the
-EDLs and guide. Per-take choices last only until you change clips.
+EDLs and selected audio files and remembers each start position. Per-take choices last only until you change clips.
 
 Use constant-rate movies at the edit rate. The production, episode and
 cut must match the EDL clip name. For example, `012_T1.mov` and `012_T2.mp4`
@@ -330,6 +365,88 @@ also lets you listen to A, B or an external file.
 Review only affects playback. Markers, annotations and export ranges keep
 their original timing. To export a comparison, select A, B or external
 audio. With **Edit audio** selected the export uses A's original audio.
+
+### Check a sequence and replace takes
+
+1. Choose **Edit > Set Up Sequence Review...** and select the picture EDLs
+   together. Select a mix, check its start TC, the edit rate and the slate
+   length. To start with just the picture EDLs, check **Review without audio**.
+   If dialogue, effects and music arrive as separate WAVs, use **Audio source**
+   to listen to one at a time. Click **Apply** to change an existing sequence.
+   A saved project remembers the start position for each selected source.
+2. Click **Create sequence**. ATK checks movies already in the playlist.
+   Press **F4** to show the playlist. Drop a roll folder on the pinned
+   **Sequence** row, or on the picture while reviewing the sequence.
+   Hold Shift to include subfolders. Use Space to play in edit order.
+   An unavailable shot keeps its
+   duration and displays a card when there is no reference picture.
+3. Drop each new roll in turn. A unique higher take with matching production,
+   episode, shot and take series replaces the earlier picture. Choose
+   **Latest changes** to limit the cut list and arrows to the latest changes.
+   Playback still includes surrounding shots. Choose **••• > Last import…**
+   below the picture to see replacements, ties and skipped movies.
+4. Click **Choose take…** and select **Check match** to resolve ties or inspect
+   trims. Check the folder, file and picture range. **Review A** and
+   **Compare A/B** let you preview candidates before clicking **Adopt**.
+   Lock a take to keep it on later imports. Keep previous files in their own
+   folders so you can still compare them.
+5. Click **Review shot** to draw or write notes at the corresponding source
+   frame, or **Compare previous** to see the adopted and previous takes.
+   **Back to sequence** and the pinned playlist row return to the saved
+   edit frame.
+
+#### Jump between cuts during sequence review
+
+Press **Down** to jump to the next cut. **Up** returns to the start of the
+current cut or, at its first frame, to the preceding cut. During playback,
+press **Up** again quickly to go back another cut without pausing. You can
+also use **View > Previous Cut** and **View > Next Cut**, or the arrows on
+either side of the cut list below the picture.
+**Latest changes** limits these jumps to the last roll. When reviewing an
+individual clip the same keys follow its footage markers.
+
+#### Use a full-length reference movie
+
+In **Edit > Set Up Sequence Review...**, click **Select movie…** next to
+**Reference**. Choose a constant-rate movie of the same edit at the edit
+frame rate. Any filename and folder will work. The movie fills in shots
+without a take. To hear its audio as well, select it under **Select audio…**.
+
+Check **Reference TC** against the first picture. For a picture starting
+at 01:00:00:00 with a ten-second audio countdown, set the audio start to
+00:59:50:00. If the movie has no embedded TC, a blank field uses the mix
+start, or the first EDL event for a silent review. Enter a different TC if
+needed.
+
+The range check covers visible shots. Bars and credits outside those shots
+can be absent. For partial coverage, click **Show details** to see each
+missing interval and frame count. You can still proceed. If no shot overlaps,
+correct the TC, select another movie or click **Clear**. Play the edit to
+confirm the pictures and cut points.
+
+#### Switch between the sequence and individual clips
+
+The same playlist holds the sequence and **Individual clips**. Drop movies
+or folders on the clip list to add them without changing the adopted takes.
+This also works for movies outside the edit. Double-click a clip to play it,
+or select it and press Enter to open it paused. Click **Sequence** to return
+to your place in the edit.
+
+When the sequence has a mix, matching clips play with the same edit audio,
+including previous takes and clips played with a folder's **▶** button.
+Opening a clip from the list starts at the beginning of its edit, while
+**Review shot** opens the frame you were watching. For a repeated shot,
+choose its record timecode if **Choose TC** appears. Movies outside the edit
+keep their own sound. Click **×** on the edit audio bar to use the original
+sound for this and subsequent clips. Use **Edit > Edit Audio Review**
+(`Ctrl+Alt+M`) or return to the sequence and reopen a clip to restore the mix.
+
+Use **File > Save Project** to keep the clips, edit, takes, trims, locks,
+marks and bookmarks in one `.atkproj` file. Projects with a sequence use
+format v10. Use **Save As** to keep an original that opens in older versions.
+Keep the movies and audio files available.
+Dissolves, fades to and from black or white, and selected wipes are previews.
+Check titles, speed changes and composites against the editorial reference.
 
 ## 5. Notes, drawings and status
 
@@ -436,7 +553,7 @@ instruction. Send your saved `.atkproj` to the coordinator.
    existing playlist order, links, markers, slate lengths and ranges stay intact.
    Use `Ctrl+Z` to undo the merge or `Ctrl+Shift+Z` to redo it.
 4. Use **Save As** to keep the originals. Files with new instruction IDs,
-   reviewer layers, locks or offline imports use format v9. Versions 1–8
+   reviewer layers, locks or offline imports use format v9 or later. Versions 1–8
    still open. Legacy entries use their clip and local instruction IDs
    together. Copies made independently may look identical and remain distinct.
 

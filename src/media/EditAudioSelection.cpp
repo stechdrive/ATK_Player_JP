@@ -21,8 +21,7 @@ struct Sources {
     {
         const auto ext = QFileInfo(path).suffix().toLower();
         if (ext == QLatin1String("aaf")) aafs << path;
-        if (ext == QLatin1String("wav") || ext == QLatin1String("wave") || ext == QLatin1String("bwf"))
-            waves << path;
+        if (EditAudioInfo::isWave(path)) waves << path;
     }
 
     void scan(const QDir& dir)
@@ -44,10 +43,17 @@ QStringList narrowed(const QStringList& paths, const QRegularExpression& match)
 
 } // namespace
 
-EditAudioSelection EditAudioSelection::discover(const QStringList& edls, const QStringList& supplied)
+bool EditAudioInfo::isWave(const QString& path)
+{
+    const auto ext = QFileInfo(path).suffix().toLower();
+    return ext == QLatin1String("wav") || ext == QLatin1String("wave") || ext == QLatin1String("bwf");
+}
+
+EditAudioSelection EditAudioSelection::discover(const QStringList& edls, const QStringList& supplied,
+                                               const QString& selected, EditAudioProbe* cache)
 {
     EditAudioSelection result;
-    if (edls.isEmpty()) return result;
+    if (edls.isEmpty() && selected.isEmpty()) return result;
     Sources picks, nearby;
     for (const auto& path : supplied) picks.add(path);
     QStringList folders;
@@ -77,51 +83,50 @@ EditAudioSelection EditAudioSelection::discover(const QStringList& edls, const Q
             }
         }
     }
+    // A separately delivered sound folder is a useful source of other
+    // stems. Never let that folder silently take over the edit's AAF.
+    Sources extra;
+    if (!selected.isEmpty() && !folders.contains(QFileInfo(selected).absolutePath()))
+        extra.scan(QFileInfo(selected).dir());
     auto waves = picks.waves.isEmpty() ? nearby.waves : picks.waves;
     auto aafs = picks.aafs.isEmpty() ? nearby.aafs : picks.aafs;
     waves.removeDuplicates();
     aafs.removeDuplicates();
-    if (aafs.size() > 1) {
+    result.candidates = picks.aafs + nearby.aafs + extra.aafs + picks.waves + nearby.waves + extra.waves;
+    if (!selected.isEmpty()) result.candidates << selected;
+    result.candidates.removeDuplicates();
+    if (aafs.size() > 1 && !edls.isEmpty()) {
         static const QRegularExpression track(QStringLiteral(R"([_. -]V\d+$)"),
                                               QRegularExpression::CaseInsensitiveOption);
         const auto base = QFileInfo(edls.first()).completeBaseName().remove(track);
         aafs = narrowed(aafs, QRegularExpression(QStringLiteral("^%1$").arg(QRegularExpression::escape(base)),
                                                QRegularExpression::CaseInsensitiveOption));
     }
-    if (waves.size() > 1) {
-        static const QRegularExpression mix(QStringLiteral(R"((?:^|[_. -])(?:full[_. -]?mix|mixdown|final[_. -]?mix)(?:[_. -]|$))"),
-                                            QRegularExpression::CaseInsensitiveOption);
-        waves = narrowed(waves, mix);
-    }
-    if (waves.size() > 1 || (waves.isEmpty() && aafs.size() > 1)) {
-        result.info.error = tr("Several sources found. Select the mix for this edit.");
-        return result;
-    }
-    if (!waves.isEmpty()) {
-        result.path = waves.first();
-        result.info = EditAudioInfo::probe(result.path);
-        if (result.info.error.isEmpty()) {
-            // An ordinary WAV carries no record TC. Only borrow it when
-            // the paired sequence spans the same audio interval.
-            if (aafs.size() == 1 && result.info.timecode.isEmpty()) {
-                const auto other = EditAudioInfo::probe(aafs.first());
-                if (!other.timecode.isEmpty() && other.durationUs > 0
-                    && std::abs(other.durationUs - result.info.durationUs) <= 1000) {
-                    result.timecodeSource = aafs.first();
-                    result.info.timecode = other.timecode;
-                    result.info.pictureRate = other.pictureRate;
-                }
-            }
-            return result;
-        }
-        if (aafs.size() != 1) return result;
-        result.notice = tr("WAV unavailable. Using the embedded AAF mix.");
-    }
-    if (aafs.size() == 1) {
-        result.path = aafs.first();
-        result.info = EditAudioInfo::probe(result.path);
+    if (aafs.size() == 1) result.aaf = aafs.first();
+    const auto select = [&](const QString& path) {
+        result.path = path;
+        result.info = EditAudioInfo::probe(path, cache);
+    };
+    if (!selected.isEmpty()) {
+        select(selected);
+    } else if (picks.waves.size() == 1 && picks.aafs.isEmpty()) {
+        // Explicitly dropping just one WAVE is itself a selection.
+        select(waves.first());
     } else {
-        result.info.error = tr("No mix found. Select a WAV, an embedded AAF or a guide movie.");
+        if (!result.aaf.isEmpty()) {
+            select(result.aaf);
+            if (result.info.error.isEmpty()) return result;
+            result.aaf.clear();
+            if (waves.isEmpty()) return result;
+        }
+        if (waves.size() == 1) {
+            select(waves.first());
+        } else if (waves.size() > 1 || aafs.size() > 1) {
+            result.path.clear();
+            result.info.error = tr("Several sources found. Select one from Audio source.");
+        } else {
+            result.info.error = tr("No mix found. Select a WAV, an embedded AAF or a guide movie.");
+        }
     }
     return result;
 }

@@ -20,6 +20,7 @@ struct FoundClip {
     int64_t sequenceLast = -1;
     qint64 modifiedMsUtc = 0; ///< of the file (a sequence: its first frame)
     QStringList sequenceFiles; ///< actual members, in natural order, with gaps omitted
+    QString playlistFolder;   ///< dropped root, even when the file came from a subfolder
 };
 
 /// Natural order: "clip2" before "clip10", case-insensitive, by relative path.

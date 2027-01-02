@@ -439,6 +439,16 @@ void TestReviewUi::guideTaskSearchAndBack()
         QVERIFY(!entry.isNull() && reader->viewport()->rect().intersects(reader->cursorRect(entry)));
     }
     capture(guide, QStringLiteral("guide-task-search"));
+    for (const auto& query : {"通しチェック", "ロール 差し替え", "同名の動画", "採用テイク"}) {
+        field->setText(QString::fromUtf8(query));
+        QVERIFY2(topics->isVisible() && topics->count() > 0, query);
+        QVERIFY2(contents->currentItem()->text().contains(QStringLiteral("通しチェック")), query);
+        if (QString::fromUtf8(query) == QStringLiteral("通しチェック")) {
+            const auto entry = reader->document()->find(QStringLiteral("［編集］→［通しチェックの設定…］"),
+                                                       reader->cursorForPosition(QPoint(0, 0)));
+            QVERIFY(!entry.isNull() && reader->viewport()->rect().intersects(reader->cursorRect(entry)));
+        }
+    }
     for (const auto& query : {"マウス", "マウス操作", "中ボタン", "ホイール", "中クリック", "ホイールクリック"}) {
         field->setText(QString::fromUtf8(query));
         QVERIFY2(topics->currentText().contains(QStringLiteral("マウスで操作する")), query);
@@ -594,7 +604,7 @@ void TestReviewUi::guideChaptersAndLinks()
     auto* field = guide.findChild<QLineEdit*>(QStringLiteral("GuideSearch"));
     QVERIFY(contents && reader && field);
     const QStringList chapters = {QStringLiteral("start"), QStringLiteral("play"), QStringLiteral("counter"),
-        QStringLiteral("edit-audio"),
+        QStringLiteral("edit-audio"), QStringLiteral("sequence"),
         QStringLiteral("audio"), QStringLiteral("range"), QStringLiteral("images"), QStringLiteral("library"),
         QStringLiteral("playlist"), QStringLiteral("rename"), QStringLiteral("notes"), QStringLiteral("merge"),
         QStringLiteral("retake"), QStringLiteral("draw"),

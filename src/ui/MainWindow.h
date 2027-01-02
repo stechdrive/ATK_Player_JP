@@ -16,6 +16,7 @@
 #include "ui/FootageOverlay.h"
 #include "ui/ViewerTransform.h"
 
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <QPointer>
 #include <QStringList>
@@ -39,6 +40,7 @@ class QToolBar;
 class QVBoxLayout;
 class QSplitter;
 class QProgressDialog;
+class QFutureWatcherBase;
 class QJsonObject;
 class QStackedWidget;
 
@@ -67,6 +69,8 @@ class ReviewHeaderBar;
 class ReviewLibraryPage;
 class CompareBar;
 class EditReviewBar;
+class SequenceBar;
+struct EditReviewProfile;
 class ComparisonCompositeWidget;
 class DisplayColor;
 class FootageMarkerDialog;
@@ -236,10 +240,11 @@ protected:
     void closeEvent(QCloseEvent* event) override;
     void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
-    /// Dropping supported local media files onto the window adds them to the
-    /// playlist, exactly like Add to Playlist; nothing is replaced or prompted.
+    /// A single project opens with the usual save prompt. For media the
+    /// destination selects ordinary playlist import or sequence replacement.
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dragMoveEvent(QDragMoveEvent* event) override;
+    void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 
 private:
@@ -268,8 +273,9 @@ private:
     void openFootageMarker(bool usePaneB, qint64 frame = -1);
     void changeFootageMarker(const QUuid& sourceId, const std::optional<timeline::FootageMarker>& before,
                              const std::optional<timeline::FootageMarker>& after);
-    void jumpToFootageMarker(qint64 frame);
-    void navigateFootageMarker(bool next);
+    void updateBoundaryActions();
+    void seekToBoundary(qint64 frame);
+    void navigateBoundary(bool next);
     void connectFootageMarkers();
     void importEdl(QStringList paths = {});
     void openPreferences();
@@ -305,8 +311,26 @@ private:
     void openPlaylistSelection(int index, bool play);
     /// The next playable clip after the current one, or -1. With `wrap`
     /// the search goes on from the first clip (up to the current one).
-    int nextUsablePlaylistIndex(bool wrap = false) const;
+    int nextUsablePlaylistIndex(bool wrap = false, int direction = 1) const;
+    void playPlaylistFolder(const QString& folder);
+    void clearFolderPlayback();
+    bool inPlaybackScope(const project::SourceEntry& entry) const;
+    void applyPlaylistMode(PlaylistMode mode, bool remember);
     void saveActiveReviewState();
+    void connectSequenceControls();
+    void configureSequence(const EditReviewProfile& profile, const QStringList& supplied = {});
+    void importSequenceRoll(const QStringList& paths, bool recursive);
+    void cancelSequenceImport();
+    void openSequence(bool play = false);
+    void refreshSequenceUi();
+    void showSequenceFrame();
+    void restoreSequence();
+    void selectSequenceTake();
+    void jumpToCut(int cut);
+    void reviewSequenceShot(bool compare);
+    void previewSequenceShot(int cut, const QUuid& a, const QUuid& b, const timeline::EditPath& path);
+    void restoreSequenceShot();
+    bool sequenceContextMenu(const QPoint& globalPos);
     void restoreActiveReviewState();
     void removeSelectedClips();
     void relinkSelectedMedia();
@@ -321,7 +345,7 @@ private:
     void refreshRecentProjectsMenu();
     void startPlaylistProbes();
     void startProbe(const QUuid& id, const QString& path);
-    void enterComparison();
+    void enterComparison(QUuid preferred = {});
     void exitComparison();
     void setComparisonLayout(playback::CompareLayout layout);
     void setSourceBOffsetFrames(int frames);
@@ -416,6 +440,7 @@ private:
     void refreshImageClipboard();
     void updatePasteActions();
     void chooseReferenceImage();
+    void handleFileDrag(QWidget* host, QDragEnterEvent* event);
     void handleFileDrop(QWidget* host, QDropEvent* event);
     enum class ImageInput { Clipboard, File };
     void startImageInsert(ImageInput source, QString path = {}, std::optional<QPointF> dropCenter = {});
@@ -528,6 +553,24 @@ private:
     ViewerWidget* m_viewerB = nullptr;
     CompareBar* m_compareBar = nullptr;
     EditReviewBar* m_editReview = nullptr;
+    SequenceBar* m_sequenceBar = nullptr;
+    QElapsedTimer m_lastCutBack;
+    qint64 m_lastCutBackFrame = -1;
+    QString m_rollNotice;
+    QPointer<QDialog> m_sequenceDialog;
+    QThreadPool* m_sequencePool = nullptr;
+    QFutureWatcherBase* m_sequenceImport = nullptr;
+    QPointer<QProgressDialog> m_sequenceProgress;
+    QList<QPair<QStringList, bool>> m_queuedRolls;
+    struct ShotPreview {
+        int cut = -1;
+        QUuid a, b;
+        timeline::EditPath path;
+        qint64 offset = 0;
+    };
+    ShotPreview m_shotPreview;
+    QUuid m_shownTake;
+    annotation::AnnotationView m_takeAnnotations;
     QWidget* m_compareHost = nullptr;
     QSplitter* m_compareSplitter = nullptr;
     ComparisonCompositeWidget* m_compareComposite = nullptr;
@@ -566,6 +609,7 @@ private:
     bool m_restoringSourceState = false;
     bool m_playAfterSourceOpen = false;
     PlaylistMode m_playlistMode = PlaylistMode::PlayThrough;
+    std::optional<PlaylistMode> m_modeBeforeFolder;
     bool m_stopAfterEachClip = false; // the choice for when loop is off
     bool m_loopWholePlaylist = false; // the choice for when loop is on
     QThread* m_probeThread = nullptr;

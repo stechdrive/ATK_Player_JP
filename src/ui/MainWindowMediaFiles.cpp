@@ -4,6 +4,7 @@
 #include "playback/CompareSession.h"
 #include "playback/CompareVideoLane.h"
 #include "project/Project.h"
+#include "review/SequenceImport.h"
 #include "ui/StatusInfoBar.h"
 #include "ui/ViewerWidget.h"
 
@@ -58,11 +59,18 @@ struct MovieCheck {
 
 void MainWindow::closeCurrentMedia()
 {
+    clearFolderPlayback();
     m_viewer->commitTextEdit();
     saveActiveReviewState();
     exitComparison();
     // The timeline reset must not write empty bookmarks and marks back to
     // the card the user just closed.
+    m_restoringSourceState = true;
+    if (m_project->playingSequence()) {
+        m_project->sequence()->active = false;
+        refreshSequenceUi();
+    }
+    m_shotPreview = {};
     m_project->setActiveIndex(-1);
     m_playback->closeMedia();
     m_restoringSourceState = false;
@@ -74,7 +82,10 @@ bool MainWindow::acceptOpenedMovie(const QUuid& id, const media::MediaMetadata& 
     if (index < 0) return true;
     auto& entry = m_project->mutableEntries()[index];
     const auto& expected = entry.source->metadata().fileIdentity;
-    if (!expected.isEmpty() && metadata.fileIdentity != expected) {
+    const auto* edit = m_project->sequence();
+    const bool changedTake = edit && edit->takes.contains(id)
+        && !edit->takes.value(id).stamp.matches(metadata.movieStamp);
+    if (changedTake || (!expected.isEmpty() && metadata.fileIdentity != expected)) {
         // A card may have been closed for a while. Never attach its review
         // to a new file that appeared under the old name.
         if (id == m_project->currentSourceId()) {
@@ -164,10 +175,19 @@ void MainWindow::disconnectMovie(const QUuid& id, bool replaced)
     const int row = m_project->indexForId(id);
     if (row < 0) return;
     const auto source = m_project->entries().at(row).source;
-    if (!source || source->metadata().fileIdentity.isEmpty()) return;
+    const bool take = m_project->sequence() && m_project->sequence()->takes.contains(id);
+    if (!source || (source->metadata().fileIdentity.isEmpty() && !take)) return;
     if (m_project->currentSourceId() == id) closeCurrentMedia();
     else if (isComparisonActive() && m_compare->sourceBId() == id) exitComparison();
     const QString path = source->filePath();
+    if (take) {
+        review::SequenceImport change;
+        change.overwritten.insert(id);
+        m_project->applySequenceRoll(change);
+        refreshSequenceUi();
+        statusBar()->showMessage(tr("This take is offline. Drop the roll again to check the new file."), 8000);
+        return;
+    }
     m_project->updateMediaLocation(path, source->metadata().fileIdentity, {});
     if (m_relinkPrompt || m_relink) return;
     auto* prompt = new QMessageBox(QMessageBox::Warning, tr("Relink Media"),

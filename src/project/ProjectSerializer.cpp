@@ -1,4 +1,5 @@
 #include "project/ProjectSerializer.h"
+#include "project/SequenceJson.h"
 #include "annotation/AnnotationTypes.h"
 #include "annotation/BrushTip.h"
 #include "media/MediaSource.h"
@@ -41,6 +42,7 @@ constexpr int kImageVersion = 7;
 constexpr int kLeaderVersion = 8;
 // Persistent instruction identities, drawing authors, locks and offline review clips.
 constexpr int kLayerVersion = 9;
+constexpr int kSequenceVersion = 10; // Older builds must never discard a saved edit.
 /// Ids above this are refused on load, so allocating the next id can never
 /// wrap round to the reserved 0.
 constexpr quint64 kMaxAnnotationId = quint64(1) << 53;
@@ -108,6 +110,26 @@ bool integer(const QJsonValue& value, qint64* out)
     const qint64 converted = value.toInteger();
     if (static_cast<double>(converted) != number) return false;
     *out = converted;
+    return true;
+}
+
+bool readBookmarks(const QJsonObject& review, QVector<timeline::Bookmark>& bookmarks)
+{
+    for (const QJsonValue& bookmarkValue : review.value(QStringLiteral("bookmarks")).toArray()) {
+        const QJsonObject b = bookmarkValue.toObject(); qint64 frame = 0, endFrame = 0, mediaTime = 0;
+        bool idOk = false; const quint64 bookmarkId = b.value(QStringLiteral("id")).toString().toULongLong(&idOk);
+        if (!idOk || !integer(b.value(QStringLiteral("startFrame")), &frame)
+            || !integer(b.value(QStringLiteral("endFrame")), &endFrame) || frame < 0 || endFrame < frame)
+            return false;
+        integer(b.value(QStringLiteral("mediaTimeUs")), &mediaTime);
+        timeline::Bookmark bookmark; bookmark.id = bookmarkId; bookmark.frame = frame; bookmark.endFrame = endFrame;
+        bookmark.type = b.value(QStringLiteral("type")).toString() == QStringLiteral("range")
+            ? timeline::BookmarkType::Range : timeline::BookmarkType::Point;
+        bookmark.mediaTimeUs = mediaTime; bookmark.name = b.value(QStringLiteral("name")).toString();
+        bookmark.note = b.value(QStringLiteral("note")).toString();
+        bookmark.colorIndex = b.value(QStringLiteral("colorIndex")).toInt(timeline::Bookmark::kNoColor);
+        bookmarks.append(bookmark);
+    }
     return true;
 }
 
@@ -471,7 +493,7 @@ static SerializerResult saveWithName(const Project& project, const QString& file
                                      const QString& projectName)
 {
     if (filePath.isEmpty()) return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "No project path was provided."));
-    const bool layers = !project.lockedAuthors().isEmpty()
+    const bool layers = project.sequence() || !project.lockedAuthors().isEmpty()
         || std::any_of(project.entries().cbegin(), project.entries().cend(), needsReviewLayers);
     QJsonArray sources;
     bool hasFootageMarkers = false;
@@ -525,6 +547,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
             {QStringLiteral("displayName"), entry.displayName.isEmpty() ? entry.source->displayName() : entry.displayName},
             {QStringLiteral("frameOffset"), static_cast<double>(entry.frameOffset)},
             {QStringLiteral("review"), review}};
+        if (!entry.playlistFolder.isEmpty())
+            source.insert(QStringLiteral("playlistFolder"), storedFolderPath(entry.playlistFolder, filePath));
         if (entry.reviewOffline) source.insert(QStringLiteral("reviewOffline"), true);
         // Additive v1 fields: older readers ignore them, and video sources omit them.
         if (entry.source->isImageSequence())
@@ -546,7 +570,8 @@ static SerializerResult saveWithName(const Project& project, const QString& file
     annotation::AnnotationImages images;
     if (!project.collectAnnotationImages(images))
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project contains invalid or oversized annotation images."));
-    const int version = layers ? kLayerVersion
+    const int version = project.sequence() ? kSequenceVersion
+        : layers               ? kLayerVersion
         : hasLeaders           ? kLeaderVersion
         : !images.images().isEmpty() ? kImageVersion
         : hasEdlMarkers        ? kEdlMarkerVersion
@@ -559,6 +584,13 @@ static SerializerResult saveWithName(const Project& project, const QString& file
         {QStringLiteral("version"), version}, {QStringLiteral("name"), projectName},
         {QStringLiteral("currentSourceId"), project.currentSourceId().toString(QUuid::WithoutBraces)},
         {QStringLiteral("sources"), sources}};
+    if (const auto* sequence = project.sequence()) {
+        auto edit = sequenceJson(*sequence, filePath);
+        QJsonArray marks;
+        for (const auto& b : sequence->bookmarks) marks.append(bookmarkJson(b));
+        edit.insert(QStringLiteral("bookmarks"), marks);
+        root.insert(QStringLiteral("reviewSequence"), edit);
+    }
     if (!project.lockedAuthors().isEmpty()) {
         auto names = project.lockedAuthors().values();
         std::sort(names.begin(), names.end());
@@ -635,6 +667,10 @@ void ProjectDocument::applyTo(Project& project) &&
     }
     project.replace(std::move(name), std::move(filePath), std::move(entries), currentId,
                     std::move(exportFolder), std::move(burnIns), std::move(categories), std::move(lockedAuthors));
+    if (sequence) {
+        project.setSequence(std::move(sequence));
+        project.setModified(false);
+    }
 }
 
 SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& filePath,
@@ -655,8 +691,8 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
     if (!root.value(QStringLiteral("version")).isDouble())
         return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "The project version is missing."));
     const int version = root.value(QStringLiteral("version")).toInt();
-    if (version < kVersion || version > kLayerVersion)
-        return SerializerResult::failure(version > kLayerVersion
+    if (version < kVersion || version > kSequenceVersion)
+        return SerializerResult::failure(version > kSequenceVersion
             ? QCoreApplication::translate("ProjectSerializer", "This project was created by a newer version of ATK Player.")
             : QCoreApplication::translate("ProjectSerializer", "This project version is not supported."));
     if (!root.value(QStringLiteral("sources")).isArray())
@@ -709,6 +745,9 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
             ? QDir::cleanPath(storedPath) : QDir::cleanPath(base.absoluteFilePath(storedPath));
         SourceEntry entry;
         entry.id = id; entry.storedPath = storedPath;
+        const auto folder = object.value(QStringLiteral("playlistFolder")).toString();
+        if (!folder.isEmpty())
+            entry.playlistFolder = QDir::cleanPath(QDir::isAbsolutePath(folder) ? folder : base.absoluteFilePath(folder));
         entry.displayName = object.value(QStringLiteral("displayName")).toString();
         entry.source = std::make_shared<media::MediaSource>(resolved);
         if (object.contains(QStringLiteral("sequence"))) {
@@ -738,21 +777,8 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
         if (integer(range.value(QStringLiteral("startFrame")), &start)
             && integer(range.value(QStringLiteral("endFrame")), &end) && start >= 0 && end >= start)
             entry.playbackRange = {start, end, range.value(QStringLiteral("enabled")).toBool()};
-        for (const QJsonValue& bookmarkValue : review.value(QStringLiteral("bookmarks")).toArray()) {
-            const QJsonObject b = bookmarkValue.toObject(); qint64 frame = 0, endFrame = 0, mediaTime = 0;
-            bool idOk = false; const quint64 bookmarkId = b.value(QStringLiteral("id")).toString().toULongLong(&idOk);
-            if (!idOk || !integer(b.value(QStringLiteral("startFrame")), &frame)
-                || !integer(b.value(QStringLiteral("endFrame")), &endFrame) || frame < 0 || endFrame < frame)
-                return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A bookmark has invalid frame data."));
-            integer(b.value(QStringLiteral("mediaTimeUs")), &mediaTime);
-            timeline::Bookmark bookmark; bookmark.id = bookmarkId; bookmark.frame = frame; bookmark.endFrame = endFrame;
-            bookmark.type = b.value(QStringLiteral("type")).toString() == QStringLiteral("range")
-                ? timeline::BookmarkType::Range : timeline::BookmarkType::Point;
-            bookmark.mediaTimeUs = mediaTime; bookmark.name = b.value(QStringLiteral("name")).toString();
-            bookmark.note = b.value(QStringLiteral("note")).toString();
-            bookmark.colorIndex = b.value(QStringLiteral("colorIndex")).toInt(timeline::Bookmark::kNoColor);
-            entry.bookmarks.append(bookmark);
-        }
+        if (!readBookmarks(review, entry.bookmarks))
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "A bookmark has invalid frame data."));
         const auto leader = review.value(QStringLiteral("leaderFrames"));
         if (!leader.isUndefined()) {
             if (version < kLeaderVersion || leader.toInt(-1) < 0)
@@ -777,7 +803,27 @@ SerializerResult ProjectSerializer::read(ProjectDocument& data, const QString& f
     data = {root.value(QStringLiteral("name")).toString(QStringLiteral("Untitled")),
             QFileInfo(filePath).absoluteFilePath(), std::move(entries),
             QUuid(root.value(QStringLiteral("currentSourceId")).toString()), exportFolder,
-            readBurnIns(root.value(QStringLiteral("exportOptions"))), std::move(categories), std::move(embeddedTips), std::move(locks)};
+            readBurnIns(root.value(QStringLiteral("exportOptions"))), std::move(categories), std::move(embeddedTips), std::move(locks), {}};
+    const auto sequence = root.value(QStringLiteral("reviewSequence"));
+    if (version == kSequenceVersion || !sequence.isUndefined()) {
+        if (version != kSequenceVersion || !sequence.isObject()
+            || !readSequence(sequence.toObject(), filePath, sourceIds, data.sequence.emplace())
+            || !readBookmarks(sequence.toObject(), data.sequence->bookmarks))
+            return SerializerResult::failure(QCoreApplication::translate("ProjectSerializer", "Invalid review sequence."));
+        if (access == MediaAccess::CheckReferences) {
+            for (auto& entry : data.entries) {
+                if (canceled && canceled()) return SerializerResult::failure({});
+                const auto take = data.sequence->takes.constFind(entry.id);
+                if (take == data.sequence->takes.cend() || !entry.canOpen()) continue;
+                const auto disk = media::MovieStamp::read(QFileInfo(entry.source->filePath()));
+                if (take->stamp.matches(disk)) continue;
+                // Do not attach an old take's drawings to an overwritten
+                // file, even when the saved active row was a single shot.
+                entry.missing = entry.reviewOffline = true;
+                entry.availability = SourceAvailability::Missing;
+            }
+        }
+    }
     return SerializerResult::success();
 }
 } // namespace atk::project

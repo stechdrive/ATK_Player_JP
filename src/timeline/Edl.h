@@ -18,11 +18,23 @@ struct EdlEvent {
     qint64 sourceIn = 0;
     qint64 sourceOut = 0;
     qint64 sourceLength = 0;
-    int dissolve = 0;
+    int dissolve = 0; // Incoming overlap including both source handles.
+    int wipe = 0;     // Zero for a blend, negative for a reversed SMPTE pattern.
     bool title = false;
     bool filler = false;
     bool retimed = false;
     bool composite = false;
+    friend bool operator==(const EdlEvent&, const EdlEvent&) = default;
+};
+
+/// One continuous, unretimed audio placement. Independent of picture
+/// events and optional, even when the picture edit is fully usable.
+struct EdlAudio {
+    QString clip;
+    qint64 sourceIn = 0;
+    qint64 in = 0;
+    qint64 out = 0;
+    bool operator==(const EdlAudio&) const = default;
 };
 
 struct EdlRow {
@@ -60,19 +72,22 @@ struct EdlPlan {
 class Edl {
     Q_DECLARE_TR_FUNCTIONS(Edl)
 public:
-    static Edl read(const QStringList& paths, media::FrameRate rate);
+    static Edl read(const QStringList& paths, media::FrameRate rate, bool acceptWipes = false);
     const QString& error() const { return m_error; }
     const QStringList& files() const { return m_files; }
     const QVector<EdlEvent>& events() const { return m_events; }
+    const std::optional<EdlAudio>& audio() const { return m_audio; }
     qint64 firstCut() const;
     EdlPlan plan(qint64 origin, qint64 frameCount, int board, bool oneBased,
                  const FootageMarkers& existing) const;
 
 private:
-    bool parseTrack(const QString& text, int track, const QString& name, media::FrameRate rate);
+    bool parseTrack(const QString& text, int track, const QString& name, media::FrameRate rate, bool acceptWipes);
     QString m_error;
     QStringList m_files;
     QVector<EdlEvent> m_events;
+    std::optional<EdlAudio> m_audio;
+    bool m_multipleAudio = false;
 };
 
 } // namespace atk::timeline

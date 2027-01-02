@@ -12,6 +12,8 @@ class QListWidget;
 class QListWidgetItem;
 class QLabel;
 class QPushButton;
+class QToolButton;
+class QVBoxLayout;
 
 namespace atk::project { class Project; struct SourceEntry; }
 
@@ -41,6 +43,17 @@ public:
 
     /// Returns to the empty state.
     void clearCurrentMedia();
+    void refreshSequence();
+    enum class DropTarget { None, Clips, Roll };
+    /// On the panel the two destinations are explicit. Elsewhere use the active view.
+    DropTarget mediaDropTarget(const QPoint& windowPosition) const;
+    bool showingDropTarget() const { return m_dropTarget != DropTarget::None; }
+    void showDropTarget(DropTarget target);
+    /// Folding changes visibility only. Folder playback is explicit and
+    /// independent of which folders are expanded.
+    void resetFolders();
+    void setPlaybackFolder(const QString& folder);
+    const QString& playbackFolder() const { return m_playbackFolder; }
     /// Only for single-clip commands. The current item may be deselected.
     int selectedIndex() const;
     QSet<QUuid> selectedSourceIds() const;
@@ -66,6 +79,8 @@ public:
     QSize sizeHint() const override { return QSize(300, QWidget::sizeHint().height()); }
 
 signals:
+    void sequenceRequested(bool play);
+    void playFolderRequested(const QString& folder);
     /// Enter or "Activate" from the context menu.
     void sourceActivated(int playlistIndex);
     void sourcePlayRequested(int playlistIndex);
@@ -97,12 +112,32 @@ private:
     /// Hides the clips the filter leaves out and puts a heading above each
     /// run of clips in one category, when the playlist uses categories.
     void applyCategoryLayout();
+    void requestCardThumbnail(int row);
     void refreshFilterChoices();
+    void setupFolderControls(QVBoxLayout* layout);
+    void updateFolders();
+    void updateFolderLabel();
+    void updateFolderPosition(int index);
+    void toggleFolder(const QString& folder);
+    bool handleFolderEvent(QEvent* event);
+    bool onFolderHeader(const QListWidgetItem* item, QPoint point) const;
+    void showFolderMenu(const QString& folder, const QPoint& globalPosition);
+    QHash<QString, QString> m_folderTitles;
+    QSet<QString> m_collapsed;
+    QString m_playbackFolder;
+    QToolButton* m_foldAll = nullptr;
+    QWidget* m_scopeRow = nullptr;
+    QLabel* m_scopeLabel = nullptr;
+    QString m_pressedFolder;
+    bool m_pressedPlay = false;
 
     project::Project* m_project = nullptr;
     /// Set while a single M1 source is loaded; overrides the project listing.
     bool m_showingSingleSource = false;
     QListWidget* m_list = nullptr;
+    QPushButton* m_sequenceRow = nullptr;
+    QLabel* m_clipHeading = nullptr;
+    DropTarget m_dropTarget = DropTarget::None;
     QLabel* m_emptyHint = nullptr;
     QLabel* m_dropHint = nullptr;
     QHash<QUuid, QImage> m_thumbnails;

@@ -3,6 +3,7 @@
 #include "playback/PlaybackController.h"
 #include "timeline/Timecode.h"
 #include "ui/ApplicationSettings.h"
+#include "ui/ReviewAudioButton.h"
 #include "ui/Theme.h"
 
 #include <QAction>
@@ -88,6 +89,15 @@ EditReviewBar::EditReviewBar(playback::PlaybackController* player, ApplicationSe
     connect(stepAudio, &QAction::changed, this, stepLabel);
     stepLabel();
     row->addWidget(step);
+    m_audio = new ReviewAudioButton(this);
+    m_audio->setObjectName(QStringLiteral("EditQuickAudio"));
+    row->addWidget(m_audio);
+    connect(m_audio, &ReviewAudioButton::selected, this, [this](const QString& path) {
+        if (m_setup != Setup::Standalone || !m_profile.switchAudio(path)) return;
+        m_settings->setLastEditReview(m_profile.serialize());
+        m_audio->setSources(m_profile.guide, m_profile.otherAudio);
+        if (enabled()) applyChoice(m_player->editPosition());
+    }, Qt::QueuedConnection);
     row->addWidget(action(tr("Setup"), tr("Edit audio settings"), &EditReviewBar::configure));
     row->addWidget(action(QStringLiteral("×"), tr("End edit audio review"), [this] { setReviewEnabled(false); }));
 
@@ -106,8 +116,8 @@ EditReviewBar::EditReviewBar(playback::PlaybackController* player, ApplicationSe
     info->addWidget(m_position);
     layout->addLayout(info);
 
-    connect(m_choice, &QComboBox::currentIndexChanged, this, &EditReviewBar::applyChoice);
-    connect(m_first, &QSpinBox::valueChanged, this, &EditReviewBar::applyChoice);
+    connect(m_choice, &QComboBox::currentIndexChanged, this, [this] { applyChoice(); });
+    connect(m_first, &QSpinBox::valueChanged, this, [this] { applyChoice(); });
     connect(m_occurrence, &QComboBox::currentIndexChanged, this, [this](int index) {
         if (index >= 0) matchSource(index);
     });
@@ -147,6 +157,16 @@ void EditReviewBar::selectEdit(const QStringList& edls, const QStringList& sourc
     if (m_dialog) m_dialog->selectEdit(edls, sources);
 }
 
+EditReviewProfile EditReviewBar::profile() const
+{
+    if (!m_profile.edls.isEmpty()) return m_profile;
+    if (const auto saved = EditReviewProfile::parse(m_settings->lastEditReview())) return *saved;
+    EditReviewProfile result;
+    result.board = m_settings->edlLeaderFrames();
+    result.rate = m_player->metadata().frameRate;
+    return result;
+}
+
 void EditReviewBar::configure()
 {
     if (m_dialog) {
@@ -154,24 +174,27 @@ void EditReviewBar::configure()
         m_dialog->activateWindow();
         return;
     }
-    auto profile = m_profile;
-    if (profile.edls.isEmpty()) {
-        if (const auto saved = EditReviewProfile::parse(m_settings->lastEditReview())) {
-            profile = *saved;
-        } else {
-            profile.board = m_settings->edlLeaderFrames();
-            profile.rate = m_player->metadata().frameRate;
-        }
-    }
-    auto* dialog = new EditReviewDialog(profile, window());
+    auto* dialog = new EditReviewDialog(profile(), window());
+    connect(dialog, &EditReviewDialog::sequenceRequested, this, &EditReviewBar::sequenceRequested);
     m_dialog = dialog;
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, this, [this, dialog] {
+        const auto next = dialog->profile();
+        const bool sameShot = m_setup == Setup::Standalone && enabled() && m_player->hasEditReview()
+            && m_profile.rate == next.rate && m_profile.board == next.board && m_profile.tail == next.tail
+            && m_profile.editOnly == next.editOnly && m_index.events() == dialog->index().events();
+        m_setup = Setup::Standalone;
+        m_sequenceMatch = {};
         m_index = dialog->index();
-        m_profile = dialog->profile();
+        m_profile = next;
+        m_audio->setSources(m_profile.guide, m_profile.otherAudio);
+        m_settings->setLastEditReview(m_profile.serialize());
+        if (sameShot) {
+            applyChoice(m_player->editPosition());
+            return;
+        }
         m_matchedSource.clear();
         m_returnPosition = -1;
-        m_settings->setLastEditReview(m_profile.serialize());
         setReviewEnabled(true);
     });
     connect(dialog, &QDialog::rejected, this, &EditReviewBar::controlsChanged);
@@ -185,6 +208,7 @@ void EditReviewBar::setReviewEnabled(bool enabled)
         emit controlsChanged();
         return;
     }
+    if (m_setup != Setup::Standalone) m_setup = enabled ? Setup::Sequence : Setup::SequenceOff;
     if (enabled) emit reviewStarting();
     m_suspended = false;
     m_enabled = enabled;
@@ -213,7 +237,8 @@ void EditReviewBar::setCompanion(const media::MediaMetadata* movie)
         m_companion = m_index.companionPath(m_player->metadata(), *movie, m_match, m_player->editPath(),
                                             m_profile.board, m_profile.tail);
         m_comparisonNote = m_companion.spans.isEmpty()
-            ? tr("A audio only · B is not matched to the edit")
+            ? (m_profile.guide.isEmpty() ? tr("B is not matched to the edit")
+                                        : tr("A audio only · B is not matched to the edit"))
             : tr("A/B sync  ·  B %1").arg(m_companion.label(m_profile.board));
     }
     refreshStatus();
@@ -233,7 +258,72 @@ void EditReviewBar::cycle(int direction)
                                               : (current + direction + count) % count);
 }
 
-void EditReviewBar::matchSource(int occurrence)
+void EditReviewBar::setSequence(const timeline::ReviewSequence* sequence)
+{
+    if (!sequence && m_setup == Setup::Standalone) return;
+    // The project owns the mix. Keep it out of the last standalone setup
+    // and leave the sequence decoder in charge while the edit is open.
+    m_setup = !sequence ? Setup::Standalone
+            : sequence->mix.isEmpty() ? Setup::SequenceOff : Setup::Sequence;
+    m_audio->hide(); // The sequence bar owns the shared audio menu.
+    m_profile = sequence ? EditReviewProfile::fromSequence(*sequence) : EditReviewProfile{};
+    m_index = sequence ? sequence->index : timeline::EditReview{};
+    m_sequenceMatch = {};
+    m_matchedSource.clear();
+    m_returnPosition = -1;
+    m_enabled = m_suspended = false;
+    hide();
+    m_player->clearEditReview();
+    emit controlsChanged();
+}
+
+void EditReviewBar::updateSequenceAudio(const timeline::ReviewSequence& sequence)
+{
+    if (m_setup == Setup::Standalone) return;
+    const auto only = m_profile.editOnly;
+    m_profile = EditReviewProfile::fromSequence(sequence);
+    m_profile.editOnly = only;
+    if (enabled() && m_player->hasEditReview()) applyChoice(m_player->editPosition());
+}
+
+void EditReviewBar::preparePlaylistClip(const timeline::ReviewSequence& sequence, const QUuid& id)
+{
+    if (m_setup == Setup::Standalone) return;
+    m_sequenceMatch = sequence.playlistMatch(id, m_player->metadata());
+    if (m_suspended) return; // Respect the user's choice of A/B audio.
+    // An unrelated clip keeps its own audio without disabling the mix
+    // for the next matching clip. An explicit close lasts until returning.
+    const bool use = m_setup == Setup::Sequence && !m_profile.guide.isEmpty()
+                  && !m_sequenceMatch.paths.isEmpty();
+    if (m_enabled == use) return;
+    if (use) emit reviewStarting();
+    m_enabled = use;
+    setVisible(use);
+    if (!use) emit controlsChanged();
+}
+
+void EditReviewBar::openSequenceShot(const timeline::ReviewSequence& sequence, int cut,
+                                     const timeline::EditPath& path, qint64 offset)
+{
+    const auto& shot = sequence.cuts.at(cut);
+    m_profile = EditReviewProfile::fromSequence(sequence);
+    m_index = sequence.index;
+    m_setup = Setup::Sequence;
+    m_sequenceMatch = sequence.playlistMatch({}, m_player->metadata());
+    m_sequenceMatch.occurrence = shot.occurrence;
+    // A manual preview overrides only this occurrence, without changing
+    // the adoption stored on the sequence.
+    m_sequenceMatch.paths[shot.occurrence] = path;
+    m_returnPosition = -1;
+    m_suspended = false;
+    m_enabled = true;
+    setVisible(true);
+    emit reviewStarting();
+    matchSource(shot.occurrence, offset);
+    if (!m_player->hasEditReview()) m_player->seekFrame(path.sourceAt(offset));
+}
+
+void EditReviewBar::matchSource(int occurrence, qint64 offset)
 {
     if (!m_player->hasMedia() || m_player->state() == playback::PlayerState::Loading
         || m_player->state() == playback::PlayerState::Error) {
@@ -252,6 +342,7 @@ void EditReviewBar::matchSource(int occurrence)
     m_mode->setCurrentIndex(m_profile.editOnly ? 0 : 1);
     if (m_player->hasMedia() && m_player->state() != playback::PlayerState::Loading
         && m_player->state() != playback::PlayerState::Error) {
+        if (occurrence < 0) occurrence = m_sequenceMatch.occurrence;
         m_match = m_index.match(m_player->metadata(), m_profile.board, m_profile.tail, occurrence);
         m_matchedSource = m_player->metadata().filePath;
     }
@@ -280,10 +371,17 @@ void EditReviewBar::matchSource(int occurrence)
             m_first->setValue(int(m_match.choices.first().path.sourceAt(0) - m_profile.board + 1));
         }
     }
-    applyChoice();
+    const auto path = m_sequenceMatch.paths.value(m_match.selected);
+    if (!path.spans.isEmpty() && !m_match.choices.isEmpty()) {
+        int i = 0;
+        while (i < m_match.choices.size() && m_match.choices.at(i).path != path) ++i;
+        if (i == m_match.choices.size()) m_first->setValue(int(path.sourceAt(0) - m_profile.board + 1));
+        if (i < m_choice->count()) m_choice->setCurrentIndex(i);
+    }
+    applyChoice(offset);
 }
 
-void EditReviewBar::applyChoice()
+void EditReviewBar::applyChoice(qint64 offset)
 {
     const auto* shot = m_match.occurrence();
     const int index = m_choice->currentIndex();
@@ -302,7 +400,7 @@ void EditReviewBar::applyChoice()
         const auto origin = timeline::timecode::toFrame(m_profile.startTC, m_profile.rate);
         m_player->setEditReview({m_profile.guide, m_profile.rate, shot->in - origin,
                                  path.length(), m_profile.offset48k, {}}, path, m_profile.editOnly,
-                                std::exchange(m_returnPosition, -1));
+                                std::exchange(m_returnPosition, -1), offset);
         m_choice->setToolTip(m_choice->currentText());
     }
     refreshStatus();
@@ -329,11 +427,13 @@ void EditReviewBar::refreshStatus()
         details = audio.error;
         color = theme::statusNeedsChanges();
     } else {
-        if (m_player->editAudioPending()) title = tr("Loading mix…");
+        if (m_profile.guide.isEmpty()) title = tr("Picture only");
+        else if (m_player->editAudioPending()) title = tr("Loading mix…");
         else if (!m_player->hasAudioOutput()) title = tr("No audio device");
         else if (m_match.needsReview) title = tr("Check match");
         else title = tr("Edit audio");
-        color = m_match.needsReview || !m_player->hasAudioOutput() ? theme::playhead() : theme::accent();
+        color = m_match.needsReview || (!m_profile.guide.isEmpty() && !m_player->hasAudioOutput())
+            ? theme::playhead() : theme::accent();
         const auto trim = m_player->editPath().sourceAt(0) - m_profile.board;
         QStringList parts = m_match.notes;
         if (!m_comparisonNote.isEmpty()) {
@@ -344,7 +444,7 @@ void EditReviewBar::refreshStatus()
             parts << tr("Upper %1 / lower %2 frames").arg(shot->out - shot->in).arg(m_match.body);
         parts << tr("%1 of %2 frames").arg(m_player->editPath().length()).arg(m_match.body);
         if (trim > 0) parts << QStringLiteral("TRIM %1K").arg(trim, 2, 10, QLatin1Char('0'));
-        parts << QFileInfo(m_profile.guide).fileName();
+        if (!m_profile.guide.isEmpty()) parts << QFileInfo(m_profile.guide).fileName();
         details = parts.join(QStringLiteral("  ·  "));
     }
     m_status->setStyleSheet(QStringLiteral("font-weight: 600; color: %1;").arg(color.name()));

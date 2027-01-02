@@ -11,7 +11,7 @@ namespace atk::media {
 PlaylistProbeWorker::PlaylistProbeWorker(QObject* parent) : QObject(parent) {}
 
 void PlaylistProbeWorker::probe(const QUuid& sourceId, const QString& path, quint64 token,
-                                const ImageSourceOptions& still)
+                                const ImageSourceOptions& still, bool verifyTake)
 {
     if (!imageSourceExists(path, still)) {
         emit probeFinished(sourceId, path, token, {}, QCoreApplication::translate("PlaylistProbeWorker", "Media file is missing."), true);
@@ -23,7 +23,9 @@ void PlaylistProbeWorker::probe(const QUuid& sourceId, const QString& path, quin
         emit probeFinished(sourceId, path, token, {}, error, false);
         return;
     }
-    emit probeFinished(sourceId, path, token, decoder.metadata(), {}, false);
+    auto metadata = decoder.metadata();
+    if (verifyTake) metadata.movieStamp = MovieStamp::read(QFileInfo(path), true);
+    emit probeFinished(sourceId, path, token, metadata, {}, false);
 }
 
 } // namespace atk::media

@@ -2,6 +2,7 @@
 
 #include "core/Logging.h"
 #include "project/MediaRelink.h"
+#include "review/SequenceImport.h"
 
 #include <QDir>
 
@@ -121,10 +122,66 @@ bool Project::reorder(const QVector<QUuid>& order)
     return true;
 }
 
+void Project::setSequence(std::optional<timeline::ReviewSequence> sequence)
+{
+    m_sequence = std::move(sequence);
+    if (playingSequence()) setActiveIndex(-1);
+    markSequenceModified();
+}
+
+void Project::markSequenceModified()
+{
+    m_sequenceModified = true;
+    setModified(true);
+}
+
+timeline::ReviewSequence::Result Project::applySequenceRoll(const review::SequenceImport& roll)
+{
+    if (!m_sequence) return {};
+    QVector<timeline::SequenceTake> takes;
+    const int first = int(m_entries.size());
+    bool changed = false;
+    for (auto& entry : m_entries) {
+        if (!roll.overwritten.contains(entry.id)) continue;
+        entry.probeToken = 0;
+        entry.reviewOffline = entry.missing = true;
+        entry.availability = SourceAvailability::Missing;
+        changed = true;
+    }
+    for (const auto& file : roll.files) {
+        auto take = file.take;
+        if (!take.id.isNull()) {
+            const int i = indexForId(take.id);
+            if (i < 0 || !m_entries.at(i).canOpen()
+                || m_entries.at(i).source->filePath() != file.path) continue;
+            if (m_entries.at(i).playlistFolder.isEmpty() && !file.playlistFolder.isEmpty()) {
+                m_entries[i].playlistFolder = file.playlistFolder;
+                changed = true;
+            }
+        } else {
+            SourceEntry entry;
+            entry.displayName = take.name;
+            entry.source = std::make_shared<media::MediaSource>(file.path);
+            entry.source->setMetadata(file.metadata);
+            entry.availability = SourceAvailability::Ready;
+            entry.playlistFolder = file.playlistFolder;
+            take.id = entry.id;
+            m_entries.append(std::move(entry));
+            changed = true;
+        }
+        takes.append(take);
+    }
+    const auto result = m_sequence->addRoll(takes);
+    if (changed) publishNewSources(first);
+    if (changed || !takes.isEmpty()) markSequenceModified();
+    return result;
+}
+
 void Project::setModified(bool modified)
 {
     // Not modified means "matches its file": remember that content.
     if (!modified) {
+        m_sequenceModified = false;
         m_savedContent = reviewContent();
         m_savedExportFolder = m_exportFolder;
         m_savedExportBurnIns = m_exportBurnIns;
@@ -144,7 +201,7 @@ QVector<Project::ReviewContent> Project::reviewContent() const
     content.reserve(m_entries.size());
     for (const SourceEntry& entry : m_entries)
         content.append({entry.source ? entry.source->filePath() : entry.storedPath, entry.bookmarks,
-                        entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category,
+                        entry.footageMarkers, entry.annotations, entry.frameOffset, entry.category, entry.playlistFolder,
                         entry.source ? entry.source->imageOptions().sequenceReference : -1, entry.leaderFrames,
                         entry.reviewOffline});
     return content;
@@ -155,6 +212,7 @@ bool Project::needsSavePrompt() const
     // Only ask when there is something of the user's to lose. Watching,
     // scrubbing or zooming the timeline never counts.
     if (!m_modified) return false;
+    if (m_sequenceModified) return true;
     const QVector<ReviewContent> now = reviewContent();
     if (!m_filePath.isEmpty()) // differs from the file
         return now != m_savedContent || m_exportFolder != m_savedExportFolder
@@ -178,27 +236,72 @@ int Project::addSource(std::shared_ptr<media::MediaSource> source)
     return addSources({std::move(source)});
 }
 
-int Project::addSources(const QVector<std::shared_ptr<media::MediaSource>>& sources)
+int Project::addSources(const QVector<std::shared_ptr<media::MediaSource>>& sources,
+                        const QHash<QString, QString>& folders)
 {
     const int index = int(m_entries.size());
     for (const auto& source : sources) {
         if (!source) continue;
         SourceEntry entry;
         entry.displayName = source->displayName();
+        entry.playlistFolder = folders.value(source->filePath());
         entry.source = source;
         if (source->isProbed()) entry.availability = SourceAvailability::Ready;
         m_entries.push_back(std::move(entry));
     }
     if (m_entries.size() == index) return -1;
-    qCInfo(log::project) << "Added" << m_entries.size() - index << "sources at playlist index" << index;
-
-    emit entriesChanged();
+    const int count = int(m_entries.size()) - index;
+    const int first = publishNewSources(index);
+    qCInfo(log::project) << "Added" << count << "sources starting at playlist index" << first;
     setModified(true);
 
-    if (m_activeIndex < 0) {
-        setActiveIndex(index);
+    if (m_activeIndex < 0 && !playingSequence()) setActiveIndex(first);
+    return first;
+}
+
+int Project::publishNewSources(int first)
+{
+    // Importing a folder again adds its new clips to that folder's last
+    // run. Preserve any manual ordering of the existing clips.
+    const int tail = first + 1; // After additions to the last existing folder.
+    QHash<QString, int> positions;
+    for (int row = first; row < m_entries.size(); ++row) {
+        const auto& folder = m_entries.at(row).playlistFolder;
+        if (!folder.isEmpty()) positions.insert(folder, tail);
     }
-    return index;
+    for (int row = 0; !positions.isEmpty() && row < first; ++row) {
+        auto it = positions.find(m_entries.at(row).playlistFolder);
+        if (it != positions.end()) it.value() = row + 1;
+    }
+    int inserted = tail;
+    QHash<int, QVector<int>> batches;
+    for (int row = first; !positions.isEmpty() && row < m_entries.size(); ++row) {
+        const int at = positions.value(m_entries.at(row).playlistFolder, tail);
+        inserted = std::min(inserted, at);
+        batches[at].append(row);
+    }
+    if (inserted == tail) {
+        emit entriesChanged();
+        return first;
+    }
+
+    const auto active = currentSourceId();
+    const auto a = isValidIndex(m_compareA) ? m_entries.at(m_compareA).id : QUuid{};
+    const auto b = isValidIndex(m_compareB) ? m_entries.at(m_compareB).id : QUuid{};
+    QVector<SourceEntry> ordered;
+    ordered.reserve(m_entries.size());
+    for (int row = 0; row <= tail; ++row) {
+        for (int added : batches.value(row)) ordered.append(std::move(m_entries[added]));
+        if (row < first) ordered.append(std::move(m_entries[row]));
+    }
+    m_entries = std::move(ordered);
+    m_activeIndex = indexForId(active);
+    m_compareA = indexForId(a);
+    m_compareB = indexForId(b);
+    emit entriesChanged();
+    emit activeIndexChanged(m_activeIndex);
+    emit compareAssignmentChanged();
+    return inserted;
 }
 
 void Project::removeSourceAt(int index)
@@ -213,6 +316,7 @@ void Project::removeSources(const QSet<QUuid>& ids)
     const QUuid a = isValidIndex(m_compareA) ? m_entries.at(m_compareA).id : QUuid{};
     const QUuid b = isValidIndex(m_compareB) ? m_entries.at(m_compareB).id : QUuid{};
     if (!m_entries.removeIf([&ids](const SourceEntry& entry) { return ids.contains(entry.id); })) return;
+    if (m_sequence) m_sequence->forget(ids);
     m_activeIndex = indexForId(active);
     m_compareA = indexForId(a);
     m_compareB = indexForId(b);
@@ -260,6 +364,7 @@ void Project::replace(QString name, QString filePath, QVector<SourceEntry> entri
     m_exportBurnIns = std::move(exportBurnIns);
     m_categories = cleanedCategories(categories);
     m_lockedAuthors = std::move(lockedAuthors);
+    m_sequence.reset();
     m_entries = std::move(entries);
     // A clip's category is always one of the list's.
     for (SourceEntry& entry : m_entries) {
@@ -490,11 +595,31 @@ bool Project::setAnnotations(const QUuid& id, annotation::SourceAnnotations anno
     return true;
 }
 
+bool Project::relinkSequenceTake(const QUuid& id, const media::MediaMetadata& file)
+{
+    if (!m_sequence || !m_sequence->takes.contains(id)) return true;
+    auto& take = m_sequence->takes[id];
+    // A relink restores the same take. A different delivery must enter
+    // through the roll importer with its own id, history and drawings.
+    if (!file.hasVideo || file.isStillImage || file.isImageSequence
+        || file.variableTimingHint != take.variableRate || !file.frameRate.isValid()
+        || qint64(file.frameRate.numerator) * take.rate.denominator
+            != qint64(file.frameRate.denominator) * take.rate.numerator
+        || (file.hasExactFrameCount() && file.frameCount != take.frames)
+        || (take.stamp.bytes >= 0 && take.stamp.bytes != file.movieStamp.bytes)
+        || (!take.stamp.fingerprint.isEmpty() && take.stamp.fingerprint != file.movieStamp.fingerprint))
+        return false;
+    take.stamp = file.movieStamp;
+    m_sequenceModified = true;
+    return true;
+}
+
 bool Project::relinkSource(const QUuid& id, std::shared_ptr<media::MediaSource> source,
                            int64_t replacementFrameCount)
 {
     const int index = indexForId(id);
-    if (index < 0 || !source || replacementFrameCount <= 0) return false;
+    if (index < 0 || !source || replacementFrameCount <= 0
+        || !relinkSequenceTake(id, source->metadata())) return false;
     SourceEntry& entry = m_entries[index];
     // The hold and rate are review state, like the bookmarks: a still relinked
     // to a re-rendered still keeps the extent its bookmarks were made against,
@@ -546,7 +671,8 @@ QSet<QUuid> Project::recoverMissingMedia(const QVector<RelinkTarget>& targets)
         const qsizetype index = positions.value(target.id, -1);
         if (index < 0 || !target.wasMissing || !target.stillAppliesTo(m_entries.at(index))
             || !target.metadata.isValid() || target.metadata.effectiveFrameCount() <= 0
-            || target.path.isEmpty() || target.metadata.filePath != target.path) {
+            || target.path.isEmpty() || target.metadata.filePath != target.path
+            || !relinkSequenceTake(target.id, target.metadata)) {
             if (applied.isEmpty()) return {};
             continue;
         }
@@ -590,7 +716,17 @@ bool Project::applyProbeResult(const QUuid& id, const QString& path, quint64 tok
     const int index = indexForId(id);
     if (index < 0) return false;
     auto& entry = m_entries[index];
-    if (!entry.source || entry.source->filePath() != path || entry.probeToken != token) return false;
+    if (!entry.source || entry.source->filePath() != path || entry.probeToken != token
+        || entry.reviewOffline) return false;
+    if (m_sequence && metadata.isValid()) {
+        const auto take = m_sequence->takes.constFind(id);
+        if (take != m_sequence->takes.cend() && !take->stamp.matches(metadata.movieStamp)) {
+            entry.missing = entry.reviewOffline = true;
+            entry.availability = SourceAvailability::Missing;
+            emit entriesChanged();
+            return false;
+        }
+    }
     entry.missing = missing;
     entry.availabilityError = error;
     if (missing) entry.availability = SourceAvailability::Missing;
@@ -609,9 +745,10 @@ void Project::clear()
     m_categories.clear();
     m_lockedAuthors.clear();
     emit authorLocksChanged();
-    if (m_entries.isEmpty() && m_activeIndex < 0) {
+    if (m_entries.isEmpty() && m_activeIndex < 0 && !m_sequence) {
         return;
     }
+    m_sequence.reset();
     m_entries.clear();
     m_activeIndex = -1;
     m_compareA = -1;

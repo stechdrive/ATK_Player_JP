@@ -10,6 +10,7 @@
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/EdlImportDialog.h"
 #include "ui/FootageMarkerDialog.h"
+#include "ui/SequenceBar.h"
 #include "ui/SourcesPanel.h"
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
@@ -17,6 +18,7 @@
 #include "ui/commands/CommandRegistry.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
@@ -137,7 +139,7 @@ void MainWindow::importEdl(QStringList paths)
     const auto original = frame.frameIndex;
     auto* dialog = new EdlImportDialog(edl, movie, options, m_settings->edlLeaderFrames(), frame, owner);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dialog, &EdlImportDialog::seekRequested, this, &MainWindow::jumpToFootageMarker);
+    connect(dialog, &EdlImportDialog::seekRequested, this, &MainWindow::seekToBoundary);
     connect(m_playback.get(), &playback::PlaybackController::frameChanged, dialog, &EdlImportDialog::showFrame);
     connect(m_project.get(), &project::Project::activeIndexChanged, dialog, &QDialog::reject);
     connect(dialog, &QDialog::finished, this, [this, dialog, id, original, before = options.markers](int result) {
@@ -145,7 +147,7 @@ void MainWindow::importEdl(QStringList paths)
         if (index < 0 || m_project->activeIndex() != index) return;
         const auto& plan = dialog->plan();
         if (result != QDialog::Accepted || plan.placements == 0 || plan.markers == before) {
-            if (original >= 0 && m_playback->navigationFrame() != original) jumpToFootageMarker(original);
+            if (original >= 0 && m_playback->navigationFrame() != original) seekToBoundary(original);
             return;
         }
         if (m_project->entries().at(index).footageMarkers != before) {
@@ -184,7 +186,7 @@ void MainWindow::connectFootageMarkers()
     connect(m_project.get(), &project::Project::activeIndexChanged, this, &MainWindow::refreshFootageCounter);
     connect(m_project.get(), &project::Project::entriesChanged, this, &MainWindow::refreshFootageCounter);
     connect(m_project.get(), &project::Project::footageMarkersChanged, this, &MainWindow::refreshFootageCounter);
-    connect(m_timelineWidget, &TimelineWidget::footageMarkerActivated, this, &MainWindow::jumpToFootageMarker);
+    connect(m_timelineWidget, &TimelineWidget::footageMarkerActivated, this, &MainWindow::seekToBoundary);
     connect(m_timelineWidget, &TimelineWidget::footageMarkerEditRequested, this,
             [this](qint64 frame) { openFootageMarker(false, frame); });
     connect(m_timelineWidget, &TimelineWidget::footageMarkerDeleteRequested, this, [this](qint64 frame) {
@@ -260,10 +262,22 @@ void MainWindow::refreshFootageCounter()
     if (m_compareLane)
         m_viewerB->setFootageOverlay(forSource(m_project->indexForId(m_compare->sourceBId())),
                                       m_compareLane->metadata().frameRate);
-    const bool navigable = m_playback->hasMedia() && !m_timeline->footageMarkers().isEmpty()
-        && m_playback->state() != playback::PlayerState::Error;
-    for (auto id : {CommandId::PreviousFootageMarker, CommandId::NextFootageMarker})
-        m_commands->action(id)->setEnabled(navigable);
+    updateBoundaryActions();
+}
+
+void MainWindow::updateBoundaryActions()
+{
+    // Share the two configurable shortcuts. Sequence heads never become editable clip markers.
+    const bool sequence = m_project->playingSequence();
+    const bool hasTargets = sequence
+        ? m_playback->metadata().isReviewSequence && !m_project->sequence()->visibleCuts.isEmpty()
+        : !m_timeline->footageMarkers().isEmpty();
+    const bool enabled = hasTargets && m_playback->hasMedia() && m_playback->state() != playback::PlayerState::Error;
+    for (auto id : {CommandId::PreviousFootageMarker, CommandId::NextFootageMarker}) {
+        auto* action = m_commands->action(id);
+        action->setText(commands::find(id)->title(sequence));
+        action->setEnabled(enabled);
+    }
 }
 
 void MainWindow::changeFootageMarker(const QUuid& sourceId, const std::optional<FootageMarker>& before,
@@ -324,7 +338,7 @@ void MainWindow::openFootageMarker(bool usePaneB, qint64 frame)
     dialog->open();
 }
 
-void MainWindow::jumpToFootageMarker(qint64 frame)
+void MainWindow::seekToBoundary(qint64 frame)
 {
     if (frame < 0 || frame >= m_timeline->frameCount()) return;
     m_timelineWidget->followAuthoritativeFrame();
@@ -332,17 +346,34 @@ void MainWindow::jumpToFootageMarker(qint64 frame)
     m_playback->seekFrame(frame);
 }
 
-void MainWindow::navigateFootageMarker(bool next)
+void MainWindow::navigateBoundary(bool next)
 {
-    // The timeline belongs to source A, including during A/B comparison.
     // Repeated keys can arrive while the last seek is still being decoded.
     const auto frame = m_playback->state() == playback::PlayerState::Seeking
         ? m_playback->navigationFrame() : m_timeline->currentFrame();
+    if (m_project->playingSequence()) {
+        // Playback can advance several frames between two presses of Up.
+        // Walk back from the head we just chose instead of restarting it.
+        const bool repeat = !next && m_playback->isPlaying() && m_lastCutBack.isValid()
+            && m_lastCutBack.elapsed() <= QApplication::doubleClickInterval();
+        const auto from = repeat ? std::min<qint64>(frame, m_lastCutBackFrame) : frame;
+        const auto& edit = *m_project->sequence();
+        const int cut = edit.adjacent(next ? 1 : -1, from, m_sequenceBar->latestOnly());
+        if (cut < 0) return;
+        const auto head = edit.cuts.at(cut).firstVisible;
+        seekToBoundary(head);
+        if (!next && m_playback->state() == playback::PlayerState::Seeking) {
+            m_lastCutBackFrame = head;
+            m_lastCutBack.start();
+        }
+        return;
+    }
+    // The timeline belongs to source A, including during A/B comparison.
     const auto& markers = m_timeline->footageMarkers();
     const auto* target = next ? markers.next(frame) : markers.previous(frame);
     while (target && target->silent)
         target = next ? markers.next(target->frame) : markers.previous(target->frame);
-    if (target) jumpToFootageMarker(target->frame);
+    if (target) seekToBoundary(target->frame);
 }
 
 } // namespace atk::ui

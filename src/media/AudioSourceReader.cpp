@@ -199,6 +199,19 @@ QString AudioSourceReader::startTimecode() const
     return result;
 }
 
+qint64 AudioSourceReader::broadcastStart48k() const
+{
+    if (!m_open || m_aaf || m_codec->sample_rate <= 0) return -1;
+    const auto* ctx = m_format_ctx.get();
+    auto* tag = av_dict_get(ctx->metadata, "time_reference", nullptr, 0);
+    if (!tag) tag = av_dict_get(ctx->streams[m_streamIndex]->metadata, "time_reference", nullptr, 0);
+    if (!tag) return -1;
+    bool ok = false;
+    const auto samples = QByteArray(tag->value).toLongLong(&ok);
+    if (!ok || samples < 0 || samples >= 86400LL * m_codec->sample_rate) return -1;
+    return av_rescale_q(samples, {1, m_codec->sample_rate}, {1, 48000});
+}
+
 FrameRate AudioSourceReader::pictureRate() const
 {
     if (!m_open) return {};

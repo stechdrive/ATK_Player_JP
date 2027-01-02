@@ -1,5 +1,7 @@
 #pragma once
 
+#include "media/MovieStamp.h"
+
 #include <QByteArray>
 #include <QSize>
 #include <QList>
@@ -78,6 +80,7 @@ struct MediaMetadata {
     QString containerFormat;   ///< e.g. "mov,mp4,m4a,3gp,3g2,mj2"
     QString containerLongName; ///< Human-readable container description
     /// Session-only. Copies must never keep playback files open.
+    MovieStamp movieStamp;
     QByteArray fileIdentity;
     std::weak_ptr<const platform::MediaFile> fileHandle;
 
@@ -137,6 +140,12 @@ struct MediaMetadata {
     /// Total video frames. -1 when unknown.
     int64_t frameCount = -1;
     FrameCountSource frameCountSource = FrameCountSource::Unknown;
+
+    /// A virtual edit streams its own PCM. Independent waveform and scrub
+    /// readers use the guide's path and original clock.
+    bool isReviewSequence = false;
+    QString sequenceMix;
+    qint64 sequenceMixOffsetUs = 0;
 
     /// True when the file carries something ATK Player can present.
     bool isValid() const { return hasVideo || hasAudio; }

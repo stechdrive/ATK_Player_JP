@@ -33,6 +33,11 @@ struct CommandDefinition {
     const char* defaultShortcut;
     /// True for on/off commands such as Loop, which map to checkable QActions.
     bool checkable;
+    /// Alternate menu label when the same binding operates on a sequence.
+    const char* sequenceName = nullptr;
+
+    QString title(bool sequence = false) const;
+    QString shortcutTitle() const;
 };
 
 /// The single source of truth for all commands, in menu order.

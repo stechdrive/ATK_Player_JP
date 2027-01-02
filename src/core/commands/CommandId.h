@@ -33,6 +33,7 @@ enum class CommandId {
     // Edit
     Preferences,
     ImportEdl,
+    ConfigureReviewSequence,
     ConfigureEditReview,
     ToggleEditReview,
     PreviousEditChoice,

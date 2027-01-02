@@ -129,16 +129,31 @@ EditReview EditReview::read(const QStringList& paths, media::FrameRate rate)
 {
     EditReview result;
     result.m_rate = rate;
-    const auto edl = Edl::read(paths, rate);
+    const auto edl = Edl::read(paths, rate, true);
     if (!edl.error().isEmpty()) {
         result.m_error = edl.error();
         return result;
     }
 
+    return fromEvents(edl.events(), rate, edl.audio());
+}
+
+QString EditReview::shotKey(const QString& name)
+{
+    return parseName(name).key;
+}
+
+EditReview EditReview::fromEvents(const QVector<EdlEvent>& events, media::FrameRate rate,
+                                  const std::optional<EdlAudio>& audio)
+{
+    EditReview result;
+    result.m_rate = rate;
+    result.m_events = events;
+    result.m_audio = audio;
     // The outgoing side of a dissolve continues past its EDL OUT. Count
     // that handle once, also for dissolves to a colour or a filler.
     QVector<Picture> pictures;
-    for (const auto& event : edl.events()) {
+    for (const auto& event : events) {
         if (event.dissolve && !pictures.isEmpty()) {
             auto& previous = pictures.last();
             if (previous.event->track == event.track && previous.event->out == event.in)

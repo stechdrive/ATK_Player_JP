@@ -70,6 +70,8 @@ public:
     /// The guide's first picture and its position relative to audio sample 0.
     /// For audio-only sources the timecode refers to sample 0.
     QString startTimecode() const;
+    /// BWF TimeReference counts samples at the file's native rate.
+    qint64 broadcastStart48k() const;
     FrameRate pictureRate() const;
     int64_t pictureOffsetUs() const;
 

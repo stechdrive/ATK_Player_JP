@@ -2,6 +2,7 @@
 
 #include "project/ProjectSerializer.h"
 #include "ui/ApplicationSettings.h"
+#include "ui/EditReviewBar.h"
 
 #include <QEventLoop>
 #include <QFileInfo>
@@ -110,7 +111,12 @@ bool MainWindow::openProjectImpl(const QString& path, bool* missingProjectFile)
         }
     }
     m_project->setActiveIndex(-1);
-    if (current >= 0) activatePlaylistIndex(current);
+    if (m_project->playingSequence()) openSequence();
+    else {
+        if (const auto* sequence = m_project->sequence()) m_editReview->setSequence(sequence);
+        if (current >= 0) activatePlaylistIndex(current);
+        refreshSequenceUi();
+    }
     m_settings->addRecentProject(path);
     refreshRecentProjectsMenu();
     addOpenedProjectToReviewLibrary();

@@ -2,11 +2,13 @@
 #include "review/ReviewLibrary.h"
 #include "ui/ArrangePlaylistDialog.h"
 #include "ui/BatchRenameDialog.h"
+#include "ui/EditReviewDialog.h"
 #include "ui/ExportDialog.h"
 #include "ui/IconProvider.h"
 #include "ui/MainWindow.h"
 #include "ui/NewReviewDialog.h"
 #include "ui/ReviewLibraryPage.h"
+#include "ui/SequenceTakeDialog.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -119,6 +121,13 @@ void TestUiPolish::dialogsHaveNamedControls()
                                       {QStringLiteral("Section A")});
     unnamed = unnamedControls(&arrange);
     QVERIFY2(unnamed.isEmpty(), qPrintable(QStringLiteral("Arrange: ") + unnamed.join(QStringLiteral(", "))));
+
+    ui::EditReviewDialog setup({}, nullptr, true);
+    unnamed = unnamedControls(&setup);
+    QVERIFY2(unnamed.isEmpty(), qPrintable(QStringLiteral("Sequence: ") + unnamed.join(QStringLiteral(", "))));
+    ui::SequenceTakeDialog choices({}, {}, -1, nullptr);
+    unnamed = unnamedControls(&choices);
+    QVERIFY2(unnamed.isEmpty(), qPrintable(QStringLiteral("Take: ") + unnamed.join(QStringLiteral(", "))));
 }
 
 void TestUiPolish::exportWindowStartsFromTheReviewsChoices()

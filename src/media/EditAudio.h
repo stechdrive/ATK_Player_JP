@@ -8,24 +8,32 @@
 
 namespace atk::media {
 
+class EditAudioProbe;
+
 struct EditAudioInfo {
     QString timecode;
     FrameRate pictureRate;
     QString error;
     qint64 durationUs = -1;
+    qint64 broadcastStart48k = -1;
 
-    static EditAudioInfo probe(const QString& path);
+    static bool isWave(const QString& path);
+
+    static EditAudioInfo probe(const QString& path, EditAudioProbe* cache = nullptr);
 };
 
 /// Resolved once in the review setup worker, never per frame. Explicit
-/// guide choices bypass discovery. A saved profile records the actual file.
+/// choices override automatic selection. Neighbouring files stay selectable.
 struct EditAudioSelection {
     QString path;
     EditAudioInfo info;
-    QString timecodeSource;
-    QString notice;
+    QString aaf;
+    QStringList candidates;
+    qint64 aafStart = -1; // A saved or user-adjusted placement, if present.
+    int aafOffset48k = 0;
 
-    static EditAudioSelection discover(const QStringList& edls, const QStringList& supplied = {});
+    static EditAudioSelection discover(const QStringList& edls, const QStringList& supplied = {},
+                                       const QString& selected = {}, EditAudioProbe* cache = nullptr);
 };
 
 struct EditAudioRequest {

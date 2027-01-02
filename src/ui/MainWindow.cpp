@@ -54,6 +54,7 @@
 #include "ui/Theme.h"
 #include "ui/TimelineWidget.h"
 #include "ui/EditReviewBar.h"
+#include "ui/SequenceBar.h"
 #include "ui/TransportControls.h"
 #include "ui/ViewerVolume.h"
 #include "ui/ViewerWidget.h"
@@ -84,6 +85,7 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QCloseEvent>
+#include <QContextMenuEvent>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QHash>
@@ -92,7 +94,6 @@
 #include <QMimeData>
 #include <QUrl>
 #include <QApplication>
-#include <QCoreApplication>
 #include <QDockWidget>
 #include <QDialogButtonBox>
 #include <QMenu>
@@ -208,14 +209,14 @@ QString mediaFileFilter()
 
 using media::isSupportedMediaPath;
 
-QString droppedMixSetup(const QMimeData* mime)
+QString droppedSingleFile(const QMimeData* mime, const QString& extension)
 {
     if (!mime || !mime->hasUrls()) return {};
     const auto urls = mime->urls();
     if (urls.size() != 1 || !urls.first().isLocalFile()) return {};
-    const auto path = urls.first().toLocalFile();
-    return path.endsWith(QStringLiteral(".atkmix"), Qt::CaseInsensitive) && QFileInfo(path).isFile()
-        ? path : QString{};
+    const QFileInfo file(urls.first().toLocalFile());
+    return file.suffix().compare(extension, Qt::CaseInsensitive) == 0 && file.isFile()
+        ? file.absoluteFilePath() : QString{};
 }
 
 struct DroppedEdit {
@@ -250,10 +251,19 @@ QStringList droppedMediaPaths(const QMimeData* mime, bool* hasFolder = nullptr)
         if (info.isDir()) {
             if (hasFolder) *hasFolder = true;
             paths << info.absoluteFilePath();
-        } else if (info.isFile() && isSupportedMediaPath(info.filePath()))
+        } else if (info.suffix().compare(project::ProjectSerializer::fileExtension(), Qt::CaseInsensitive) == 0) {
+            // Opening a project replaces the playlist. Never partially import a mixed drop.
+            return {};
+        } else if (info.isFile() && isSupportedMediaPath(info.filePath())) {
             paths << info.absoluteFilePath();
+        }
     }
     return paths;
+}
+
+bool canImportRoll(const QStringList& paths, bool hasFolder)
+{
+    return hasFolder || std::none_of(paths.cbegin(), paths.cend(), media::isStillImagePath);
 }
 
 } // namespace
@@ -343,6 +353,8 @@ MainWindow::MainWindow(const QString& settingsIniPath, QWidget* parent)
 MainWindow::~MainWindow()
 {
     m_updates->cancel();
+    cancelSequenceImport();
+    if (m_sequencePool) m_sequencePool->waitForDone();
     cancelRelink();
     m_folderImport->cancelAll();
     if (m_imagePool) m_imagePool->waitForDone();
@@ -471,6 +483,9 @@ void MainWindow::buildWidgets()
 
     m_editReview = new EditReviewBar(m_playback.get(), m_settings.get(),
                                      m_commands->action(CommandId::ToggleFrameStepAudio), central);
+    m_sequenceBar = new SequenceBar(m_commands->action(CommandId::PreviousFootageMarker),
+                                    m_commands->action(CommandId::NextFootageMarker), central);
+    column->addWidget(m_sequenceBar);
     column->addWidget(m_editReview);
     m_timelineWidget = new TimelineWidget(central);
     m_timelineWidget->setObjectName(QStringLiteral("TimelineWidget"));
@@ -885,7 +900,11 @@ void MainWindow::connectSignals()
             this, &MainWindow::onPlayerStateChanged);
     connect(m_playback.get(), &playback::PlaybackController::authoritativeNavigationStarted,
             m_timelineWidget, &TimelineWidget::followAuthoritativeFrame);
+    connect(m_playback.get(), &playback::PlaybackController::authoritativeNavigationStarted,
+            this, [this] { m_lastCutBack.invalidate(); });
+    connectSequenceControls();
     connect(m_sources, &SourcesPanel::addMediaRequested, this, &MainWindow::addMediaDialog);
+    connect(m_sources, &SourcesPanel::playFolderRequested, this, &MainWindow::playPlaylistFolder);
     connect(m_sources, &SourcesPanel::addFolderRequested, this, [this](bool recursive) {
         const QString folder = QFileDialog::getExistingDirectory(this, tr("Add Folder to Playlist"), m_lastMediaDirectory);
         if (!folder.isEmpty()) addPlaylistFolders({folder}, recursive);
@@ -894,7 +913,7 @@ void MainWindow::connectSignals()
             [this](int added, int duplicates, int unreadable, bool wasEmpty) {
         if (added > 0) {
             showPlayer();
-            if (wasEmpty) {
+            if (wasEmpty && !m_project->playingSequence()) {
                 m_project->setActiveIndex(-1);
                 activatePlaylistIndex(0);
             }
@@ -937,6 +956,7 @@ void MainWindow::connectSignals()
                 }
                 syncDisplayInputs();
                 m_viewer->setFrame(frame);
+                if (m_project->playingSequence()) showSequenceFrame();
                 if (!m_playback->isPlaying()) m_playback->setFramePreparationEnabled(canPreparePlayback());
                 if (m_mediaInformationDialog)
                     m_mediaInformationDialog->setDecoder(frame.hardwareDecoder, frame.videoColor);
@@ -1167,6 +1187,7 @@ void MainWindow::connectSignals()
         }
     });
     connect(m_editReview, &EditReviewBar::controlsChanged, this, [this] {
+        if (m_cinemaMode) m_editReview->hide();
         if (isComparisonActive()) {
             if (!m_editReview->enabled() && m_compare->audioMode() == playback::CompareAudioMode::EditMix)
                 m_compare->setAudioMode(playback::CompareAudioMode::SourceA);
@@ -1291,7 +1312,13 @@ void MainWindow::connectSignals()
                 if (m_mediaInformationDialog) m_mediaInformationDialog->clearMediaInformation();
             });
     connect(m_timeline.get(), &timeline::TimelineModel::bookmarksChanged, this, [this] {
-        if (m_restoringSourceState || m_project->activeIndex() < 0) return;
+        if (m_restoringSourceState) return;
+        if (m_project->playingSequence() && m_playback->metadata().isReviewSequence) {
+            m_project->sequence()->bookmarks = m_timeline->bookmarks();
+            m_project->markSequenceModified();
+            return;
+        }
+        if (m_project->activeIndex() < 0) return;
         m_project->mutableEntries()[m_project->activeIndex()].bookmarks = m_timeline->bookmarks();
         m_project->setModified(true);
     });
@@ -1300,6 +1327,11 @@ void MainWindow::connectSignals()
             [this](const timeline::PlaybackRange& range) {
                 m_viewer->discardPreparedFrame();
                 syncInOutButtons();
+                if (m_project->playingSequence() && !m_restoringSourceState && m_playback->metadata().isReviewSequence) {
+                    m_project->sequence()->range = range;
+                    m_project->setModified(true);
+                    return;
+                }
                 if (m_restoringSourceState || m_project->activeIndex() < 0) return;
                 m_project->mutableEntries()[m_project->activeIndex()].playbackRange = range;
                 m_project->setModified(true);
@@ -1392,9 +1424,23 @@ void MainWindow::onCommand(CommandId id, bool checked)
     case CommandId::ResetPlaybackSpeed:
         m_playback->setPlaybackSpeed(1.0); return;
     case CommandId::PreviousPlaylistItem:
-        activatePlaylistIndex(m_project->activeIndex() - 1, m_playback->isPlaying()); return;
+        if (m_project->playingSequence()) {
+            navigateBoundary(false);
+            return;
+        }
+        activatePlaylistIndex(m_sources->playbackFolder().isEmpty() ? m_project->activeIndex() - 1
+                                                                    : nextUsablePlaylistIndex(false, -1),
+                              m_playback->isPlaying());
+        return;
     case CommandId::NextPlaylistItem:
-        activatePlaylistIndex(m_project->activeIndex() + 1, m_playback->isPlaying()); return;
+        if (m_project->playingSequence()) {
+            navigateBoundary(true);
+            return;
+        }
+        activatePlaylistIndex(m_sources->playbackFolder().isEmpty() ? m_project->activeIndex() + 1
+                                                                    : nextUsablePlaylistIndex(),
+                              m_playback->isPlaying());
+        return;
     case CommandId::RemovePlaylistItem:
         removeSelectedClips(); return;
     case CommandId::MovePlaylistItemUp:
@@ -1573,7 +1619,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
     case CommandId::PreviousFootageMarker:
     case CommandId::NextFootageMarker:
-        navigateFootageMarker(id == CommandId::NextFootageMarker);
+        navigateBoundary(id == CommandId::NextFootageMarker);
         return;
     case CommandId::AdjustFootageOffset:
         openFootageMarker(activeViewer() == m_viewerB && m_viewerB->isVisible());
@@ -1660,6 +1706,10 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
     case CommandId::ImportEdl:
         importEdl();
+        return;
+    case CommandId::ConfigureReviewSequence:
+        configureSequence(m_project->sequence() ? EditReviewProfile::fromSequence(*m_project->sequence())
+                                                : m_editReview->profile());
         return;
     case CommandId::ConfigureEditReview:
         m_editReview->configure();
@@ -1763,9 +1813,7 @@ void MainWindow::onCommand(CommandId id, bool checked)
 void MainWindow::reportNotImplemented(CommandId id)
 {
     const commands::CommandDefinition* definition = commands::find(id);
-    const QString name = definition != nullptr
-        ? QCoreApplication::translate("Command", definition->displayName)
-        : tr("This command");
+    const QString name = definition ? definition->title(m_project->playingSequence()) : tr("This command");
 
     qCInfo(log::ui).noquote() << "Command not implemented:"
                               << (definition != nullptr ? definition->key : "unknown");
@@ -2017,6 +2065,7 @@ void MainWindow::setCinemaMode(bool on)
         m_sourcesDock->show();
     }
     m_editReview->setVisible(m_editReview->enabled() && !on);
+    m_sequenceBar->setVisible(m_project->sequence() && !on);
     m_timelineWidget->setCompact(on);
 }
 
@@ -2047,6 +2096,7 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
     using playback::PlayerState;
 
     refreshUpdateNotice();
+    if (state != PlayerState::Playing && state != PlayerState::Seeking) m_lastCutBack.invalidate();
     m_transport->setPlaying(state == PlayerState::Playing);
     m_viewer->setPlayback(state == PlayerState::Playing);
     m_playback->setFramePreparationEnabled(canPreparePlayback());
@@ -2070,7 +2120,14 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
         // Only the controller decides when playback ends. Play followed
         // immediately by End can finish while the first picture is pending.
         // A paused seek to the last picture remains Ready.
-        if (isComparisonActive()) {
+        if (m_project->playingSequence()) {
+            if (m_playlistMode == PlaylistMode::LoopPlaylist) {
+                QMetaObject::invokeMethod(this, [this] {
+                    if (m_project->playingSequence() && m_playback->state() == playback::PlayerState::Ended)
+                        m_playback->play();
+                }, Qt::QueuedConnection);
+            } else statusBar()->showMessage(tr("End of sequence"), 2000);
+        } else if (isComparisonActive()) {
             statusBar()->showMessage(tr("End of comparison"), 2000);
         } else if (m_playlistMode == PlaylistMode::PlayThrough
                    || m_playlistMode == PlaylistMode::LoopPlaylist) {
@@ -2089,7 +2146,8 @@ void MainWindow::onPlayerStateChanged(playback::PlayerState state)
                 }, Qt::QueuedConnection);
                 break;
             }
-            statusBar()->showMessage(tr("End of playlist"), 2000);
+            statusBar()->showMessage(m_sources->playbackFolder().isEmpty() ? tr("End of playlist")
+                                                                          : tr("End of folder"), 2000);
         } else if (m_playlistMode == PlaylistMode::StopAfterClip) {
             const auto* play = m_commands->action(CommandId::PlayPause);
             const QString key = play->shortcut().toString(QKeySequence::NativeText);
@@ -2123,27 +2181,27 @@ void MainWindow::updateTransportEnabled()
     const bool hasExtent = m_timeline->frameCount() > 0;
     const bool notErrored = m_playback->state() != playback::PlayerState::Error;
     const bool enabled = hasExtent && notErrored;
+    const bool source = !m_project->playingSequence();
     m_frameNumberInput->setMediaAvailable(m_playback->hasMedia() && notErrored);
     for (auto id : {CommandId::ToggleReviewCurve, CommandId::ResetReviewCurve})
         m_commands->action(id)->setEnabled(m_displayColor && m_playback->hasMedia() && notErrored);
-    m_commands->action(CommandId::ImportEdl)->setEnabled(enabled && m_playback->hasMedia()
+    m_commands->action(CommandId::ImportEdl)->setEnabled(source && enabled && m_playback->hasMedia()
         && m_playback->metadata().hasVideo && !m_playback->metadata().isStillImage);
     for (auto id : {CommandId::ConfigureEditReview, CommandId::ToggleEditReview})
-        m_commands->action(id)->setEnabled(true);
+        m_commands->action(id)->setEnabled(source);
     for (auto id : {CommandId::PreviousEditChoice, CommandId::NextEditChoice})
         m_commands->action(id)->setEnabled(m_editReview->canCycle());
     for (auto id : {CommandId::AddFootageMarker, CommandId::AdjustFootageOffset})
-        m_commands->action(id)->setEnabled(m_playback->hasMedia() && notErrored);
-    for (auto id : {CommandId::PreviousFootageMarker, CommandId::NextFootageMarker})
-        m_commands->action(id)->setEnabled(m_playback->hasMedia() && notErrored && !m_timeline->footageMarkers().isEmpty());
+        m_commands->action(id)->setEnabled(source && m_playback->hasMedia() && notErrored);
+    updateBoundaryActions();
 
     if (QAction* action = m_commands->action(CommandId::ExportReview))
-        action->setEnabled(m_playback->hasMedia() && !exportInProgress());
+        action->setEnabled(source && m_playback->hasMedia() && !exportInProgress());
     for (CommandId id : {CommandId::ExportCurrentFrame, CommandId::ExportImageSequence, CommandId::ExportNotesVideo})
         if (QAction* action = m_commands->action(id))
-            action->setEnabled(m_playback->hasMedia() && !exportInProgress());
+            action->setEnabled(source && m_playback->hasMedia() && !exportInProgress());
     if (QAction* action = m_commands->action(CommandId::ExportReviewNotes))
-        action->setEnabled(m_playback->hasMedia() && !notesPdfInProgress());
+        action->setEnabled(source && m_playback->hasMedia() && !notesPdfInProgress());
     if (QAction* action = m_commands->action(CommandId::ExportReviewNotesBatch))
         action->setEnabled(!m_project->entries().isEmpty() && !notesPdfInProgress());
 
@@ -2277,6 +2335,14 @@ void MainWindow::openMediaDialog()
 void MainWindow::beginProjectChange()
 {
     ++m_projectGeneration;
+    clearFolderPlayback();
+    m_sources->resetFolders();
+    cancelSequenceImport();
+    if (m_sequenceDialog) m_sequenceDialog->reject();
+    m_shotPreview = {};
+    m_sequenceBar->setSequence(nullptr);
+    m_editReview->setSequence(nullptr);
+    m_timelineWidget->setSequenceCuts({}, {});
     m_layers = {};
     m_reviewOfflineId = {};
     m_authorCounts.clear();
@@ -2332,7 +2398,9 @@ void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
     m_timelineWidget->setWaveform(&m_playback->waveform());
     m_timelineWidget->setMediaDuration(metadata.durationUs);
 
-    if (m_project->activeIndex() >= 0) {
+    if (metadata.isReviewSequence) {
+        restoreSequence();
+    } else if (m_project->activeIndex() >= 0) {
         auto& entry = m_project->mutableEntries()[m_project->activeIndex()];
         entry.missing = false;
         entry.source->setMetadata(metadata);
@@ -2342,47 +2410,103 @@ void MainWindow::onMediaOpened(const media::MediaMetadata& metadata)
     }
     m_statusInfo->setMediaInfo(metadata.fileName, metadata.hasExactFrameCount());
 
-    if (m_editReview->enabled()) m_editReview->matchSource();
-    else if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::SourceA)
-        applyComparisonAudioMode(m_compare->audioMode());
+    if (!m_shotPreview.a.isNull()) {
+        restoreSequenceShot();
+    } else if (!metadata.isReviewSequence) {
+        if (const auto* sequence = m_project->sequence())
+            m_editReview->preparePlaylistClip(*sequence, m_project->currentSourceId());
+        if (m_editReview->enabled()) m_editReview->matchSource();
+        else if (isComparisonActive() && m_compare->audioMode() != playback::CompareAudioMode::SourceA)
+            applyComparisonAudioMode(m_compare->audioMode());
+    }
 
     updateTransportEnabled();
     updateWindowTitle();
     refreshMediaInformation();
 
-    statusBar()->showMessage(tr("Opened %1").arg(metadata.fileName), 3000);
+    if (metadata.isReviewSequence && !m_rollNotice.isEmpty())
+        statusBar()->showMessage(std::exchange(m_rollNotice, {}), 12000);
+    else statusBar()->showMessage(tr("Opened %1").arg(metadata.fileName), 3000);
     if (m_playAfterSourceOpen) {
         m_playAfterSourceOpen = false;
         m_playback->play();
     }
 }
 
-int MainWindow::nextUsablePlaylistIndex(bool wrap) const
+bool MainWindow::inPlaybackScope(const project::SourceEntry& entry) const
+{
+    const auto& folder = m_sources->playbackFolder();
+    return (folder.isEmpty() || entry.playlistFolder == folder) && m_sources->showsCategory(entry.category);
+}
+
+int MainWindow::nextUsablePlaylistIndex(bool wrap, int direction) const
 {
     const int count = int(m_project->entries().size());
     const int active = m_project->activeIndex();
-    const int steps = wrap ? count : count - active - 1;
-    for (int step = 1; step <= steps; ++step) {
-        const int i = (active + step) % count;
+    for (int step = 1; step <= count; ++step) {
+        const int at = active + direction * step;
+        if (!wrap && (at < 0 || at >= count)) break;
+        const int i = (at + count) % count;
         const auto& entry = m_project->entries().at(i);
-        // Playing through follows the playlist's category filter.
-        if (entry.canOpen() && m_sources->showsCategory(entry.category)) {
-            return i;
-        }
+        if (entry.canOpen() && inPlaybackScope(entry)) return i;
     }
     return -1;
 }
 
+void MainWindow::playPlaylistFolder(const QString& folder)
+{
+    if (folder.isEmpty()) { clearFolderPlayback(); return; }
+    if (m_viewer->isDrawing()) return;
+    const auto& entries = m_project->entries();
+    const auto first = std::find_if(entries.cbegin(), entries.cend(), [&](const auto& entry) {
+        return entry.playlistFolder == folder && entry.canOpen() && m_sources->showsCategory(entry.category);
+    });
+    if (first == entries.cend()) {
+        statusBar()->showMessage(tr("No playable clips in this folder."), 4000);
+        return;
+    }
+    const int index = int(first - entries.cbegin());
+    exitComparison();
+    // A folder's play button always starts a single pass. Do not change
+    // the user's default, even if they normally stop or loop after a clip.
+    if (!m_modeBeforeFolder) m_modeBeforeFolder = m_playlistMode;
+    m_sources->setPlaybackFolder(folder);
+    applyPlaylistMode(PlaylistMode::PlayThrough, false);
+    if (index == m_project->activeIndex() && m_playback->hasMedia()
+        && m_playback->state() != playback::PlayerState::Loading) {
+        m_playback->pause();
+        m_playback->goToStart();
+    }
+    openPlaylistSelection(index, true);
+}
+
+void MainWindow::clearFolderPlayback()
+{
+    if (m_sources->playbackFolder().isEmpty()) return;
+    m_sources->setPlaybackFolder({});
+    if (const auto previous = std::exchange(m_modeBeforeFolder, std::nullopt))
+        applyPlaylistMode(*previous, false);
+}
+
 void MainWindow::setPlaylistMode(PlaylistMode mode)
+{
+    // An explicit transport choice supersedes the mode saved on folder play.
+    m_modeBeforeFolder.reset();
+    applyPlaylistMode(mode, true);
+}
+
+void MainWindow::applyPlaylistMode(PlaylistMode mode, bool remember)
 {
     m_playlistMode = mode;
     // Each side of the loop button remembers its choice.
-    if (mode == PlaylistMode::PlayThrough || mode == PlaylistMode::StopAfterClip) {
-        m_stopAfterEachClip = mode == PlaylistMode::StopAfterClip;
-        m_settings->setStopAfterEachClip(m_stopAfterEachClip);
-    } else {
-        m_loopWholePlaylist = mode == PlaylistMode::LoopPlaylist;
-        m_settings->setLoopWholePlaylist(m_loopWholePlaylist);
+    if (remember) {
+        if (mode == PlaylistMode::PlayThrough || mode == PlaylistMode::StopAfterClip) {
+            m_stopAfterEachClip = mode == PlaylistMode::StopAfterClip;
+            m_settings->setStopAfterEachClip(m_stopAfterEachClip);
+        } else {
+            m_loopWholePlaylist = mode == PlaylistMode::LoopPlaylist;
+            m_settings->setLoopWholePlaylist(m_loopWholePlaylist);
+        }
     }
     // The player loops a clip by itself; a playlist loops here, clip to clip.
     const bool loop = mode == PlaylistMode::LoopClip || mode == PlaylistMode::LoopPlaylist;
@@ -2478,7 +2602,7 @@ void MainWindow::addMediaFiles(const QStringList& paths, bool interactive)
         if (source->isStillImage()) source->setImageOptions(still);
         m_project->addSource(std::move(source));
     }
-    if (wasEmpty && !m_project->entries().isEmpty()) {
+    if (wasEmpty && !m_project->entries().isEmpty() && !m_project->playingSequence()) {
         m_project->setActiveIndex(-1);
         activatePlaylistIndex(0);
     }
@@ -3034,6 +3158,14 @@ void MainWindow::startPlaylistProbes()
 
 void MainWindow::saveActiveReviewState()
 {
+    if (m_project->playingSequence() && !m_restoringSourceState && m_playback->hasMedia()
+        && m_playback->metadata().isReviewSequence) {
+        auto* s = m_project->sequence();
+        s->position = std::clamp<qint64>(m_playback->currentFrame(), 0, s->length() - 1);
+        s->range = m_timeline->playbackRange();
+        s->bookmarks = m_timeline->bookmarks();
+        return;
+    }
     if (!m_playback->hasMedia() || m_project->activeIndex() < 0 || m_restoringSourceState) return;
     auto& entry = m_project->mutableEntries()[m_project->activeIndex()];
     entry.bookmarks = m_timeline->bookmarks();
@@ -3159,9 +3291,17 @@ void MainWindow::activatePlaylistIndex(int index, bool continuePlayback)
     const auto& entry = m_project->entries().at(index);
     if (!entry.canOpen()) {
         statusBar()->showMessage(tr("Missing media: %1").arg(entry.displayName), 5000);
-        if (continuePlayback && index + 1 < m_project->entries().size()) activatePlaylistIndex(index + 1, true);
+        if (continuePlayback && m_sources->playbackFolder().isEmpty() && index + 1 < m_project->entries().size())
+            activatePlaylistIndex(index + 1, true);
         return;
     }
+    if (!m_sources->playbackFolder().isEmpty() && entry.playlistFolder != m_sources->playbackFolder())
+        clearFolderPlayback();
+    if (m_project->playingSequence()) {
+        m_project->sequence()->active = false;
+        refreshSequenceUi();
+    }
+    if (m_shotPreview.a != entry.id) m_shotPreview = {};
     const auto source = entry.source;
     // The main transport is always A. Choosing the current B from the
     // playlist swaps the panes so the same clip never occupies both.
@@ -3191,16 +3331,22 @@ void MainWindow::removeSelectedClips()
         for (int i = 0; i < m_project->entries().size(); ++i) {
             const auto& entry = m_project->entries().at(i);
             if (ids.contains(entry.id) || !entry.canOpen()
-                || !m_sources->showsCategory(entry.category)) continue;
+                || !inPlaybackScope(entry)) continue;
             replacement = entry.id;
             if (i > m_project->activeIndex()) break;
         }
     }
+    if (m_project->playingSequence()) saveActiveReviewState();
     m_project->removeSources(ids);
+    if (m_project->playingSequence()) openSequence();
+    else if (m_project->sequence()) refreshSequenceUi();
     if (removingCurrent) {
         const int next = m_project->indexForId(replacement);
         if (next >= 0) activatePlaylistIndex(next);
-        else m_playback->closeMedia();
+        else {
+            clearFolderPlayback();
+            m_playback->closeMedia();
+        }
     }
 }
 
@@ -4263,23 +4409,31 @@ void MainWindow::chooseReferenceImage()
 
 void MainWindow::dragEnterEvent(QDragEnterEvent* event)
 {
-    const auto edit = droppedEdit(event->mimeData());
-    if ((event->possibleActions() & Qt::CopyAction)
-        && (!droppedMixSetup(event->mimeData()).isEmpty() || !edit.sources.isEmpty())) {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-        return;
+    handleFileDrag(this, event);
+}
+
+void MainWindow::handleFileDrag(QWidget* host, QDragEnterEvent* event)
+{
+    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+    if (!(event->possibleActions() & Qt::CopyAction)) { event->ignore(); return; }
+    const auto* mime = event->mimeData();
+    if (!droppedSingleFile(mime, project::ProjectSerializer::fileExtension()).isEmpty()) {
+        if (m_openingProject || m_viewer->isDrawing()) { event->ignore(); return; }
+    } else if (droppedSingleFile(mime, QStringLiteral("atkmix")).isEmpty() && droppedEdit(mime).edls.isEmpty()) {
+        bool hasFolder = false;
+        const auto paths = droppedMediaPaths(mime, &hasFolder);
+        if (paths.isEmpty()) { event->ignore(); return; }
+        if (host == this && m_sources->isVisible() && m_project->sequence() && canImportRoll(paths, hasFolder))
+            m_sources->showDropTarget(m_sources->mediaDropTarget(event->position().toPoint()));
     }
-    bool hasFolder = false;
-    const auto paths = droppedMediaPaths(event->mimeData(), &hasFolder);
-    if ((hasFolder || (m_viewer->annotateMode() && paths.size() == 1 && media::isStillImagePath(paths.first())))
-        && (event->possibleActions() & Qt::CopyAction)) {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    } else if (!hasFolder && (!paths.isEmpty() || (!edit.edls.isEmpty()
-               && m_commands->action(CommandId::ImportEdl)->isEnabled()))) {
-        event->acceptProposedAction();
-    } else event->ignore();
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+}
+
+void MainWindow::dragLeaveEvent(QDragLeaveEvent* event)
+{
+    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+    QMainWindow::dragLeaveEvent(event);
 }
 
 void MainWindow::dragMoveEvent(QDragMoveEvent* event)
@@ -4288,6 +4442,8 @@ void MainWindow::dragMoveEvent(QDragMoveEvent* event)
     // copy cursor even when Shift changes in flight, without probing paths
     // on every mouse move. Internal playlist moves stay in the list view.
     if (event->mimeData()->hasUrls() && (event->possibleActions() & Qt::CopyAction)) {
+        if (m_sources->showingDropTarget())
+            m_sources->showDropTarget(m_sources->mediaDropTarget(event->position().toPoint()));
         event->setDropAction(Qt::CopyAction);
         event->accept();
     } else {
@@ -4302,34 +4458,69 @@ void MainWindow::dropEvent(QDropEvent* event)
 
 void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
 {
-    const auto mix = droppedMixSetup(event->mimeData());
-    if (!mix.isEmpty() && (event->possibleActions() & Qt::CopyAction)) {
-        event->setDropAction(Qt::CopyAction);
+    m_sources->showDropTarget(SourcesPanel::DropTarget::None);
+    // Reading local files must never signal a move to Explorer, even with Shift.
+    if (!(event->possibleActions() & Qt::CopyAction)) { event->ignore(); return; }
+    event->setDropAction(Qt::CopyAction);
+    const auto path = droppedSingleFile(event->mimeData(), project::ProjectSerializer::fileExtension());
+    if (!path.isEmpty()) {
+        if (m_openingProject || m_viewer->isDrawing()) {
+            event->ignore();
+            return;
+        }
         event->accept();
-        m_editReview->loadSetup(mix);
+        // Let Explorer finish the drag before entering a modal save/open dialog.
+        QMetaObject::invokeMethod(this, [this, path, generation = m_projectGeneration] {
+            if (generation != m_projectGeneration || m_openingProject || m_viewer->isDrawing()) return;
+            if (isVideoFullScreen()) exitVideoFullScreen();
+            if (confirmDiscardChanges()) openProjectFile(path);
+        }, Qt::QueuedConnection);
+        return;
+    }
+    const auto mix = droppedSingleFile(event->mimeData(), QStringLiteral("atkmix"));
+    if (!mix.isEmpty()) {
+        event->accept();
+        if (m_project->playingSequence()) {
+            configureSequence(EditReviewProfile::fromSequence(*m_project->sequence()));
+            if (auto* setup = qobject_cast<EditReviewDialog*>(m_sequenceDialog.data())) setup->loadFile(mix);
+        } else m_editReview->loadSetup(mix);
         return;
     }
     const auto edit = droppedEdit(event->mimeData());
-    if (!edit.sources.isEmpty() && (event->possibleActions() & Qt::CopyAction)) {
-        event->setDropAction(Qt::CopyAction);
+    if (!edit.edls.isEmpty()
+        && (m_project->playingSequence() || (edit.sources.isEmpty() && !m_playback->hasMedia()))) {
+        event->accept();
+        auto profile = m_editReview->profile();
+        if (profile.edls != edit.edls) profile.otherAudio.clear();
+        profile.edls = edit.edls;
+        profile.guide.clear();
+        profile.startTC.clear();
+        profile.offset48k = 0;
+        configureSequence(profile, edit.sources);
+        return;
+    }
+    if (!edit.sources.isEmpty()) {
         event->accept();
         m_editReview->selectEdit(edit.edls, edit.sources);
         return;
     }
     if (!edit.edls.isEmpty() && m_commands->action(CommandId::ImportEdl)->isEnabled()) {
-        event->acceptProposedAction();
+        event->accept();
         importEdl(edit.edls);
         return;
     }
     bool hasFolder = false;
     const QStringList paths = droppedMediaPaths(event->mimeData(), &hasFolder);
     if (paths.isEmpty()) { event->ignore(); return; }
-    if (hasFolder) {
-        // Shift requests recursion. Never signal a move to Explorer.
-        if (!(event->possibleActions() & Qt::CopyAction)) { event->ignore(); return; }
-        event->setDropAction(Qt::CopyAction);
+    const bool roll = host == this
+        ? !isShowingReviewLibrary()
+            && m_sources->mediaDropTarget(event->position().toPoint()) == SourcesPanel::DropTarget::Roll
+        : m_project->playingSequence();
+    if (hasFolder || (roll && canImportRoll(paths, hasFolder))) {
         event->accept();
-        addPlaylistFolders(paths, event->modifiers().testFlag(Qt::ShiftModifier));
+        const bool recursive = hasFolder && event->modifiers().testFlag(Qt::ShiftModifier);
+        if (roll) importSequenceRoll(paths, recursive);
+        else addPlaylistFolders(paths, recursive);
         return;
     }
     // A single picture on the drawing surface is a reference. Playlists,
@@ -4340,28 +4531,29 @@ void MainWindow::handleFileDrop(QWidget* host, QDropEvent* event)
         if (QRectF(m_viewer->rect()).contains(point)) {
             // Do not fall through to media import during a gesture, an edit
             // or a pending load. Explorer must never see a successful move.
-            if (!(event->possibleActions() & Qt::CopyAction) || m_pendingImage || !canEditImage()
+            if (m_pendingImage || !canEditImage()
                 || !m_viewer->transform().imageRect().contains(point)) {
                 event->ignore();
                 return;
             }
-            event->setDropAction(Qt::CopyAction);
             event->accept();
             startImageInsert(ImageInput::File, paths.first(), m_viewer->widgetToNormalized(point));
             return;
         }
     }
-    event->acceptProposedAction();
+    event->accept();
     m_lastMediaDirectory = QFileInfo(paths.first()).absolutePath();
     addMediaFiles(paths);
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_viewer && event->type() == QEvent::ContextMenu && m_project->sequence()
+        && sequenceContextMenu(static_cast<QContextMenuEvent*>(event)->globalPos())) return true;
     if (watched == m_videoFullscreenWindow) {
         // The detached viewer belongs to another top-level window.
         switch (event->type()) {
-        case QEvent::DragEnter: dragEnterEvent(static_cast<QDragEnterEvent*>(event)); return true;
+        case QEvent::DragEnter: handleFileDrag(m_videoFullscreenWindow, static_cast<QDragEnterEvent*>(event)); return true;
         case QEvent::DragMove: dragMoveEvent(static_cast<QDragMoveEvent*>(event)); return true;
         case QEvent::Drop: handleFileDrop(m_videoFullscreenWindow, static_cast<QDropEvent*>(event)); return true;
         default: break;
@@ -4561,7 +4753,7 @@ int MainWindow::defaultComparisonBIndex(int sourceAIndex) const
     return -1;
 }
 
-void MainWindow::enterComparison()
+void MainWindow::enterComparison(QUuid preferred)
 {
     QAction* toggle = m_commands->action(CommandId::ToggleComparison);
     if (isComparisonActive()) return;
@@ -4569,8 +4761,8 @@ void MainWindow::enterComparison()
     if (m_viewer->annotateMode()) setAnnotateMode(false);
     if (isVideoFullScreen()) exitVideoFullScreen();
     const int a = m_project->activeIndex();
-    int b = defaultComparisonBIndex(a);
-    if (m_editReview->enabled() && sourceUsableForComparison(a) && b >= 0) {
+    int b = preferred.isNull() ? defaultComparisonBIndex(a) : m_project->indexForId(preferred);
+    if (preferred.isNull() && m_editReview->enabled() && sourceUsableForComparison(a) && b >= 0) {
         const auto& entries = m_project->entries();
         const auto& current = entries.at(a).source->filePath();
         for (int i = 1; i < entries.size(); ++i) {
@@ -4582,7 +4774,7 @@ void MainWindow::enterComparison()
             }
         }
     }
-    if (!sourceUsableForComparison(a) || b < 0
+    if (!sourceUsableForComparison(a) || !sourceUsableForComparison(b)
         || !m_compare->setSources(m_project->entries().at(a).id, m_project->entries().at(b).id)) {
         if (toggle) { QSignalBlocker blocker(toggle); toggle->setChecked(false); }
         statusBar()->showMessage(tr("A/B Comparison requires two available media sources."), 5000);
@@ -5470,6 +5662,20 @@ qint64 MainWindow::annotationMediaTimeUs(qint64 frameIndex) const
 
 void MainWindow::refreshViewerAnnotations()
 {
+    if (m_project->playingSequence()) {
+        const auto& frame = m_playback->currentVideoFrame();
+        const int row = frame.sequenceSource.isNull() ? -1 : m_project->indexForId(frame.sequenceSource);
+        if (row >= 0 && m_shownTake != frame.sequenceSource) {
+            m_shownTake = frame.sequenceSource;
+            m_takeAnnotations.reset(m_project->entries().at(row).annotations, m_layers.visible());
+        }
+        m_shown = row >= 0 && frame.sequenceFrame >= 0
+            ? m_takeAnnotations.at(frame.sequenceFrame, m_holdMode != annotation::HoldMode::Off)
+            : annotation::DisplayAnnotations{};
+        m_viewer->setAnnotationFrame(m_shown.frame);
+        m_viewer->setGhostFrames(m_displayedFrameIndex, {});
+        return;
+    }
     m_shown = m_displayedFrameIndex >= 0
         ? m_annotationView.at(m_displayedFrameIndex, m_holdMode != annotation::HoldMode::Off)
         : annotation::DisplayAnnotations{};

@@ -1,6 +1,7 @@
 #include "AafFixture.h"
 #include "media/AafMix.h"
 #include "media/EditAudio.h"
+#include "media/EditAudioSync.h"
 #include "media/MediaSource.h"
 #include "playback/CompareSession.h"
 #include "playback/CompareVideoLane.h"
@@ -17,11 +18,13 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QDataStream>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMimeData>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -30,6 +33,8 @@
 #include <QToolButton>
 #include <QTest>
 #include <QUrl>
+#include <QtEndian>
+#include <cmath>
 
 using namespace atk;
 
@@ -56,6 +61,38 @@ QString track(const QTemporaryDir& dir, const QByteArray& contents = edit,
     QFile file(dir.filePath(name));
     if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) return {};
     return file.fileName();
+}
+
+QByteArray testWave(const QByteArray& pcm, int hz = 48000, qint64 stamp = -1)
+{
+    QByteArray bytes;
+    QDataStream stream(&bytes, QIODevice::WriteOnly);
+    stream.setByteOrder(QDataStream::LittleEndian);
+    stream.writeRawData("RIFF", 4);
+    stream << quint32(36 + pcm.size() + (stamp >= 0 ? 610 : 0));
+    stream.writeRawData("WAVEfmt ", 8);
+    stream << quint32(16) << quint16(1) << quint16(1) << quint32(hz) << quint32(hz * 2)
+           << quint16(2) << quint16(16);
+    if (stamp >= 0) {
+        QByteArray bext(602, '\0');
+        qToLittleEndian(quint64(stamp), bext.data() + 338);
+        stream.writeRawData("bext", 4);
+        stream << quint32(bext.size());
+        stream.writeRawData(bext.constData(), bext.size());
+    }
+    stream.writeRawData("data", 4);
+    stream << quint32(pcm.size());
+    return bytes + pcm;
+}
+
+QByteArray noise(int n, quint32 seed)
+{
+    QByteArray pcm(n * 2, Qt::Uninitialized);
+    for (int i = 0; i < n; ++i) {
+        seed = 1664525 * seed + 1013904223;
+        qToLittleEndian(qint16((seed >> 18) - 8192), pcm.data() + 2 * i);
+    }
+    return pcm;
 }
 
 media::MediaMetadata clip(const QString& name, int frames = 48)
@@ -103,6 +140,9 @@ private slots:
     void avidNamesAndMotion();
     void mismatchAndSetup();
     void automaticAudio();
+    void audioPlacement();
+    void audioAlignment();
+    void switchAudio();
     void dropEditBeforeOpeningTake();
     void companionTakes();
     void sampleGridAndSilence();
@@ -309,7 +349,7 @@ void TestEditReview::automaticAudio()
     auto selected = Selection::discover(files, {aaf});
     QCOMPARE(selected.path, wave);
     QVERIFY(selected.info.error.isEmpty());
-    QVERIFY(selected.timecodeSource.isEmpty());
+    QVERIFY(selected.candidates.contains(wave) && selected.candidates.contains(aaf));
     const auto other = temp.filePath(QStringLiteral("other_fullmix.wav"));
     QVERIFY(QFile::copy(guide, other));
     selected = Selection::discover(files);
@@ -324,6 +364,142 @@ void TestEditReview::automaticAudio()
     dialog.setProfile({files, other, rate, origin});
     QTRY_VERIFY(dialog.findChild<QPushButton*>(QStringLiteral("EditApply"))->isEnabled());
     QCOMPARE(dialog.profile().guide, other);
+}
+
+void TestEditReview::audioPlacement()
+{
+    QTemporaryDir dir;
+    const auto row = QByteArray("008 AX AA C 01:00:00:00 01:00:04:00 01:00:00:00 01:00:04:00\n"
+                                "*FROM CLIP NAME:  main.wav\n");
+    const auto edl = track(dir, edit + row);
+    const auto index = timeline::EditReview::read({edl}, rate);
+    QVERIFY(index.audio().has_value());
+    QCOMPARE(index.audio()->clip, QStringLiteral("main.wav"));
+    QCOMPARE(index.events().size(), 7);
+    const auto extra = track(dir, row, QStringLiteral("show_V2.edl"));
+    QCOMPARE(timeline::EditReview::read({edl, extra}, rate).audio(), index.audio());
+    track(dir, row + "009 FX A C 00:00:01:00 00:00:02:00 01:00:04:00 01:00:05:00\n", QStringLiteral("show_V2.edl"));
+    const auto multi = timeline::EditReview::read({edl, extra}, rate);
+    QVERIFY(multi.error().isEmpty() && !multi.audio().has_value());
+    const auto pcm = noise(4 * 48000, 91);
+    const auto main = track(dir, testWave(pcm), QStringLiteral("main.wav"));
+    const auto file = media::EditAudioSelection::discover({edl}, {}, main);
+    const auto fromRow = media::EditAudioSync::align(file, index);
+    QCOMPARE(fromRow.startFrame, 86400);
+    QCOMPARE(fromRow.origin, media::EditAudioSync::Origin::Edl);
+
+    // 23.976 and sub-frame positioning must survive conversion from a
+    // different native sample rate, including the sign used for playback.
+    const auto fractional = timeline::EditReview::read({edl}, {24000, 1001});
+    const qint64 start = 86400LL * 2002 + 480;
+    const auto stem = track(dir, testWave(noise(3 * 44100, 1), 44100, start * 147 / 160),
+                            QStringLiteral("isolated.bwf"));
+    auto timed = media::EditAudioSelection::discover({edl}, {}, stem);
+    QCOMPARE(timed.info.broadcastStart48k, start);
+    timed.candidates.clear();
+    const auto sync = media::EditAudioSync::align(timed, fractional);
+    QCOMPARE(sync.origin, media::EditAudioSync::Origin::Broadcast);
+    QCOMPARE(sync.startFrame, 86400);
+    QCOMPARE(sync.offset48k, -480);
+    timed.info.broadcastStart48k = 0;
+    QVERIFY(media::EditAudioSync::align(timed, fractional).startFrame < 0);
+}
+
+void TestEditReview::audioAlignment()
+{
+    using Sync = media::EditAudioSync;
+    QTemporaryDir dir;
+    const auto edl = track(dir, edit + "008 main.wav AA C 00:59:50:00 01:00:04:00 00:59:50:00 01:00:04:00\n");
+    const auto index = timeline::EditReview::read({edl}, rate);
+    QVERIFY(index.audio());
+    QByteArray full(10 * 48000 * 2, '\0');
+    for (int i = 0; i < 2880; ++i)
+        qToLittleEndian(qint16(8000 * std::sin(i * std::acos(-1.) / 24)), full.data() + (7 * 48000 + i) * 2);
+    full += noise(4 * 48000, 417);
+    const auto main = track(dir, testWave(full), QStringLiteral("main.wav"));
+    const auto align = [&](const QByteArray& bytes) {
+        const auto path = track(dir, bytes, QStringLiteral("01.wav"));
+        return Sync::align(media::EditAudioSelection::discover({edl}, {}, path), index);
+    };
+    const auto linked = align(testWave(full));
+    QVERIFY(linked.syncPop);
+    QCOMPARE(linked.reference, main);
+    QCOMPARE(linked.check, Sync::Check::Confirmed);
+    QCOMPARE(linked.startFrame, 86160);
+
+    // The head and tail have both been trimmed, so neither boundary
+    // predicts the new origin. A single countdown pop supplies a hint.
+    const auto shorter = align(testWave(full.mid(2 * 48000 * 2, 11 * 48000 * 2)));
+    QVERIFY(shorter.syncPop);
+    QCOMPARE(shorter.check, Sync::Check::Confirmed);
+    QCOMPARE(shorter.startFrame, 86160 + 2 * 24);
+    QCOMPARE(shorter.offset48k, 0);
+    const auto trimmed = align(testWave(full.mid((10 * 48000 + 500) * 2)));
+    QVERIFY(!trimmed.syncPop);
+    QCOMPARE(trimmed.check, Sync::Check::Confirmed);
+    QCOMPARE(trimmed.startFrame, 86400);
+    QCOMPARE(trimmed.offset48k, -500);
+    const auto badClock = align(testWave(full.mid(10 * 48000 * 2), 48000, 86401LL * 2000));
+    QCOMPARE(badClock.check, Sync::Check::Conflict);
+
+    // Duration, silence, one tone or a common leader alone cannot confirm
+    // a new edit. Two independent programme windows are needed.
+    for (const auto& other : {QByteArray(full.size(), '\0'), noise(full.size() / 2, 44),
+                             full.left(10 * 48000 * 2) + noise(4 * 48000, 98)}) {
+        const auto unknown = align(testWave(other));
+        QVERIFY(unknown.startFrame < 0 && unknown.check != Sync::Check::Confirmed);
+    }
+    // Sparse effects may be silent at all the initial probe positions.
+    const auto busy = noise(14 * 48000, 578);
+    track(dir, testWave(busy), QStringLiteral("main.wav"));
+    QByteArray sparse(busy.size(), '\0');
+    for (int second : {8, 12}) {
+        const int pos = second * 48000 * 2;
+        sparse.replace(pos, 2 * 48000, busy.mid(pos, 2 * 48000));
+    }
+    const auto isolated = align(testWave(sparse, 48000, 86160LL * 2000));
+    QCOMPARE(isolated.check, Sync::Check::Confirmed);
+    QCOMPARE(isolated.offset48k, 0);
+    const auto silent = align(testWave(QByteArray(full.size(), '\0'), 48000, 86160LL * 2000));
+    QCOMPARE(silent.startFrame, 86160);
+    QCOMPARE(silent.check, Sync::Check::Inconclusive);
+}
+
+void TestEditReview::switchAudio()
+{
+    QTemporaryDir dir;
+    const auto edl = track(dir);
+    const auto a = track(dir, testWave(noise(48000 * 3, 9), 48000, 86400LL * 2000), QStringLiteral("a.wav"));
+    const auto b = track(dir, testWave(noise(48000 * 3, 7), 48000, 86401LL * 2000 + 500), QStringLiteral("b.wav"));
+    ui::EditReviewDialog dialog({{edl}, a, rate, origin, 8, 0, 72});
+    auto* choices = dialog.findChild<QComboBox*>(QStringLiteral("EditAudioSource"));
+    auto* apply = dialog.findChild<QPushButton*>(QStringLiteral("EditApply"));
+    auto* align = dialog.findChild<QPushButton*>(QStringLiteral("EditAlignAudio"));
+    QVERIFY(choices && apply && align);
+    QTRY_VERIFY(apply->isEnabled());
+    QCOMPARE(choices->count(), 2);
+    QCOMPARE(dialog.profile().offset48k, 72);
+    choices->activated(choices->findData(b));
+    QTRY_VERIFY(apply->isEnabled());
+    QCOMPARE(dialog.profile().guide, b);
+    QCOMPARE(dialog.profile().startTC, QStringLiteral("01:00:00:01"));
+    QCOMPARE(dialog.profile().offset48k, -500);
+    const auto saved = ui::EditReviewProfile::parse(dialog.profile().serialize());
+    QVERIFY(saved && saved->otherAudio.contains(a));
+    dialog.setProfile(*saved);
+    QTRY_VERIFY(apply->isEnabled());
+    dialog.selectAudio(a);
+    QTRY_VERIFY(apply->isEnabled());
+    QCOMPARE(dialog.profile().offset48k, 72);
+    align->click();
+    QTRY_VERIFY(apply->isEnabled());
+    QCOMPARE(dialog.profile().offset48k, 0);
+    dialog.selectAudio(b);
+    dialog.selectAudio(a);
+    QTRY_VERIFY(apply->isEnabled());
+    QCOMPARE(dialog.profile().guide, a);
+    QCOMPARE(dialog.profile().startTC, origin);
+    QCOMPARE(dialog.profile().offset48k, 0);
 }
 
 void TestEditReview::dropEditBeforeOpeningTake()
@@ -478,7 +654,10 @@ void TestEditReview::playAndSwitch()
     QVERIFY(dialog);
     auto* apply = dialog->findChild<QPushButton*>(QStringLiteral("EditApply"));
     QVERIFY(apply && !apply->isEnabled());
-    const ui::EditReviewProfile profile{{track(dir)}, guide, rate, origin, 8, 0, 0, true};
+    ui::EditReviewProfile profile{{track(dir)}, guide, rate, origin, 8, 0, 0, true};
+    const auto stem = dir.filePath(QStringLiteral("isolated.wav"));
+    QVERIFY(QFile::copy(guide, stem));
+    profile.otherAudio.insert(stem, {86402, -482});
     dialog->setProfile(profile);
     QTRY_VERIFY(apply->isEnabled());
     QCOMPARE(apply->text(), QStringLiteral("チェック開始"));
@@ -495,6 +674,17 @@ void TestEditReview::playAndSwitch()
     QVERIFY(window.inOutToggle()->toolTip().contains(QStringLiteral("［素材全尺］")));
     QVERIFY(details->text().contains(QStringLiteral("中抜き 4コマ")));
     QVERIFY(next->isEnabled() && prev->isEnabled());
+    auto* quick = bar->findChild<QToolButton*>(QStringLiteral("EditQuickAudio"));
+    QVERIFY(quick && quick->isVisible() && quick->menu()->actions().size() == 2);
+    player->seekFrame(15);
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, 15);
+    quick->menu()->actions().last()->trigger();
+    QTRY_VERIFY(player->editAudio().request.path == stem && !player->editAudioPending());
+    QCOMPARE(player->editAudio().request.offset48k, -482);
+    QCOMPARE(player->editPosition(), 7);
+    quick->menu()->actions().last()->trigger();
+    QTRY_VERIFY(player->editAudio().request.path == guide && !player->editAudioPending());
+    QTRY_COMPARE(player->currentVideoFrame().frameIndex, 15);
     QSignalSpy reads(player, &PlaybackController::requestEditAudio);
     player->seekFrame(15);
     QTRY_COMPARE(player->currentVideoFrame().frameIndex, 15);

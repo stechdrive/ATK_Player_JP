@@ -110,6 +110,7 @@ void MainWindow::refreshLayerAccess()
 
 void MainWindow::refreshAnnotationView()
 {
+    m_shownTake = {};
     m_annotationView.reset(m_annotations->annotations(), m_layers.visible());
     refreshViewerAnnotations();
     m_timelineWidget->setAnnotatedFrames(m_annotationView.visible().annotatedFrames());

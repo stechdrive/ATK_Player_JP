@@ -92,6 +92,7 @@ private slots:
     void variableRateStepsFollowDecodedPictures();
     void fiveFrameStepsCrossViewportAndStopAtSourceEdges();
     void fastStepRepeatsAccumulateWithoutDecodeBacklog();
+    void playImmediatelyAfterUncachedSeek();
     void automaticRangeStartMatchesManualSeekEpoch();
     void stoppedRangeMutationReanchorsAtCurrentFrame();
     void ordinaryPauseResumeKeepsEpochClean();
@@ -403,6 +404,26 @@ void TestPlaybackInteraction::fastStepRepeatsAccumulateWithoutDecodeBacklog()
     playback.stepByFrames(-5);
     QCOMPARE(playback.navigationFrame(), 132);
     QTRY_COMPARE_WITH_TIMEOUT(playback.currentVideoFrame().frameIndex, 132, 5000);
+}
+
+void TestPlaybackInteraction::playImmediatelyAfterUncachedSeek()
+{
+    Fixture fixture;
+    QVERIFY(fixture.open(rangeStartFixture()));
+    auto& pc = fixture.playback;
+    QTRY_COMPARE_WITH_TIMEOUT(pc.currentVideoFrame().frameIndex, qint64(0), 5000);
+    pc.seekFrame(80);
+    QTRY_COMPARE_WITH_TIMEOUT(pc.currentVideoFrame().frameIndex, qint64(80), 5000);
+
+    QSignalSpy presented(&pc, &PlaybackController::frameChanged);
+    pc.seekFrame(20);
+    QCOMPARE(pc.state(), PlayerState::Seeking);
+    pc.play();
+    QTRY_VERIFY_WITH_TIMEOUT(pc.isPlaying() && !presented.isEmpty(), 5000);
+    const auto first = qvariant_cast<atk::media::VideoFrame>(presented.first().at(0));
+    QCOMPARE(first.frameIndex, qint64(20));
+    QCOMPARE(pc.playbackOriginUs(), first.ptsUs);
+    pc.pause();
 }
 
 void TestPlaybackInteraction::automaticRangeStartMatchesManualSeekEpoch()

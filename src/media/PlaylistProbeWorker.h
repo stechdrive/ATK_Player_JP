@@ -19,7 +19,7 @@ public slots:
     /// `still` is the source's hold when `path` is a still image: the probed
     /// frame count of a still is the hold, so it must match playback's.
     void probe(const QUuid& sourceId, const QString& path, quint64 token,
-               const atk::media::ImageSourceOptions& still = {});
+               const atk::media::ImageSourceOptions& still = {}, bool verifyTake = false);
 
 signals:
     void probeFinished(QUuid sourceId, QString path, quint64 token,

@@ -30,7 +30,55 @@ int drawBadge(QPainter* painter, const QPoint& at, const QString& iconName, int 
     return iconSize + 3 + QFontMetrics(font).horizontalAdvance(text) + 10;
 }
 
+void drawFolder(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index)
+{
+    const auto band = option.rect.adjusted(4, 2, -4, 0);
+    const QRect row(band.left(), band.top(), band.width(), PlaylistCardDelegate::kFolderHeight - 4);
+    const bool collapsed = index.data(playlistrole::FolderCollapsed).toBool();
+    const bool playing = index.data(playlistrole::FolderPlaying).toBool();
+    const int position = collapsed ? index.data(playlistrole::FolderPosition).toInt() : 0;
+    const auto play = PlaylistCardDelegate::folderPlayRect(option.rect);
+    const auto dpr = painter->device()->devicePixelRatioF();
+    painter->save();
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(playing ? theme::cardSelected() : theme::cardBackground());
+    painter->drawRoundedRect(row, 4, 4);
+    const auto icon = [&](int x, const QString& name, const QColor& color) {
+        painter->drawPixmap(x, row.top() + (row.height() - 16) / 2,
+                            icons::pixmap(name, QSize(16, 16), color, dpr));
+    };
+    icon(row.left() + 4, collapsed ? QStringLiteral("chevron-right") : QStringLiteral("chevron-down"),
+         theme::textSecondary());
+    icon(row.left() + 24, collapsed ? QStringLiteral("folder") : QStringLiteral("folder-open"),
+         (playing || position) ? theme::accent() : theme::iconNormal());
+    painter->setBrush(playing ? theme::accentFill() : theme::badgeBackground());
+    painter->drawRoundedRect(play.adjusted(1, 3, -3, -3), 4, 4);
+    icon(play.left() + (play.width() - 16) / 2, QStringLiteral("play"), theme::textOnAccent());
+
+    QFont font = option.font;
+    font.setBold(true);
+    painter->setFont(font);
+    const QFontMetrics metrics(font);
+    QString count = QString::number(index.data(playlistrole::FolderCount).toInt());
+    if (position > 0) count.prepend(QString::number(position) + QLatin1Char('/'));
+    const int countWidth = metrics.horizontalAdvance(count);
+    const QRect text = row.adjusted(46, 0, -play.width() - 9, 0);
+    painter->setPen(position ? theme::accent() : theme::textSecondary());
+    painter->drawText(text, Qt::AlignRight | Qt::AlignVCenter, count);
+    painter->setPen(theme::textPrimary());
+    const auto title = index.data(playlistrole::FolderHeading).toString();
+    const auto nameRect = text.adjusted(0, 0, -countWidth - 8, 0);
+    painter->drawText(nameRect, Qt::AlignLeft | Qt::AlignVCenter,
+                      metrics.elidedText(title, Qt::ElideMiddle, nameRect.width()));
+    painter->restore();
+}
+
 } // namespace
+
+QRect PlaylistCardDelegate::folderPlayRect(const QRect& itemRect)
+{
+    return QRect(itemRect.right() - 38, itemRect.top() + 2, 35, kFolderHeight - 4);
+}
 
 int PlaylistCardDelegate::numberGutterWidth(const QFont& font)
 {
@@ -41,8 +89,12 @@ int PlaylistCardDelegate::numberGutterWidth(const QFont& font)
 
 QSize PlaylistCardDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
-    const bool heading = !index.data(playlistrole::GroupHeading).toString().isEmpty();
-    return QSize(option.rect.width() > 0 ? option.rect.width() : 240, kCardHeight + (heading ? kHeadingHeight : 0));
+    int height = index.data(playlistrole::FolderHeading).toString().isEmpty() ? 0 : kFolderHeight;
+    if (!index.data(playlistrole::FolderCollapsed).toBool()) {
+        height += kCardHeight;
+        if (!index.data(playlistrole::GroupHeading).toString().isEmpty()) height += kHeadingHeight;
+    }
+    return QSize(option.rect.width() > 0 ? option.rect.width() : 240, height);
 }
 
 void PlaylistCardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -56,12 +108,23 @@ void PlaylistCardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
     const bool active = index.data(playlistrole::Active).toBool();
     const bool unavailable = index.data(playlistrole::Unavailable).toBool();
 
+    // Reserve a band on the first card, keeping row numbers and source IDs
+    // intact even when only the folder is visible.
+    QRect cardRect = option.rect;
+    if (!index.data(playlistrole::FolderHeading).toString().isEmpty()) {
+        drawFolder(painter, option, index);
+        cardRect.setTop(cardRect.top() + kFolderHeight);
+    }
+    if (index.data(playlistrole::FolderCollapsed).toBool()) {
+        painter->restore();
+        return;
+    }
+
     // A category group starts here: its name and clip count, with a rule,
     // above the card.
-    QRect cardRect = option.rect;
     if (const QString heading = index.data(playlistrole::GroupHeading).toString(); !heading.isEmpty()) {
-        const QRect band(option.rect.left() + 8, option.rect.top(), option.rect.width() - 16, kHeadingHeight);
-        cardRect.setTop(option.rect.top() + kHeadingHeight);
+        const QRect band(cardRect.left() + 8, cardRect.top(), cardRect.width() - 16, kHeadingHeight);
+        cardRect.setTop(cardRect.top() + kHeadingHeight);
         QFont headingFont = option.font;
         headingFont.setPixelSize(11);
         headingFont.setBold(true);

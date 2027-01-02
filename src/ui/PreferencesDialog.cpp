@@ -11,7 +11,6 @@
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -390,7 +389,7 @@ void PreferencesDialog::populateShortcutTable()
     for (const commands::CommandDefinition& definition : commands::allCommands()) {
         const int row = m_shortcutTable->rowCount();
         m_shortcutTable->insertRow(row);
-        auto* name = new QTableWidgetItem(QCoreApplication::translate("Command", definition.displayName));
+        auto* name = new QTableWidgetItem(definition.shortcutTitle());
         name->setData(Qt::UserRole, QString::fromLatin1(definition.key));
         m_shortcutTable->setItem(row, 0, name);
         m_shortcutTable->setItem(row, 1, new QTableWidgetItem);
@@ -433,7 +432,7 @@ void PreferencesDialog::assignSelectedShortcut(const QKeySequence& sequence)
     const QString conflict = conflictingCommand(m_shortcuts, key, sequence);
     if (!conflict.isEmpty()) {
         const commands::CommandDefinition* definition = commands::find(conflict);
-        const QString name = definition ? QCoreApplication::translate("Command", definition->displayName) : conflict;
+        const QString name = definition ? definition->shortcutTitle() : conflict;
         const auto answer = QMessageBox::question(this, tr("Shortcut Conflict"),
             tr("%1 is already assigned to %2. Replace the existing assignment?")
                 .arg(sequence.toString(QKeySequence::NativeText), name),

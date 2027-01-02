@@ -226,8 +226,9 @@ void MainWindow::probeNextRelink()
         job.token = m_nextProbeToken++;
         QMetaObject::invokeMethod(m_probeWorker,
             [worker = m_probeWorker, job = m_relink, token = job.token, id = target.id,
-             path = target.path, options = target.options] {
-                if (!job->canceled) worker->probe(id, path, token, options);
+             path = target.path, options = target.options,
+             verifyTake = m_project->sequence() && m_project->sequence()->takes.contains(target.id)] {
+                if (!job->canceled) worker->probe(id, path, token, options, verifyTake);
             }, Qt::QueuedConnection);
         return;
     }
@@ -275,8 +276,16 @@ void MainWindow::applyRelink()
         if (m_project->relinkSource(first.id, replacement, first.metadata.effectiveFrameCount()))
             changed.insert(first.id);
     }
-    if (changed.isEmpty()) return;
-    if (m_project->activeIndex() < 0 || changed.contains(m_project->currentSourceId())) {
+    if (changed.isEmpty()) {
+        if (m_project->sequence() && m_project->sequence()->takes.contains(first.id))
+            QMessageBox::warning(this, tr("Relink Media"),
+                tr("The file does not match this take. Drop the new roll into the player to review it separately."));
+        return;
+    }
+    if (m_project->playingSequence()) {
+        saveActiveReviewState();
+        openSequence();
+    } else if (m_project->activeIndex() < 0 || changed.contains(m_project->currentSourceId())) {
         const auto id = m_project->activeIndex() < 0 ? first.id : m_project->currentSourceId();
         m_project->setActiveIndex(-1);
         activatePlaylistIndex(m_project->indexForId(id), false);

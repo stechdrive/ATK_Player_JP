@@ -124,6 +124,74 @@ class UserGuideTests(unittest.TestCase):
             self.assertIn(step, procedure)
             procedure = procedure.split(step, 1)[1]
 
+    def test_sequence_review_has_direct_routes_and_return_instructions(self):
+        index = self.body.find("main/table")
+        for anchor in ("sequence", "sequence-reference", "sequence-roll", "sequence-return"):
+            self.assertIsNotNone(index.find(f"./tr/td/a[@href='#{anchor}']"))
+        chapter = self.html.split('<h2 id="sequence">')[1].split("<h2", 1)[0]
+        for label in ("［編集］→［通しチェックの設定…］", "［通しチェックを作成］",
+                      "［取り込み結果…］", "［今回の変更だけ］", "［前のテイクと比較］", "［通しチェックに戻る］",
+                      "同名", "使用コマ", "通し映像", ".atkproj", "［表示］→［プレイリスト］", "F4",
+                      "［バラチェック］の一覧", "［通しチェック］にドロップ", "EDLにない動画"):
+            self.assertIn(label, chapter)
+
+    def test_cut_navigation_is_linked_from_the_index_and_shortcut_table(self):
+        self.assertIsNotNone(self.body.find("main/table/tr/td/a[@href='#sequence-cuts']"))
+        section = self.html.split('<h3 id="sequence-cuts">')[1].split("<h3", 1)[0]
+        shortcuts = self.html.split('<h2 id="keys">')[1]
+        for key, direction in (("↑", "前"), ("↓", "次")):
+            command = f"［表示］→［{direction}のカットへ］"
+            self.assertIn(f"<code>{key}</code>（{command}）", section)
+            row = shortcuts.split(f"<tr><td><code>{key}</code></td>", 1)[1].split("</tr>", 1)[0]
+            self.assertIn('href="#sequence-cuts"', row)
+            self.assertIn(command, row)
+            self.assertIn(f"［表示］→［{direction}の尺マーカーへ］", row)
+        for term in ("再生中", "一時停止中", "［今回の変更だけ］", "バラチェック"):
+            self.assertIn(term, section)
+
+    def test_reference_movie_and_coverage_instructions(self):
+        section = self.html.split('<h3 id="sequence-reference">')[1].split("<h3", 1)[0]
+        for step in ("［編集］→［通しチェックの設定…］", "［通し映像］", "［動画を選択…］",
+                     "［編集fps］", "［音源を選択…］", "［通し映像の開始TC］", "埋め込みTC",
+                     "［詳細を表示］", "不足する区間", "どのカットとも重ならない", "［解除］", "［適用］"):
+            self.assertIn(step, section)
+        self.assertNotIn("仮V編", self.article)
+        catalog = (ROOT / "translations" / "atk_ja.ts").read_text(encoding="utf-8")
+        self.assertNotIn("仮V編", catalog)
+
+    def test_separate_waves_have_a_timing_route(self):
+        self.assertIsNotNone(self.body.find("main/table/tr/td/a[@href='#mix-stems']"))
+        section = self.html.split('<h3 id="mix-stems">')[1].split("<h3", 1)[0]
+        for step in ("SEや台詞", "［編集］→［通しチェックの設定…］", "［編集］→［編集音声チェックの設定…］",
+                     "［音源］", "［音源を選択…］", "［音声の開始TC］", "00:59:50:00", "01:00:00:00",
+                     "［自動で合わせる］", "BWF", "同期音", "波形の一致を確認", "波形の一致は未確認",
+                     "タイムラインの上に［音源］", "チェックが付いたファイル",
+                     "［同期調整（48 kHz）］", "［設定を保存…］", ".atkmix", "［設定を開く…］"):
+            self.assertIn(step, section)
+
+    def test_playlist_uses_the_sequence_mix_without_repeating_setup(self):
+        audio = self.html.split('<h2 id="edit-audio">')[1].split("<ol>", 1)[0]
+        self.assertIn('href="#sequence-return"', audio)
+        section = self.html.split('<h3 id="sequence-return">')[1].split("<h3", 1)[0].split("<h2", 1)[0]
+        for step in ("通しの音でバラチェック", "ダブルクリック", "旧テイク", "［TCを選択］",
+                     "素材の音に戻す", "［編集］→［編集音声チェック］", "Ctrl+Alt+M"):
+            self.assertIn(step, section)
+
+    def test_folder_playback_has_a_direct_route_and_an_exit(self):
+        index = self.body.find("main/table")
+        self.assertIsNotNone(index.find("./tr/td/a[@href='#play-folder']"))
+        section = self.html.split('<h3 id="play-folder">')[1].split("<h3", 1)[0]
+        for step in ("［表示］→［プレイリスト］", "F4", "［バラチェック］", "フォルダー名",
+                     "［すべて展開］", "［すべて畳む］", "▶", "［このフォルダーだけ連続再生］",
+                     "［解除］", "［すべてのカテゴリ］", "Shift", "Ctrl+S"):
+            self.assertIn(step, section)
+
+    def test_reopen_project_by_drop(self):
+        section = self.html.split('<h3 id="save-project">')[1].split("<h3", 1)[0]
+        for step in (".atkproj", "1件だけ", "ドロップ", "［ファイル］→［プロジェクトを開く…］",
+                     "プレイリストごと切り替わります", "通しチェックを含むプロジェクト（v10）", "Ctrl+Shift+S"):
+            self.assertIn(step, section)
+
     def test_japanese_substitutions_and_file_filters(self):
         catalog = ET.parse(ROOT / "translations" / "atk_ja.ts")
         tokens = re.compile(r"%L?(?:\d+|n)|\{[^{}\n]+\}|\*\.\w+|;;")

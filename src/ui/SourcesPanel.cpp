@@ -23,6 +23,7 @@
 #include <QMouseEvent>
 #include <QScrollBar>
 #include <QTimer>
+#include <QToolButton>
 
 #include <algorithm>
 
@@ -60,9 +61,24 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto* heading = new QLabel(tr("PLAYLIST"), this);
-    heading->setProperty("atkRole", "panelHeading");
-    layout->addWidget(heading);
+    setupFolderControls(layout);
+
+    m_sequenceRow = new QPushButton(tr("Sequence Review"), this);
+    m_sequenceRow->setObjectName(QStringLiteral("PlaylistSequence"));
+    m_sequenceRow->setMinimumHeight(38);
+    m_sequenceRow->setFocusPolicy(Qt::StrongFocus);
+    m_sequenceRow->installEventFilter(this);
+    m_sequenceRow->hide();
+    layout->addWidget(m_sequenceRow);
+    connect(m_sequenceRow, &QPushButton::clicked, this, [this] { emit sequenceRequested(false); });
+
+    m_clipHeading = new QLabel(this);
+    m_clipHeading->setObjectName(QStringLiteral("PlaylistIndividualClips"));
+    m_clipHeading->setProperty("atkRole", "panelHeading");
+    m_clipHeading->setToolTip(tr("Drop clips or folders here to add them without changing the sequence."));
+    m_clipHeading->hide();
+    layout->addWidget(m_clipHeading);
+    layout->addWidget(m_scopeRow);
 
     // Category filter, shown once the playlist uses categories.
     m_filterRow = new QWidget(this);
@@ -100,7 +116,6 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     m_list->installEventFilter(this);
     m_list->viewport()->installEventFilter(this);
     layout->addWidget(m_list, 1);
-    // Files dropped anywhere on the window are added to the playlist.
     m_dropHint = new QLabel(tr("Drop clips or folders here"), this);
     m_dropHint->setToolTip(tr("Hold Shift to include subfolders"));
     m_dropHint->setObjectName(QStringLiteral("PlaylistDropHint"));
@@ -142,6 +157,7 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     // The hint replaces the list rather than sitting beneath it, so the empty
     // state reads as one panel instead of an empty box with a caption below it.
     m_emptyHint = new QLabel(tr("Drop clips or folders here.\nHold Shift to include subfolders."), this);
+    m_emptyHint->setObjectName(QStringLiteral("PlaylistEmptyHint"));
     m_emptyHint->setProperty("atkRole", "placeholder");
     m_emptyHint->setWordWrap(true);
     m_emptyHint->setAlignment(Qt::AlignTop | Qt::AlignLeft);
@@ -161,12 +177,19 @@ SourcesPanel::SourcesPanel(QWidget* parent)
     connect(m_list, &QWidget::customContextMenuRequested, this, [this](const QPoint& position) {
         auto* item = m_list->itemAt(position);
         if (!item) return;
+        if (onFolderHeader(item, position)) {
+            showFolderMenu(item->data(playlistrole::Folder).toString(), m_list->viewport()->mapToGlobal(position));
+            return;
+        }
         if (!item->isSelected()) m_list->setCurrentItem(item, QItemSelectionModel::ClearAndSelect);
         const auto ids = selectedSourceIds();
         if (ids.isEmpty()) return;
         const int index = selectedIndex();
         QMenu menu(this);
         QAction* activate = menu.addAction(tr("Activate"));
+        const auto folderPath = item->data(playlistrole::Folder).toString();
+        QAction* playFolder = folderPath.isEmpty() ? nullptr
+            : menu.addAction(icons::icon(QStringLiteral("play")), tr("Play only this folder"));
         QAction* relink = menu.addAction(tr("Relink Media..."));
         activate->setEnabled(index >= 0);
         relink->setEnabled(index >= 0);
@@ -230,7 +253,8 @@ SourcesPanel::SourcesPanel(QWidget* parent)
             return;
         }
         if (selected == arrangeAction) { emit arrangeRequested(); return; }
-        if (selected == activate) emit sourceActivated(selectedIndex());
+        if (selected == playFolder) emit playFolderRequested(folderPath);
+        else if (selected == activate) emit sourceActivated(selectedIndex());
         else if (selected == relink) emit relinkRequested(selectedIndex());
         else if (selected == frameRate) emit frameRateRequested(selectedIndex());
         else if (selected == remove) emit removeRequested();
@@ -242,6 +266,25 @@ SourcesPanel::SourcesPanel(QWidget* parent)
 
 bool SourcesPanel::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_scopeLabel) {
+        if (event->type() == QEvent::Resize) updateFolderLabel();
+        return QWidget::eventFilter(watched, event);
+    }
+    if (watched == m_sequenceRow) {
+        if (event->type() == QEvent::MouseButtonDblClick
+            && static_cast<QMouseEvent*>(event)->button() == Qt::LeftButton) {
+            emit sequenceRequested(true);
+            return true;
+        }
+        if (event->type() == QEvent::KeyPress) {
+            const int key = static_cast<QKeyEvent*>(event)->key();
+            if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+                emit sequenceRequested(false);
+                return true;
+            }
+        }
+        return QWidget::eventFilter(watched, event);
+    }
     // Some platforms post a final mouse release after a drop. Over the blank
     // space below the list Qt would treat it as a click to clear selection.
     if (watched == m_list->viewport()) {
@@ -254,6 +297,7 @@ bool SourcesPanel::eventFilter(QObject* watched, QEvent* event)
             return true;
         }
     }
+    if (watched == m_list->viewport() && handleFolderEvent(event)) return true;
     // itemActivated conflates Enter, mouse activation and (on some styles)
     // single clicks. Only an unmodified left double-click starts playback.
     if (watched == m_list->viewport() && event->type() == QEvent::MouseButtonDblClick) {
@@ -272,6 +316,10 @@ bool SourcesPanel::eventFilter(QObject* watched, QEvent* event)
         const int key = static_cast<QKeyEvent*>(event)->key();
         if (key == Qt::Key_Return || key == Qt::Key_Enter) {
             auto* current = m_list->currentItem();
+            if (current && current->data(playlistrole::FolderCollapsed).toBool()) {
+                toggleFolder(current->data(playlistrole::Folder).toString());
+                return true;
+            }
             if (current && current->isSelected() && !current->isHidden() && m_project)
                 emit sourceActivated(m_project->indexForId(current->data(Qt::UserRole).toUuid()));
             return true;
@@ -285,7 +333,8 @@ QSet<QUuid> SourcesPanel::selectedSourceIds() const
     QSet<QUuid> ids;
     if (m_showingSingleSource) return ids;
     for (auto* item : m_list->selectedItems())
-        if (!item->isHidden()) ids.insert(item->data(Qt::UserRole).toUuid());
+        if (!item->isHidden() && !item->data(playlistrole::FolderCollapsed).toBool())
+            ids.insert(item->data(Qt::UserRole).toUuid());
     return ids;
 }
 
@@ -300,7 +349,8 @@ QVector<QUuid> SourcesPanel::visibleOrder() const
     QVector<QUuid> visible;
     for (int row = 0; row < m_list->count(); ++row) {
         const auto* item = m_list->item(row);
-        if (showsCategory(item->data(playlistrole::Category).toString()))
+        if (showsCategory(item->data(playlistrole::Category).toString())
+            && !m_collapsed.contains(item->data(playlistrole::Folder).toString()))
             visible.append(item->data(Qt::UserRole).toUuid());
     }
     return visible;
@@ -325,11 +375,11 @@ void SourcesPanel::moveSelected(int direction)
 void SourcesPanel::requestOrder(const QVector<QUuid>& visible)
 {
     if (!m_project || m_showingSingleSource) return;
-    // Keep hidden categories in their original slots.
+    // Leave filtered and folded clips in their original slots.
     QVector<QUuid> order;
     int next = 0;
     for (const auto& entry : m_project->entries()) {
-        if (showsCategory(entry.category)) {
+        if (showsCategory(entry.category) && !m_collapsed.contains(entry.playlistFolder)) {
             if (next >= visible.size()) return;
             order.append(visible.at(next++));
         } else {
@@ -351,6 +401,7 @@ void SourcesPanel::setProject(project::Project* project)
         m_project->disconnect(this);
     }
 
+    resetFolders();
     m_project = project;
 
     if (m_project != nullptr) {
@@ -360,6 +411,7 @@ void SourcesPanel::setProject(project::Project* project)
             if (m_showingSingleSource || m_reorderPending) return;
             for (int row = 0; row < m_list->count(); ++row)
                 m_list->item(row)->setData(playlistrole::Active, row == index);
+            updateFolderPosition(index);
         });
         // Drawing and notes change only the counts: update the card in place
         // rather than rebuilding the list (which would lose the scroll position).
@@ -387,6 +439,7 @@ void SourcesPanel::setCurrentMedia(const QString& fileName, const QString& descr
     item->setData(playlistrole::Subtitle, description);
     item->setToolTip(description.isEmpty() ? fileName : fileName + QLatin1Char('\n') + description);
     m_list->setCurrentRow(0);
+    updateFolders();
     refreshFilterChoices();
 
     m_emptyHint->setVisible(false);
@@ -400,8 +453,56 @@ void SourcesPanel::clearCurrentMedia()
     refresh();
 }
 
+SourcesPanel::DropTarget SourcesPanel::mediaDropTarget(const QPoint& windowPosition) const
+{
+    if (!m_project || !m_project->sequence()) return DropTarget::Clips;
+    const auto panelPosition = mapFrom(window(), windowPosition);
+    if (isVisible() && rect().contains(panelPosition))
+        return m_sequenceRow->geometry().contains(panelPosition) ? DropTarget::Roll : DropTarget::Clips;
+    return m_project->playingSequence() ? DropTarget::Roll : DropTarget::Clips;
+}
+
+void SourcesPanel::showDropTarget(DropTarget target)
+{
+    if (m_dropTarget == target) return;
+    m_dropTarget = target;
+    refreshSequence();
+}
+
+void SourcesPanel::refreshSequence()
+{
+    const auto* sequence = m_project ? m_project->sequence() : nullptr;
+    m_sequenceRow->setVisible(sequence != nullptr);
+    m_clipHeading->setVisible(sequence != nullptr);
+    if (!sequence) {
+        m_dropTarget = DropTarget::None;
+        return;
+    }
+    const bool clips = m_dropTarget == DropTarget::Clips;
+    const bool roll = m_dropTarget == DropTarget::Roll;
+    m_clipHeading->setText(clips ? tr("Drop to add clips")
+                                : tr("Individual clips  ·  %1").arg(m_project->entries().size()));
+    m_clipHeading->setStyleSheet(clips
+        ? QStringLiteral("background: %1; color: %2;").arg(theme::accentMuted().name(), theme::textPrimary().name())
+        : QString{});
+    m_sequenceRow->setText(roll ? tr("Drop to update takes")
+        : tr("Sequence  ·  %1 / %2").arg(sequence->assignedCount()).arg(sequence->visibleCuts.size()));
+    m_sequenceRow->setToolTip(sequence->name + QLatin1Char('\n')
+        + tr("Assigned shots / all edits. Click to return, double-click to play.") + QLatin1Char('\n')
+        + tr("Drop a roll here to update takes in the sequence."));
+    const bool current = sequence->active && !clips;
+    const auto background = roll ? theme::accentMuted()
+                                 : (current ? theme::cardSelected() : theme::cardBackground());
+    const auto edge = roll || current ? theme::accent() : theme::controlPressed();
+    m_sequenceRow->setStyleSheet(QStringLiteral("QPushButton { text-align: left; padding-left: 10px;"
+        " background: %1; border: none; border-left: 3px solid %2; font-weight: 600; }"
+        "QPushButton:hover, QPushButton:focus { background: %3; }")
+        .arg(background.name(), edge.name(), roll ? background.name() : theme::controlHover().name()));
+}
+
 void SourcesPanel::refresh()
 {
+    refreshSequence();
     // A queued drop publishes the complete order and then refreshes once,
     // including any probe results that arrived during the move.
     if (m_showingSingleSource || m_reorderPending) return;
@@ -448,23 +549,17 @@ void SourcesPanel::refresh()
                 item->setData(playlistrole::Thumbnail, m_thumbnails.value(entry.id));
                 item->setData(playlistrole::Status, int(entry.status));
                 item->setData(playlistrole::Category, entry.category);
-                item->setData(Qt::AccessibleTextRole,
-                              QStringLiteral("%1. %2%3").arg(order).arg(name, state.isEmpty() ? QString() : QStringLiteral(", ") + state));
+                item->setData(playlistrole::Folder, entry.playlistFolder);
                 item->setToolTip(entry.availabilityError.isEmpty() ? entry.source->filePath()
                     : QStringLiteral("%1\n%2").arg(entry.source->filePath(), entry.availabilityError));
                 updateCounts(item, entry);
                 ++order;
-                // Ask once per clip and path; a relink to another file asks again.
-                const QString requestKey = entry.id.toString() + entry.source->filePath();
-                if (entry.availability == project::SourceAvailability::Ready && !m_thumbnailsRequested.contains(requestKey)) {
-                    m_thumbnailsRequested.insert(requestKey);
-                    emit thumbnailWanted(entry.id);
-                }
             }
         }
         if (!oldCount && m_list->count()) m_list->setCurrentRow(std::max(0, m_project->activeIndex()));
         else if (rebuild) m_list->setCurrentRow(m_project->indexForId(currentId), QItemSelectionModel::NoUpdate);
     }
+    updateFolders();
     refreshFilterChoices();
     if (rebuild) m_list->verticalScrollBar()->setValue(scroll);
 
@@ -528,23 +623,60 @@ void SourcesPanel::applyCategoryLayout()
     for (int row = 0; row < m_list->count() && !categorized; ++row)
         categorized = !m_list->item(row)->data(playlistrole::Category).toString().isEmpty();
     const bool filtering = !m_categoryFilter.isNull() && !m_showingSingleSource;
+    QHash<QString, int> folderCounts;
+    if (!m_folderTitles.isEmpty()) {
+        m_foldAll->setText(m_collapsed.size() == m_folderTitles.size() ? tr("Expand all") : tr("Collapse all"));
+        for (int row = 0; row < m_list->count(); ++row) {
+            const auto* item = m_list->item(row);
+            if (showsCategory(item->data(playlistrole::Category).toString()))
+                ++folderCounts[item->data(playlistrole::Folder).toString()];
+        }
+    }
 
     QListWidgetItem* groupStart = nullptr;
     int groupCount = 0;
     const auto closeGroup = [&] {
         if (groupStart) groupStart->setData(playlistrole::GroupCount, groupCount);
     };
-    QString previous;
+    QString previous, previousFolder;
+    QSet<QString> foldedHeaders;
     bool first = true;
     for (int row = 0; row < m_list->count(); ++row) {
         QListWidgetItem* item = m_list->item(row);
         const QString category = item->data(playlistrole::Category).toString();
-        const bool shown = !filtering || category == m_categoryFilter;
+        const bool matches = !filtering || category == m_categoryFilter;
+        const auto folder = item->data(playlistrole::Folder).toString();
+        const bool folded = m_collapsed.contains(folder);
+        const bool shown = matches && !folded;
+        const bool header = matches && !folder.isEmpty() &&
+            (folded ? !foldedHeaders.contains(folder) : folder != previousFolder);
+        if (header && folded) foldedHeaders.insert(folder);
         if ((!shown || item->isHidden()) && item->isSelected()) item->setSelected(false);
-        m_list->setRowHidden(row, !shown);
+        if (item->data(playlistrole::FolderCollapsed).toBool() != folded) {
+            item->setData(playlistrole::FolderCollapsed, folded);
+            auto flags = item->flags();
+            flags.setFlag(Qt::ItemIsSelectable, !folded);
+            flags.setFlag(Qt::ItemIsDragEnabled, !folded);
+            item->setFlags(flags);
+        }
+        if (header || !item->data(playlistrole::FolderHeading).toString().isEmpty()) {
+            item->setData(playlistrole::FolderHeading, header ? m_folderTitles.value(folder) : QString());
+            item->setData(playlistrole::FolderCount, header ? folderCounts.value(folder) : 0);
+            item->setData(playlistrole::FolderPlaying, header && folder == m_playbackFolder);
+        }
+        m_list->setRowHidden(row, !shown && !header);
+        if (header && folded) {
+            item->setData(Qt::AccessibleTextRole,
+                          tr("Folder %1, %2 clips").arg(m_folderTitles.value(folder)).arg(folderCounts.value(folder)));
+        } else if (shown) {
+            const QString state = item->data(playlistrole::Subtitle).toString();
+            item->setData(Qt::AccessibleTextRole, QStringLiteral("%1. %2%3").arg(row + 1).arg(
+                item->text(), state.isEmpty() ? QString() : QStringLiteral(", ") + state));
+            requestCardThumbnail(row);
+        }
         QString heading;
         if (shown && categorized) {
-            if (first || category != previous) {
+            if (first || category != previous || previousFolder != folder) {
                 closeGroup();
                 heading = category.isEmpty() ? tr("No category") : category;
                 groupStart = item;
@@ -554,11 +686,27 @@ void SourcesPanel::applyCategoryLayout()
             previous = category;
             first = false;
         }
+        if (shown || header) previousFolder = folder;
         if (item->data(playlistrole::GroupHeading).toString() != heading)
             item->setData(playlistrole::GroupHeading, heading);
     }
     closeGroup();
+    updateFolderPosition(m_project && !m_showingSingleSource ? m_project->activeIndex() : -1);
     m_list->doItemsLayout();
+}
+
+void SourcesPanel::requestCardThumbnail(int row)
+{
+    // Defer folded or filtered cards until they are shown. Relinking the
+    // same clip to a different path should request a fresh picture.
+    if (!m_project || m_showingSingleSource || m_reorderPending || row >= m_project->entries().size()) return;
+    const auto& entry = m_project->entries().at(row);
+    if (entry.availability != project::SourceAvailability::Ready || !entry.source
+        || entry.id != m_list->item(row)->data(Qt::UserRole).toUuid()) return;
+    const QString key = entry.id.toString() + entry.source->filePath();
+    if (m_thumbnailsRequested.contains(key)) return;
+    m_thumbnailsRequested.insert(key);
+    emit thumbnailWanted(entry.id);
 }
 
 void SourcesPanel::updateCounts(QListWidgetItem* item, const project::SourceEntry& entry)

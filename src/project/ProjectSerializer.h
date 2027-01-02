@@ -22,6 +22,7 @@ struct ProjectDocument {
     QStringList categories;
     QVector<annotation::BrushTip> tips;
     QSet<QString> lockedAuthors;
+    std::optional<timeline::ReviewSequence> sequence;
 
     void applyTo(Project& project) &&;
 };
