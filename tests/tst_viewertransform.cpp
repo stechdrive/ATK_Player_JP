@@ -74,6 +74,7 @@ private slots:
     void fitReset();
     void viewerDoubleClickRequestsFullScreen();
     void middleClickAndPanAreExclusive();
+    void fractionalVolumeWheelDoesNotZoomOrPlay();
     void sourceReplacementResetsToFit();
     void resizeRules();
     void reductionKeepsOnePixelLines();
@@ -352,6 +353,47 @@ void TestViewerTransform::precisionTogglePreservesOriginal()
     video.preciseImage = {};
     viewer.setFrame(video);
     QCOMPARE(renderedAt(viewer, 320, 180), QColor(Qt::black));
+}
+
+void TestViewerTransform::fractionalVolumeWheelDoesNotZoomOrPlay()
+{
+    ViewerWidget viewer;
+    viewer.setFrame(frame(600, 400));
+    atk::ui::ComparisonCompositeWidget composite;
+    composite.setFrameA(frame(600, 400));
+    composite.setFrameB(frame(600, 400));
+    const auto check = []<typename Surface>(Surface* surface) {
+        QSignalSpy play(surface, &Surface::playPauseRequested);
+        QSignalSpy steps(surface->volumeControl(), &atk::ui::ViewerVolume::stepsRequested);
+        const auto zoom = surface->transform().zoomRatio();
+        const auto pos = surface->rect().center();
+        const auto send = [&](int angle, int pixels = 0, Qt::ScrollPhase phase = Qt::NoScrollPhase) {
+            QWheelEvent wheel(pos, surface->mapToGlobal(pos), {0, pixels}, {0, angle},
+                              Qt::MiddleButton, Qt::ShiftModifier, phase, false);
+            QApplication::sendEvent(surface, &wheel);
+            QVERIFY(wheel.isAccepted());
+        };
+        QTest::mousePress(surface, Qt::MiddleButton, {}, pos);
+        send(60);
+        QCOMPARE(steps.size(), 0);
+        send(60);
+        QCOMPARE(steps.size(), 1);
+        QCOMPARE(steps.takeFirst().first().toInt(), 1);
+        send(-60);
+        send(0, -50, Qt::ScrollBegin);
+        QCOMPARE(steps.size(), 0);
+        send(0, -50, Qt::ScrollUpdate);
+        QCOMPARE(steps.size(), 1);
+        QCOMPARE(steps.takeFirst().first().toInt(), -1);
+        send(0, 80, Qt::ScrollEnd);
+        send(0, 40, Qt::ScrollBegin);
+        QCOMPARE(steps.size(), 0);
+        QTest::mouseRelease(surface, Qt::MiddleButton, {}, pos);
+        QCOMPARE(play.size(), 0);
+        QCOMPARE(surface->transform().zoomRatio(), zoom);
+    };
+    check(&viewer);
+    check(&composite);
 }
 
 void TestViewerTransform::sourceReplacementResetsToFit()

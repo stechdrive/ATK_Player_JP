@@ -95,6 +95,7 @@ ViewerWidget::ViewerWidget(QWidget* parent)
     setAutoFillBackground(false);
     setMinimumSize(320, 180);
     m_presenter.onBufferAvailable([this] { emit framePreparationRequested(); });
+    connect(&m_volume, &ViewerVolume::noticeChanged, this, &ViewerWidget::discardPreparedFrame);
     setFocusPolicy(Qt::StrongFocus);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_transform.setDevicePixelRatio(devicePixelRatioF());
@@ -482,6 +483,7 @@ QRectF ViewerWidget::paintContent(QPainter& painter, const QRegion& region,
         painter.setPen(theme::textPrimary());
         painter.drawText(box, Qt::AlignCenter, fm.elidedText(notice, Qt::ElideRight, box.width() - 12));
     }
+    if (frame.isValid()) m_volume.paint(painter);
     return counter;
 }
 
@@ -532,6 +534,7 @@ bool ViewerWidget::event(QEvent* event)
 void ViewerWidget::wheelEvent(QWheelEvent* event)
 {
     m_pan.suppressClick();
+    if (m_volume.handleWheel(event)) return;
     qreal steps = event->angleDelta().y() / 120.0;
     if (qFuzzyIsNull(steps) && !event->pixelDelta().isNull()) {
         steps = event->pixelDelta().y() / 100.0;

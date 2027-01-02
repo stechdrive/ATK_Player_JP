@@ -6,6 +6,7 @@
 #include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
+#include "ui/ViewerVolume.h"
 #include "ui/FootageOverlay.h"
 #include <QPointer>
 #include <QWidget>
@@ -39,6 +40,7 @@ public:
     void zoomOut();
     void restoreTransform(const ViewerTransform& transform);
     const ViewerTransform& transform() const { return m_transform; }
+    ViewerVolume* volumeControl() { return &m_volume; }
     void setFootageOverlay(FootageOverlay options, media::FrameRate rate)
     {
         m_footage = options;
@@ -96,6 +98,7 @@ private:
     bool m_draggingWipe = false;
     int m_wipeBeforePress = -1;
     ViewerPanGesture m_pan;
+    ViewerVolume m_volume{this};
 };
 
 } // namespace atk::ui

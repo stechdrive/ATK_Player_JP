@@ -60,9 +60,15 @@ class UserGuideTests(unittest.TestCase):
         self.assertIn("マウスで操作する", index.findtext("./tr/td/a[@href='#mouse']"))
         self.assertIn("中ボタン", index.find("./tr/td/a[@href='#mouse']/../..").findall("td")[1].text)
         section = self.html.split('<h3 id="mouse">')[1].split("</h3>", 1)[1].split("<h3", 1)[0]
-        for term in ("再生", "一時停止", "ホイール", "ドラッグ", "左ダブルクリック", "描き込み", "移動専用"):
+        for term in ("再生", "一時停止", "ホイール", "ドラッグ", "左ダブルクリック", "描き込み", "移動専用",
+                     'href="#volume"', "Shift", "音量"):
             self.assertIn(term, section)
         self.assertIn('href="#mouse"', self.html.split('<h2 id="draw">')[1].split("<h2", 1)[0])
+
+    def test_wheel_volume_and_timeline_gestures_are_distinct(self):
+        section = self.html.split('<h3 id="volume">')[1].split("<h3", 1)[0]
+        for term in ("映像の上", "Shift", "ホイール", "5%", "ミュート中", "タイムライン", "範囲バー", "左右"):
+            self.assertIn(term, section)
 
     def test_update_notice_explains_the_default_and_how_to_disable_it(self):
         section = self.html.split('<h3 id="update-notice">')[1].split("<h3", 1)[0]

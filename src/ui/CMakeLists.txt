@@ -67,6 +67,7 @@ set(ATK_UI_SOURCES
     TransportControls.cpp
     ViewerImagePainter.cpp
     ViewerTransform.cpp
+    ViewerVolume.cpp
     ViewerWidget.cpp
     VideoFullscreenWindow.cpp
     UserGuideWindow.cpp
@@ -123,6 +124,7 @@ set(ATK_UI_HEADERS
     ViewerImagePainter.h
     ViewerPanGesture.h
     ViewerTransform.h
+    ViewerVolume.h
     ViewerWidget.h
     VideoFullscreenWindow.h
     UserGuideWindow.h

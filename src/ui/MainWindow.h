@@ -79,6 +79,7 @@ class StatusInfoBar;
 class TimelineWidget;
 class TimelineRangeSlider;
 class TransportControls;
+class ViewerVolume;
 class ViewerWidget;
 class VideoFullscreenWindow;
 class UserGuideWindow;
@@ -254,6 +255,7 @@ private:
     void updateTransportEnabled();
     void updateComparisonToggle();
     void buildAudioControls();
+    void setVolumePercent(int percent, ViewerVolume* feedback = nullptr);
     void installPlaceholderTimeline();
 
     /// Phase 0 helper: reports a command that exists but has no behaviour yet.

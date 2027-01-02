@@ -55,18 +55,16 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
     header->addWidget(versionLabel, 0, Qt::AlignTop);
     layout->addLayout(header);
 
-    auto* message = new QLabel(tr("%1 is a video player for reviewing footage in animation production.").arg(name), this);
+    auto* message = new QLabel(tr("Click Get Started, then drag and drop a video onto the player window."), this);
     message->setObjectName(QStringLiteral("WelcomeMessage"));
     message->setTextFormat(Qt::PlainText);
     message->setMinimumWidth(430);
     layout->addWidget(message);
 
     using commands::CommandId;
-    const auto shortcut = [&registry](CommandId command) {
+    const auto shortcut = [&registry](CommandId command, const QString& fallback = QStringLiteral("—")) {
         const auto sequence = registry.action(command)->shortcut();
-        if (sequence.isEmpty()) return QStringLiteral("—");
-        if (sequence == QKeySequence(Qt::Key_Up)) return QStringLiteral("↑");
-        if (sequence == QKeySequence(Qt::Key_Down)) return QStringLiteral("↓");
+        if (sequence.isEmpty()) return fallback;
         if (sequence == QKeySequence(Qt::Key_Left)) return QStringLiteral("←");
         if (sequence == QKeySequence(Qt::Key_Right)) return QStringLiteral("→");
         if (sequence == QKeySequence(Qt::ShiftModifier | Qt::Key_Left)) return QStringLiteral("Shift+←");
@@ -85,17 +83,17 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
         shortcuts->addWidget(keyLabel, row, 0);
         shortcuts->addWidget(new QLabel(text, this), row, 1);
     };
-    addHint(shortcut(CommandId::OpenMedia), tr("Open media"));
+    const auto play = shortcut(CommandId::PlayPause, {});
+    addHint(tr("Click the wheel"), play.isEmpty() ? tr("Play or pause") : tr("Play or pause (or press %1)").arg(play));
+    addHint(tr("Turn the wheel"), tr("Zoom in or out"));
+    addHint(tr("Drag with the wheel held down"), tr("Pan the picture"));
+    addHint(tr("Shift + turn the wheel"), tr("Adjust volume in 5% steps"));
     addHint(shortcut(CommandId::PreviousFrame) + QStringLiteral("  /  ") + shortcut(CommandId::NextFrame),
             tr("Step back or forward with one frame of audio"));
     addHint(shortcut(CommandId::StepBackFiveFrames) + QStringLiteral("  /  ") + shortcut(CommandId::StepForwardFiveFrames),
             tr("Step back or forward 5 frames"));
+    addHint(shortcut(CommandId::ToggleAnnotateMode), tr("Start or stop drawing on the picture"));
     addHint(shortcut(CommandId::ToggleFootageCounter), tr("Show or hide the footage counter"));
-    addHint(shortcut(CommandId::AddFootageMarker) + QStringLiteral("  /  ") + shortcut(CommandId::AdjustFootageOffset),
-            tr("Add a footage marker / specify the frame number"));
-    addHint(shortcut(CommandId::PreviousFootageMarker) + QStringLiteral("  /  ") + shortcut(CommandId::NextFootageMarker),
-            tr("Go to the previous or next footage marker"));
-    addHint(shortcut(CommandId::Preferences), tr("Change language, audio and counter settings"));
     shortcuts->setColumnStretch(1, 1);
     layout->addLayout(shortcuts);
 
@@ -132,7 +130,9 @@ WelcomeDialog::WelcomeDialog(const CommandRegistry& registry, bool offerUpdateCh
     licenses->setAutoDefault(false);
     connect(licenses, &QPushButton::clicked, this, [this] { AboutDialog::showFor(this); });
     auto* guideAction = registry.action(CommandId::UserGuide);
-    auto* guide = new QPushButton(guideAction->text(), this);
+    const auto guideKey = shortcut(CommandId::UserGuide, {});
+    const auto guideLabel = guideKey.isEmpty() ? guideAction->text() : tr("%1 (%2)").arg(guideAction->text(), guideKey);
+    auto* guide = new QPushButton(guideLabel, this);
     guide->setObjectName(QStringLiteral("WelcomeUserGuide"));
     guide->setAutoDefault(false);
     guide->setShortcut(guideAction->shortcut());

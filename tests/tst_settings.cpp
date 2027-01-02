@@ -619,13 +619,20 @@ void TestSettings::welcomeShownOncePerVersion()
         // Still reachable from the Help menu, reflecting edited shortcuts.
         window.findChild<QAction*>(QStringLiteral("view.footageCounter"))
             ->setShortcut(QKeySequence(QStringLiteral("Ctrl+F7")));
+        window.findChild<QAction*>(QStringLiteral("playback.playPause"))
+            ->setShortcut(QKeySequence(QStringLiteral("Ctrl+J")));
+        window.findChild<QAction*>(QStringLiteral("help.userGuide"))
+            ->setShortcut(QKeySequence(QStringLiteral("Ctrl+F1")));
         window.findChild<QAction*>(QStringLiteral("help.welcome"))->trigger();
         QCOMPARE(welcomeCount(window), 1);
         auto* dialog = window.findChild<QDialog*>(QStringLiteral("WelcomeDialog"));
-        bool foundShortcut = false;
-        for (const auto* label : dialog->findChildren<QLabel*>())
-            foundShortcut |= label->text() == QKeySequence(QStringLiteral("Ctrl+F7")).toString(QKeySequence::NativeText);
-        QVERIFY(foundShortcut);
+        QStringList hints;
+        for (const auto* label : dialog->findChildren<QLabel*>()) hints.append(label->text());
+        QVERIFY(hints.contains(QKeySequence(QStringLiteral("Ctrl+F7")).toString(QKeySequence::NativeText)));
+        QVERIFY(hints.join(' ').contains(QKeySequence(QStringLiteral("Ctrl+J")).toString(QKeySequence::NativeText)));
+        auto* guide = dialog->findChild<QPushButton*>(QStringLiteral("WelcomeUserGuide"));
+        QVERIFY(guide && guide->text().contains(guide->shortcut().toString(QKeySequence::NativeText)));
+        QCOMPARE(guide->shortcut(), QKeySequence(QStringLiteral("Ctrl+F1")));
     }
     ApplicationSettings settings(file);
     settings.resetAll();

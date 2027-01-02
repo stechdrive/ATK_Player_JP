@@ -3,10 +3,12 @@
 #include "playback/CompareSession.h"
 #include "project/Project.h"
 #include "project/ProjectSerializer.h"
+#include "timeline/TimelineModel.h"
 #include "ui/ApplicationSettings.h"
 #include "ui/ComparisonCompositeWidget.h"
 #include "ui/DisplayColor.h"
 #include "ui/MainWindow.h"
+#include "ui/TimelineRangeSlider.h"
 #include "ui/TimelineWidget.h"
 #include "ui/VideoFullscreenWindow.h"
 #include "ui/ViewerWidget.h"
@@ -17,13 +19,18 @@
 #include <QCursor>
 #include <QDockWidget>
 #include <QEnterEvent>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMouseEvent>
 #include <QScreen>
 #include <QSignalSpy>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
 #include <QTimerEvent>
+#include <QToolButton>
+#include <QWheelEvent>
 #include <QWindow>
 
 using atk::commands::CommandId;
@@ -76,6 +83,7 @@ private slots:
     void shortcutAndEscapeSynchronizeAction();
     void reviewCurveShortcutsFollowTheClipInWindowAndFullscreen();
     void mouseControlsSurviveFullscreenAndComparison();
+    void shiftWheelControlsVolume();
     void mouseMovementRestoresIdleCursor();
     void reusedHostFollowsClickThenReturnsToViewerScreen();
     void playingPlaylistTransitionRemainsFullscreen();
@@ -474,6 +482,116 @@ void TestVideoFullscreen::mouseControlsSurviveFullscreenAndComparison()
     QTRY_VERIFY(!window.isVideoFullScreen());
     QCOMPARE(transport.size(), 6);
     QVERIFY(window.isComparisonActive());
+}
+
+void TestVideoFullscreen::shiftWheelControlsVolume()
+{
+    QTemporaryDir directory;
+    const auto file = directory.filePath(QStringLiteral("settings.ini"));
+    atk::ui::ApplicationSettings settings(file);
+    settings.setVolume(0.5);
+    settings.setMuted(true);
+    settings.sync();
+    atk::ui::MainWindow window(file);
+    window.show();
+    QVERIFY(window.openProjectFile(writeProject(directory, 2)));
+    auto* viewer = window.viewerA();
+    auto* player = window.playbackController();
+    QTRY_VERIFY_WITH_TIMEOUT(viewer->displayedFrameIndex() >= 0, 10000);
+    auto* button = window.findChild<QToolButton*>(QStringLiteral("TransportVolumeButton"));
+    QVERIFY(button && button->menu());
+    auto* popup = button->menu()->findChild<QSlider*>();
+    auto* menu = window.menuBar()->findChild<QSlider*>();
+    QVERIFY(popup && menu && menu != popup);
+
+    const auto wheel = [](QWidget* target, int angle, Qt::KeyboardModifiers mods = Qt::ShiftModifier) {
+        const QPoint pos = target->rect().center();
+        QWheelEvent event(pos, target->mapToGlobal(pos), {}, {0, angle},
+                          Qt::NoButton, mods, Qt::NoScrollPhase, false);
+        QApplication::sendEvent(target, &event);
+        QVERIFY(event.isAccepted());
+    };
+    const auto check = [&](int percent) {
+        QCOMPARE(qRound(player->volume() * 100), percent);
+        QCOMPARE(menu->value(), percent);
+        QCOMPARE(popup->value(), percent);
+        QCOMPARE(qRound(settings.volume() * 100), percent);
+        QVERIFY(player->isMuted());
+    };
+    const auto zoom = viewer->transform().zoomRatio();
+    const auto state = player->state();
+    QVERIFY(!player->isPlaying());
+    QSignalSpy notice(viewer->volumeControl(), &atk::ui::ViewerVolume::noticeChanged);
+    wheel(viewer, 120);
+    check(55);
+    QCOMPARE(notice.size(), 1);
+    wheel(viewer, -240);
+    check(45);
+    QCOMPARE(viewer->transform().zoomRatio(), zoom);
+    QCOMPARE(player->state(), state);
+    QCOMPARE(notice.size(), 2);
+    QTRY_COMPARE_WITH_TIMEOUT(notice.size(), 3, 2500); // The last level disappears even on a still frame.
+    wheel(viewer, 120, Qt::NoModifier);
+    QVERIFY(viewer->transform().zoomRatio() > zoom);
+    check(45);
+    wheel(viewer, 2400);
+    check(100);
+    const auto shown = notice.size();
+    auto* mute = command(window, "audio.toggleMute");
+    QVERIFY(mute);
+    mute->trigger();
+    QVERIFY(!player->isMuted());
+    QCOMPARE(notice.size(), shown + 1); // Clear the old "muted" indicator.
+    mute->trigger();
+    wheel(viewer, -3000);
+    check(0);
+    menu->setValue(37);
+    check(37);
+    popup->setValue(54);
+    check(54);
+    command(window, "audio.volumeDown")->trigger();
+    check(44);
+    command(window, "audio.volumeUp")->trigger();
+    check(54);
+
+    // The timeline and its range bar still use Shift-wheel to pan.
+    auto* ruler = window.findChild<atk::ui::TimelineWidget*>();
+    auto* bar = window.findChild<atk::ui::TimelineRangeSlider*>();
+    QVERIFY(ruler && bar && ruler->model());
+    auto* model = ruler->model();
+    model->setViewportRange(20, 119);
+    wheel(ruler, 120);
+    QCOMPARE(model->viewport().startFrame(), 10);
+    wheel(bar, -120);
+    QCOMPARE(model->viewport().startFrame(), 20);
+    check(54);
+    model->fitViewport();
+
+    window.enterVideoFullScreen();
+    QTRY_VERIFY(window.isVideoFullScreen());
+    const auto fit = viewer->transform().zoomRatio();
+    wheel(viewer, 120);
+    check(59);
+    QCOMPARE(viewer->transform().zoomRatio(), fit);
+    window.exitVideoFullScreen();
+    command(window, "view.toggleComparison")->trigger();
+    auto* other = window.viewerB();
+    QTRY_VERIFY_WITH_TIMEOUT(other->displayedFrameIndex() >= 0, 10000);
+    wheel(other, -120);
+    check(54);
+    command(window, "view.compareWipe")->trigger();
+    auto* composite = window.comparisonComposite();
+    QTRY_VERIFY(composite->isVisible());
+    window.enterVideoFullScreen();
+    QTRY_VERIFY(window.isVideoFullScreen());
+    const auto compositeZoom = composite->transform().zoomRatio();
+    wheel(composite, 120);
+    check(59);
+    QCOMPARE(composite->transform().zoomRatio(), compositeZoom);
+    window.exitVideoFullScreen();
+    settings.sync();
+    atk::ui::ApplicationSettings reopened(file);
+    QCOMPARE(reopened.volume(), 0.59);
 }
 
 void TestVideoFullscreen::mouseMovementRestoresIdleCursor()

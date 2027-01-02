@@ -167,9 +167,19 @@ void TestReviewUi::startupUsesJapanese()
     QCOMPARE(welcome->windowTitle(), QStringLiteral("ATK Player JP へようこそ"));
     const auto* message = welcome->findChild<QLabel*>(QStringLiteral("WelcomeMessage"));
     QVERIFY(message && message->isVisible());
-    QCOMPARE(message->text(), QStringLiteral("ATK Player JPは、アニメーション制作における映像チェックのための動画プレイヤーです。"));
-    for (const auto* label : welcome->findChildren<QLabel*>())
+    QCOMPARE(message->text(), QStringLiteral("［使い始める］を押してから、プレイヤーの画面に動画をドラッグ＆ドロップします。"));
+    QStringList hints;
+    for (const auto* label : welcome->findChildren<QLabel*>()) {
         QVERIFY(!label->text().contains(QStringLiteral("非公式")));
+        hints.append(label->text());
+    }
+    for (const auto& hint : {"ホイールを押す", "再生・一時停止（Spaceでも可）", "ホイールを回す", "拡大・縮小",
+                             "ホイールを押したままドラッグ", "映像の表示位置を移動", "Shift＋ホイールを回す",
+                             "音量を調整（5%ずつ）", "コマ戻し・コマ送り（1コマ分の音を再生）", "5コマずつ戻す・進める",
+                             "D", "映像に描き込む・描き込みを終了する", "F7", "尺カウンターの表示を切り替える"}) {
+        QVERIFY2(hints.contains(QString::fromUtf8(hint)), hint);
+    }
+    QVERIFY(!hints.contains(QStringLiteral("Ctrl+O")));
     capture(*welcome, QStringLiteral("welcome"));
     auto* licenses = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeLicenses"));
     QVERIFY(licenses && licenses->text() == QStringLiteral("ライセンス"));
@@ -240,7 +250,7 @@ void TestReviewUi::guideOpensBesidePlayer()
     QTRY_VERIFY(window.findChild<ui::WelcomeDialog*>());
     auto* welcome = window.findChild<ui::WelcomeDialog*>();
     auto* button = welcome->findChild<QPushButton*>(QStringLiteral("WelcomeUserGuide"));
-    QVERIFY(button && button->text() == QStringLiteral("操作マニュアル"));
+    QVERIFY(button && button->text() == QStringLiteral("操作マニュアル（F1）"));
     auto* updates = welcome->findChild<QCheckBox*>(QStringLiteral("WelcomeUpdateChecks"));
     QVERIFY(updates && updates->isChecked());
     updates->setChecked(false);
@@ -432,6 +442,11 @@ void TestReviewUi::guideTaskSearchAndBack()
         QVERIFY2(topics->currentText().contains(QStringLiteral("マウスで操作する")), query);
     }
     capture(guide, QStringLiteral("guide-mouse-search"));
+    for (const auto& query : {"Shift+ホイール", "Shift＋ホイール", "音量 ホイール"}) {
+        field->setText(QString::fromUtf8(query));
+        QVERIFY2(topics->currentText().contains(QStringLiteral("音量を変える")), query);
+    }
+    capture(guide, QStringLiteral("guide-wheel-volume"));
     for (const auto& query : {"スレート", "ボールド", "頭ボールド"}) {
         field->setText(QString::fromUtf8(query));
         QVERIFY2(topics->currentText().contains(QStringLiteral("スレートを除いて")), query);

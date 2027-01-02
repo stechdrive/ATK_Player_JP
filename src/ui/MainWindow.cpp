@@ -57,6 +57,7 @@
 #include "ui/EditReviewBar.h"
 #include "ui/TimelineRangeSlider.h"
 #include "ui/TransportControls.h"
+#include "ui/ViewerVolume.h"
 #include "ui/ViewerWidget.h"
 #include "ui/WelcomeDialog.h"
 #include "ui/VideoFullscreenWindow.h"
@@ -117,6 +118,7 @@
 #include <QSignalBlocker>
 #include <QStatusBar>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -537,10 +539,8 @@ void MainWindow::buildWidgets()
     m_transport = new TransportControls(m_commands, central);
     m_transport->setVolumePercent(qRound(m_playback->volume() * 100));
     m_transport->setMuted(m_playback->isMuted());
-    connect(m_transport, &TransportControls::volumeChanged, this, [this](int value) {
-        m_playback->setVolume(value / 100.0); m_settings->setVolume(value / 100.0);
-        if (m_volumeSlider && m_volumeSlider->value() != value) m_volumeSlider->setValue(value);
-    });
+    connect(m_transport, &TransportControls::volumeChanged, this,
+            [this](int value) { setVolumePercent(value); });
     connect(m_transport, &TransportControls::playbackSpeedRequested, this,
             [this](double speed) { m_playback->setPlaybackSpeed(speed); });
     connect(m_transport, &TransportControls::zoomPercentRequested, this, &MainWindow::zoomViewerToPercent);
@@ -1112,6 +1112,13 @@ void MainWindow::connectSignals()
                 || m_viewer->annotateMode() || m_viewer->isScrubbing()) return;
             if (auto* action = m_commands->action(id); action && action->isEnabled()) action->trigger();
         };
+        auto* volume = surface->volumeControl();
+        connect(m_commands->action(CommandId::ToggleMute), &QAction::toggled,
+                volume, [volume] { volume->setNotice({}); });
+        connect(volume, &ViewerVolume::stepsRequested, this, [this, volume](int steps) {
+            if (m_playback->hasMedia())
+                setVolumePercent(qRound(m_playback->volume() * 100) + steps * 5, volume);
+        });
         connect(surface, &Surface::playPauseRequested, this, [trigger] { trigger(CommandId::PlayPause); });
         connect(surface, &Surface::videoFullScreenRequested, this, [this, trigger](QPoint position) {
             // Only this synchronous action has a click location. A later
@@ -1808,18 +1815,8 @@ void MainWindow::onCommand(CommandId id, bool checked)
         return;
     }
     case CommandId::VolumeUp:
-        m_playback->setVolume(m_playback->volume() + 0.1);
-        if (m_volumeSlider) m_volumeSlider->setValue(qRound(m_playback->volume() * 100));
-        m_transport->setVolumePercent(qRound(m_playback->volume() * 100));
-        m_settings->setVolume(m_playback->volume());
-        statusBar()->showMessage(
-            tr("Volume %1%").arg(qRound(m_playback->volume() * 100)), 1500);
-        return;
     case CommandId::VolumeDown:
-        m_playback->setVolume(m_playback->volume() - 0.1);
-        if (m_volumeSlider) m_volumeSlider->setValue(qRound(m_playback->volume() * 100));
-        m_transport->setVolumePercent(qRound(m_playback->volume() * 100));
-        m_settings->setVolume(m_playback->volume());
+        setVolumePercent(qRound(m_playback->volume() * 100) + (id == CommandId::VolumeUp ? 10 : -10));
         statusBar()->showMessage(
             tr("Volume %1%").arg(qRound(m_playback->volume() * 100)), 1500);
         return;
@@ -1982,11 +1979,10 @@ void MainWindow::applyPreferences(const PreferencesDialog& dialog)
     if (dialog.resetAllRequested()) {
         m_settings->resetAll();
         m_skipLayoutSaveOnce = true;
-        m_playback->setVolume(ApplicationSettings::defaultVolume());
+        setVolumePercent(qRound(ApplicationSettings::defaultVolume() * 100));
         m_playback->setMuted(ApplicationSettings::defaultMuted());
         m_settings->setMuted(ApplicationSettings::defaultMuted());
         m_transport->setMuted(false);
-        if (m_volumeSlider) m_volumeSlider->setValue(100);
         if (QAction* mute = m_commands->action(CommandId::ToggleMute)) mute->setChecked(false);
     }
     m_settings->setLanguage(dialog.language());
@@ -2283,6 +2279,31 @@ void MainWindow::installPlaceholderTimeline()
                                      media::FrameRate::fromInteger(kPlaceholderFps));
 }
 
+void MainWindow::setVolumePercent(int percent, ViewerVolume* feedback)
+{
+    percent = std::clamp(percent, 0, 100);
+    m_playback->setVolume(percent / 100.0);
+    m_settings->setVolume(percent / 100.0);
+
+    // Keep both sliders in sync without re-entering their input handlers.
+    if (m_volumeSlider) {
+        const QSignalBlocker block(m_volumeSlider);
+        m_volumeSlider->setValue(percent);
+    }
+    {
+        const QSignalBlocker block(m_transport);
+        m_transport->setVolumePercent(percent);
+    }
+
+    // Only the pane under the pointer should show the current level.
+    for (auto* pane : {m_viewer->volumeControl(), m_viewerB->volumeControl(), m_compareComposite->volumeControl()}) {
+        if (pane != feedback) pane->setNotice({});
+    }
+    if (feedback) {
+        feedback->setNotice((m_playback->isMuted() ? tr("Volume %1% (muted)") : tr("Volume %1%")).arg(percent));
+    }
+}
+
 void MainWindow::buildAudioControls()
 {
     QMenu* audioMenu = nullptr;
@@ -2316,11 +2337,7 @@ void MainWindow::buildAudioControls()
     m_volumeSlider->setFixedWidth(140);
     layout->addWidget(m_volumeSlider);
 
-    connect(m_volumeSlider, &QSlider::valueChanged, this, [this](int value) {
-        m_playback->setVolume(value / 100.0);
-        m_settings->setVolume(value / 100.0);
-        m_transport->setVolumePercent(value);
-    });
+    connect(m_volumeSlider, &QSlider::valueChanged, this, [this](int value) { setVolumePercent(value); });
 
     auto* action = new QWidgetAction(audioMenu);
     action->setDefaultWidget(container);

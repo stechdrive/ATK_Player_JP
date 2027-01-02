@@ -10,6 +10,7 @@
 #include "ui/ViewerImagePainter.h"
 #include "ui/ViewerPanGesture.h"
 #include "ui/ViewerTransform.h"
+#include "ui/ViewerVolume.h"
 #include "ui/FootageOverlay.h"
 
 #include <QBasicTimer>
@@ -107,6 +108,7 @@ public:
     void resetNavigationToFit();
 
     const ViewerTransform& transform() const { return m_transform; }
+    ViewerVolume* volumeControl() { return &m_volume; }
     void restoreTransform(const ViewerTransform& transform);
     void setFootageOverlay(FootageOverlay options, media::FrameRate rate)
     {
@@ -373,6 +375,7 @@ private:
     bool m_videoOnlyPresentation = false;
     bool m_flipHorizontal = false;
     ViewerPanGesture m_pan;
+    ViewerVolume m_volume{this};
     QString m_placeholderText;
     QString m_placeholderSubtext;
     QString m_cornerLabel;

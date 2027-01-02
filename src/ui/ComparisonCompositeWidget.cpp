@@ -132,6 +132,7 @@ void ComparisonCompositeWidget::paintEvent(QPaintEvent*)
         painter.drawText(rect().adjusted(10, 8, -10, -8), Qt::AlignTop | Qt::AlignRight,
                          tr("FLIPPED H"));
     }
+    m_volume.paint(painter);
     m_presenter.present(painter, true);
 }
 
@@ -158,6 +159,7 @@ bool ComparisonCompositeWidget::event(QEvent* event)
 void ComparisonCompositeWidget::wheelEvent(QWheelEvent* event)
 {
     m_pan.suppressClick();
+    if (m_volume.handleWheel(event)) return;
     const qreal steps = event->angleDelta().y() / 120.0;
     if (!qFuzzyIsNull(steps)) {
         m_transform.zoomAt(std::pow(ViewerTransform::kWheelStepFactor, steps), event->position());

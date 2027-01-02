@@ -3371,6 +3371,10 @@ Kept once the project is saved.</source>
             <translation>音量 %1%</translation>
         </message>
         <message>
+            <source>Volume %1% (muted)</source>
+            <translation>音量 %1%（ミュート中）</translation>
+        </message>
+        <message>
             <source>%1 is not implemented yet.</source>
             <translation>%1 は未実装です。</translation>
         </message>
@@ -5744,36 +5748,64 @@ Shift+drag across the timeline to select several markers and move them together.
             <translation>%1 へようこそ</translation>
         </message>
         <message>
-            <source>%1 is a video player for reviewing footage in animation production.</source>
-            <translation>%1は、アニメーション制作における映像チェックのための動画プレイヤーです。</translation>
+            <source>Click Get Started, then drag and drop a video onto the player window.</source>
+            <translation>［使い始める］を押してから、プレイヤーの画面に動画をドラッグ＆ドロップします。</translation>
         </message>
         <message>
-            <source>Open media</source>
-            <translation>メディアを開く</translation>
+            <source>Click the wheel</source>
+            <translation>ホイールを押す</translation>
+        </message>
+        <message>
+            <source>Play or pause</source>
+            <translation>再生・一時停止</translation>
+        </message>
+        <message>
+            <source>Play or pause (or press %1)</source>
+            <translation>再生・一時停止（%1でも可）</translation>
+        </message>
+        <message>
+            <source>Turn the wheel</source>
+            <translation>ホイールを回す</translation>
+        </message>
+        <message>
+            <source>Zoom in or out</source>
+            <translation>拡大・縮小</translation>
+        </message>
+        <message>
+            <source>Drag with the wheel held down</source>
+            <translation>ホイールを押したままドラッグ</translation>
+        </message>
+        <message>
+            <source>Pan the picture</source>
+            <translation>映像の表示位置を移動</translation>
+        </message>
+        <message>
+            <source>Shift + turn the wheel</source>
+            <translation>Shift＋ホイールを回す</translation>
+        </message>
+        <message>
+            <source>Adjust volume in 5% steps</source>
+            <translation>音量を調整（5%ずつ）</translation>
         </message>
         <message>
             <source>Step back or forward with one frame of audio</source>
-            <translation>コマ戻し・コマ送りで移動先の1コマ分の音を聞く</translation>
+            <translation>コマ戻し・コマ送り（1コマ分の音を再生）</translation>
         </message>
         <message>
             <source>Step back or forward 5 frames</source>
             <translation>5コマずつ戻す・進める</translation>
         </message>
         <message>
+            <source>Start or stop drawing on the picture</source>
+            <translation>映像に描き込む・描き込みを終了する</translation>
+        </message>
+        <message>
             <source>Show or hide the footage counter</source>
             <translation>尺カウンターの表示を切り替える</translation>
         </message>
         <message>
-            <source>Add a footage marker / specify the frame number</source>
-            <translation>尺マーカーを追加 ／ コマ番号を指定</translation>
-        </message>
-        <message>
-            <source>Go to the previous or next footage marker</source>
-            <translation>前後の尺マーカーへ移動</translation>
-        </message>
-        <message>
-            <source>Change language, audio and counter settings</source>
-            <translation>表示言語・音声・尺カウンターを設定する</translation>
+            <source>%1 (%2)</source>
+            <translation>%1（%2）</translation>
         </message>
         <message>
             <source>Original ATK Player © 2026 David Shepstone  ·  MIT
